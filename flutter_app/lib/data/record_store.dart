@@ -236,6 +236,8 @@ class RecordStore extends ChangeNotifier {
   bool _hasPendingAuthState = false;
   User? _pendingAuthUser;
   RealtimeChannel? _realtimeChannel;
+  int _realtimeGeneration = 0;
+  bool _realtimeSubscribed = false;
   Timer? _automaticSyncTimer;
   Timer? _conductorAppAccessTimer;
   Future<bool>? _conductorAppAccessRequest;
@@ -800,7 +802,8 @@ class RecordStore extends ChangeNotifier {
     final lastSync = _lastSuccessfulSync;
     if (user != null && !syncing && conductorRoutineSyncDue(
       hasPending: pendingSyncCount > 0,
-      requiresRecovery: _fullRecoveryRequested || _historyVerifiedUserId != user?.id,
+      requiresRecovery: _fullRecoveryRequested || _historyVerifiedUserId != user?.id ||
+          !_realtimeSubscribed,
       failed: _syncFailed,
       historyVerified: financialHistoryFresh && !financialHistoryMismatch,
       sinceLastSync: lastSync == null ? null : _syncClock.elapsed - lastSync,
@@ -2832,8 +2835,14 @@ class RecordStore extends ChangeNotifier {
     _stopAutomaticSync();
     final currentUser = user;
     if (currentUser == null || !conductorAgencyAccessAllowed) return;
+    final generation = _realtimeGeneration;
+    bool isCurrentChannel() => !_disposed && generation == _realtimeGeneration &&
+        user?.id == currentUser.id &&
+        _supabase.auth.currentUser?.id == currentUser.id &&
+        conductorAgencyAccessAllowed;
+    var hasSubscribed = false;
     _realtimeChannel = _supabase
-        .channel('sync:${currentUser.id}')
+        .channel('sync:${currentUser.id}:$generation')
         .onPostgresChanges(
           event: PostgresChangeEvent.all,
           schema: 'public',
@@ -2843,7 +2852,9 @@ class RecordStore extends ChangeNotifier {
             column: 'user_id',
             value: currentUser.id,
           ),
-          callback: (_) => unawaitedSync(routine: true),
+          callback: (_) {
+            if (isCurrentChannel()) unawaitedSync(routine: true);
+          },
         )
         .onPostgresChanges(
           event: PostgresChangeEvent.all,
@@ -2854,14 +2865,27 @@ class RecordStore extends ChangeNotifier {
             column: 'user_id',
             value: currentUser.id,
           ),
-          callback: (_) => unawaited(refreshReferralsAndLicense()),
+          callback: (_) {
+            if (isCurrentChannel()) unawaited(refreshReferralsAndLicense());
+          },
         )
-        .subscribe();
+        .subscribe((status, error) {
+          if (!isCurrentChannel()) return;
+          _realtimeSubscribed = status == RealtimeSubscribeStatus.subscribed;
+          if (!_realtimeSubscribed) return;
+          // A rejoin may have missed changes while offline. Use the existing
+          // incremental sync, not another subscription or full history pull.
+          final needsCatchup = hasSubscribed || syncing ||
+              _historyVerifiedUserId == currentUser.id;
+          hasSubscribed = true;
+          if (needsCatchup) unawaitedSync(routine: true);
+        });
 
     // Desfase por instalación: evita que toda la flota consulte a la vez.
     final interval = _automaticSyncInterval +
         Duration(seconds: Random().nextInt(61));
     _automaticSyncTimer = Timer.periodic(interval, (_) {
+      if (!isCurrentChannel()) return;
       unawaited(loadReferrals(force: true));
       unawaited(_resumeReferralAttribution());
       unawaited(_refreshLicenseIfNeeded());
@@ -2872,6 +2896,8 @@ class RecordStore extends ChangeNotifier {
   }
 
   void _stopAutomaticSync() {
+    ++_realtimeGeneration;
+    _realtimeSubscribed = false;
     _automaticSyncTimer?.cancel();
     _automaticSyncTimer = null;
     _syncDebounceTimer?.cancel();
