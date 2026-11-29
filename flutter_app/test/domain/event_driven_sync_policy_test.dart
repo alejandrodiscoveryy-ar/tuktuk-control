@@ -53,7 +53,7 @@ void main() {
     final ui = File('lib/presentation/screens.dart').readAsStringSync();
     expect(source, contains('_automaticSyncInterval = Duration(minutes: 30)'));
     expect(source, contains('_financialAuditInterval = Duration(hours: 1)'));
-    expect(source, contains('callback: (_) => unawaitedSync(routine: true)'));
+    expect(source, contains('if (isCurrentChannel()) unawaitedSync(routine: true)'));
     expect(source, contains('remote.changes.isNotEmpty) _showActiveSync()'));
     expect(source, contains('pendingSyncCount > 0) _showActiveSync()'));
     expect(source, contains('refreshFinancialHistory(ifStale: _quietSync)'));
@@ -64,4 +64,17 @@ void main() {
     expect(ui, contains('store.refreshFinancialHistory(ifStale: true)'));
     expect(ui, contains('busy || store.user == null ? null : store.syncNow'));
   });
+  test('Realtime reconnection preserves incremental recovery and isolates accounts', () {
+    final source = File('lib/data/record_store.dart').readAsStringSync();
+    expect(source, contains('generation == _realtimeGeneration'));
+    expect(source, contains('_supabase.auth.currentUser?.id == currentUser.id'));
+    expect(source, contains('++_realtimeGeneration;'));
+    expect(source, contains("channel('sync:\${currentUser.id}:\$generation')"));
+    expect(source, contains('status == RealtimeSubscribeStatus.subscribed'));
+    expect(source, contains('if (needsCatchup) unawaitedSync(routine: true)'));
+    expect(source, contains('!_realtimeSubscribed,'));
+    expect(source, contains('if (!isCurrentChannel()) return;'));
+    expect(source, contains('if (channel != null) unawaited(_supabase.removeChannel(channel))'));
+  });
+
 }
