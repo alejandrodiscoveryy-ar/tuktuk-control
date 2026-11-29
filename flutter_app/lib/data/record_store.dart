@@ -315,6 +315,7 @@ class RecordStore extends ChangeNotifier {
   String? _historyVerifiedUserId;
   FinancialHistorySnapshot? _financialSnapshot;
   Future<void>? _financialRefresh;
+  bool _financialRefreshIsRoutine = false;
   String? _financialRefreshScope;
   int _financialRefreshGeneration = 0;
   bool _financialHistoryFresh = false;
@@ -398,7 +399,14 @@ class RecordStore extends ChangeNotifier {
     final scope = '$owner/$vehicle';
     final running = _financialRefresh;
     if (running != null && _financialRefreshScope == scope) {
+      final needsNewRead = !ifStale && _financialRefreshIsRoutine;
       await running;
+      // An audit started before a real write must not stand in for its
+      // post-write verification. Coalesce callers into one fresh read.
+      if (needsNewRead && !_disposed && user?.id == owner &&
+          activeVehicleIdOrNull == vehicle && conductorAgencyAccessAllowed) {
+        await refreshFinancialHistory();
+      }
       return;
     }
     final previousAudit = _lastFinancialAudit;
@@ -409,6 +417,7 @@ class RecordStore extends ChangeNotifier {
     }
     final generation = ++_financialRefreshGeneration;
     _financialRefreshScope = scope;
+    _financialRefreshIsRoutine = ifStale;
     // A routine check keeps the last confirmed snapshot visible until it
     // succeeds or fails. Real changes still invalidate freshness immediately.
     if (!ifStale || !verified) _financialHistoryFresh = false;
@@ -524,6 +533,7 @@ class RecordStore extends ChangeNotifier {
     } finally {
       if (generation == _financialRefreshGeneration) {
         _financialRefresh = null;
+        _financialRefreshIsRoutine = false;
         _financialRefreshScope = null;
         if (!_disposed) notifyListeners();
       }
@@ -2838,6 +2848,7 @@ class RecordStore extends ChangeNotifier {
     ++_financialRefreshGeneration;
     _financialSnapshot = null;
     _financialRefresh = null;
+    _financialRefreshIsRoutine = false;
     _financialRefreshScope = null;
     _financialHistoryFresh = false;
     _lastFinancialAudit = null;
