@@ -1,10 +1,12 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-import '../../lib/services/auth_refresh_budget_client.dart';
+import 'package:control_tuk_tuk/services/auth_refresh_budget_client.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
   final base = Uri.parse('https://project.example.com');
@@ -69,6 +71,56 @@ void main() {
     expect((await client.post(refresh)).statusCode, 503);
     elapsed = const Duration(seconds: 70);
     expect((await client.post(refresh)).statusCode, 200);
+  });
+
+  test('SDK treats local cooldown as retryable and retains existing session', () async {
+    final sdk = SupabaseClient(
+      base.toString(),
+      'test-publishable-key',
+      httpClient: client,
+      authOptions: const AuthClientOptions(autoRefreshToken: false),
+    );
+    final events = <AuthChangeEvent>[];
+    final subscription = sdk.auth.onAuthStateChange.listen(
+      (state) => events.add(state.event),
+      onError: (Object error, StackTrace stackTrace) {},
+    );
+    addTearDown(() async {
+      await subscription.cancel();
+      await sdk.dispose();
+    });
+    final expiry = DateTime.now()
+        .add(const Duration(hours: 1)).millisecondsSinceEpoch ~/ 1000;
+    String encode(Object value) =>
+        base64Url.encode(utf8.encode(jsonEncode(value))).replaceAll('=', '');
+    const owner = '33333333-3333-3333-3333-333333333333';
+    final token = '${encode({'alg': 'none'})}.${encode({
+      'exp': expiry,
+      'sub': owner,
+    })}.test';
+    await sdk.auth.recoverSession(jsonEncode({
+      'access_token': token,
+      'refresh_token': 'fixture',
+      'token_type': 'bearer',
+      'expires_in': 3600,
+      'user': {
+        'id': owner,
+        'app_metadata': {},
+        'user_metadata': {},
+        'aud': 'authenticated',
+        'created_at': '2026-01-01T00:00:00Z',
+      },
+    }));
+    for (var i = 0; i < 4; i++) {
+      await client.post(refresh);
+    }
+
+    await expectLater(sdk.auth.refreshSession(),
+        throwsA(isA<AuthRetryableFetchException>()));
+    expect(sdk.auth.currentUser?.id, owner);
+    expect(sdk.auth.currentSession, isNotNull);
+    expect(events, isNot(contains(AuthChangeEvent.signedOut)));
+    expect(forwarded, 4);
   });
 
   test('main wires shared refresh budget and install reporting ignores token events', () {
