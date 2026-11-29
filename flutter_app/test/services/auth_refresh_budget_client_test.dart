@@ -25,6 +25,7 @@ void main() {
       }),
       supabaseUrl: base,
       elapsed: () => elapsed,
+      jitter: () => Duration.zero,
     );
   });
 
@@ -70,7 +71,28 @@ void main() {
     expect((await client.post(refresh)).statusCode, 200);
     expect((await client.post(refresh)).statusCode, 503);
     elapsed = const Duration(seconds: 70);
+    expect((await client.post(refresh)).statusCode, 503);
+    elapsed = const Duration(seconds: 120);
     expect((await client.post(refresh)).statusCode, 200);
+  });
+
+  test('repeated storms exponentially back off and reset after quiet time', () async {
+    Future<http.Response> burst() async {
+      for (var i = 0; i < 4; i++) {
+        expect((await client.post(refresh)).statusCode, 200);
+      }
+      return client.post(refresh);
+    }
+
+    expect((await burst()).headers['retry-after'], '60');
+    elapsed = const Duration(seconds: 60);
+    expect((await burst()).headers['retry-after'], '120');
+    elapsed = const Duration(seconds: 180);
+    expect((await burst()).headers['retry-after'], '240');
+    elapsed = const Duration(seconds: 420);
+    expect((await burst()).headers['retry-after'], '300');
+    elapsed = const Duration(minutes: 20);
+    expect((await burst()).headers['retry-after'], '60');
   });
 
   test('SDK treats local cooldown as retryable and retains existing session', () async {
