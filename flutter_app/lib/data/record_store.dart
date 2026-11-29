@@ -2322,22 +2322,27 @@ class RecordStore extends ChangeNotifier {
   }
 
   Future<void> signOut() async {
+    final currentUser = _supabase.auth.currentUser;
     await _saveJobsLoginIntent(null);
+    if (_disposed || _supabase.auth.currentUser?.id != currentUser?.id) return;
     _stopAutomaticSync();
-    final currentUser = user;
     if (currentUser != null) {
       await _pushTokenCoordinator?.unregisterBeforeSignOut(currentUser.id);
     }
+    // A delayed push-token cleanup must not sign out a newly opened account.
+    if (_disposed || _supabase.auth.currentUser?.id != currentUser?.id) return;
     await _supabase.auth.signOut();
     if (currentUser != null) {
       await MarketplacePromoArtworkCache(_meta).clear(currentUser.id);
     }
+    if (_disposed || _supabase.auth.currentUser != null) return;
     user = null;
     conductorAppAccessState = _blockedConductorUserId == null
         ? ConductorAppAccessState.allowed
         : ConductorAppAccessState.suspended;
     _load();
     await refreshLicense();
+    if (_disposed || _supabase.auth.currentUser != null) return;
     syncMessage = 'Sesion cerrada. La base local sigue en este dispositivo';
     notifyListeners();
   }
@@ -2495,6 +2500,8 @@ class RecordStore extends ChangeNotifier {
                 ? response['reason'].toString().trim()
                 : null;
         await _meta.put(_conductorAppBlockedUserKey, target.id);
+        // An access decision is valid only for the account that requested it.
+        if (_disposed || _supabase.auth.currentUser?.id != target.id) return false;
         conductorAppAccessState = ConductorAppAccessState.suspended;
         _stopAutomaticSync();
         notifyListeners();
@@ -2548,7 +2555,10 @@ class RecordStore extends ChangeNotifier {
   Future<void> _handleAuthState(User? authenticatedUser, {
     bool accessAlreadyVerified = false,
   }) async {
-    if (_disposed) return;
+    // Startup and reconnect callbacks can arrive after a newer auth event.
+    // Never clear or restore a different account from a stale callback.
+    if (_disposed ||
+        _supabase.auth.currentUser?.id != authenticatedUser?.id) return;
     if (authenticatedUser == null) {
       _resetConductorAccessRetry();
       _syncFailed = false;
@@ -2564,7 +2574,7 @@ class RecordStore extends ChangeNotifier {
       _stopAutomaticSync();
       _load();
       await refreshLicense();
-      if (_disposed) return;
+      if (_disposed || _supabase.auth.currentUser != null) return;
       if (initialized) {
         syncMessage = 'Entra con Google para activar la sincronizacion';
         notifyListeners();
