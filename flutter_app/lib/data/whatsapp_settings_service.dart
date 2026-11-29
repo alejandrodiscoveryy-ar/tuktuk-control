@@ -160,6 +160,9 @@ class WhatsAppSettingsService {
   final String projectId;
   final WhatsAppSettingsCache _cache;
   final WhatsAppSettingsRemoteLoader _loadRemote;
+  final Stopwatch _clock = Stopwatch()..start();
+  Duration? _lastSuccessfulRead;
+  Future<WhatsAppSettings>? _inFlight;
 
   String get _cacheKey => '$_cachePrefix$projectId';
 
@@ -170,12 +173,28 @@ class WhatsAppSettingsService {
         : WhatsAppSettings.unavailable;
   }
 
-  Future<WhatsAppSettings> refresh() async {
+  Future<WhatsAppSettings> refresh({bool routine = false}) {
+    final running = _inFlight;
+    if (running != null) return running;
+    final last = _lastSuccessfulRead;
+    if (routine && last != null &&
+        _clock.elapsed - last < const Duration(minutes: 30)) {
+      return Future.value(cachedSettings());
+    }
+    final future = _refresh();
+    _inFlight = future;
+    return future.whenComplete(() {
+      if (identical(_inFlight, future)) _inFlight = null;
+    });
+  }
+
+  Future<WhatsAppSettings> _refresh() async {
     final cached = cachedSettings();
     try {
       final remote = WhatsAppSettings.tryFromMap(await _loadRemote(projectId));
       if (remote == null || remote.projectId != projectId) return cached;
       await _cache.write(_cacheKey, remote.toMap());
+      _lastSuccessfulRead = _clock.elapsed;
       return remote;
     } catch (_) {
       return cached;
