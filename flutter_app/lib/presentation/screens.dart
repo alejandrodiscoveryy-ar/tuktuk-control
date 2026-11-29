@@ -1023,7 +1023,7 @@ class _AppShellState extends State<AppShell> {
                         _setMarketplaceJobsVisible(value == 2);
                         setState(() => index = value);
                         if (value == 0 || value == 3) {
-                          unawaited(store.refreshFinancialHistory());
+                          unawaited(store.refreshFinancialHistory(ifStale: true));
                         }
                       },
                       profilePhotoUrl: _googleProfilePhotoUrl(store.user),
@@ -1121,7 +1121,7 @@ class _AppShellState extends State<AppShell> {
                     _setMarketplaceJobsVisible(value == 2);
                     setState(() => index = value);
                     if (value == 0 || value == 3) {
-                      unawaited(store.refreshFinancialHistory());
+                      unawaited(store.refreshFinancialHistory(ifStale: true));
                     }
                   },
                   profilePhotoUrl: _googleProfilePhotoUrl(store.user),
