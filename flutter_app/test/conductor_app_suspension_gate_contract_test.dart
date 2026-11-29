@@ -90,4 +90,35 @@ void main() {
     expect(store, contains('_resetConductorAccessRetry();'));
   });
 
+
+  test('stale auth callbacks cannot clear or sign out a newer account', () {
+    final store = File('lib/data/record_store.dart').readAsStringSync();
+    final handler = store.substring(
+      store.indexOf('Future<void> _handleAuthState('),
+      store.indexOf('void _scheduleSyncRetry()'),
+    );
+    expect(handler, contains('_supabase.auth.currentUser?.id != authenticatedUser?.id'));
+    expect(handler.indexOf('_supabase.auth.currentUser?.id != authenticatedUser?.id'),
+        lessThan(handler.indexOf('if (authenticatedUser == null)')));
+    expect(handler, contains('if (_disposed || _supabase.auth.currentUser != null) return;'));
+
+    final logout = store.substring(
+      store.indexOf('Future<void> signOut()'),
+      store.indexOf('Future<void> restoreThenSync()'),
+    );
+    expect(logout, contains('final currentUser = _supabase.auth.currentUser;'));
+    expect(logout.indexOf('if (_disposed || _supabase.auth.currentUser?.id != currentUser?.id) return;',
+        logout.indexOf('unregisterBeforeSignOut')),
+        lessThan(logout.indexOf('await _supabase.auth.signOut();')));
+    expect(logout, contains('if (_disposed || _supabase.auth.currentUser != null) return;'));
+
+    final access = store.substring(
+      store.indexOf('Future<bool> _fetchConductorAppAccess('),
+      store.indexOf('Future<void> refreshConductorAppAccess()'),
+    );
+    final saved = access.indexOf('await _meta.put(_conductorAppBlockedUserKey, target.id);');
+    final guard = access.indexOf('_supabase.auth.currentUser?.id != target.id', saved);
+    expect(guard, greaterThan(saved));
+    expect(guard, lessThan(access.indexOf('await _supabase.auth.signOut();')));
+  });
 }
