@@ -31,6 +31,7 @@ import 'services/driver_promo_download_stub.dart'
     as driver_promo_download;
 
 import 'services/push_notification_service.dart';
+import 'services/runtime_config.dart';
 import 'services/auth_refresh_budget_client.dart';
 import 'services/android_driver_alerts.dart';
 import 'services/android_floating_button.dart';
@@ -191,6 +192,14 @@ void main() async {
     });
     return;
   }
+
+  runtimeConfig.start(
+    cached: Hive.box(_metaBox).get('runtime-config-v1'),
+    fetch: () async => await Supabase.instance.client.rpc(
+      'get_tuktuk_runtime_config_v1', params: {'target_app': runtimeConfig.app},
+    ),
+    persist: (value) => Hive.box(_metaBox).put('runtime-config-v1', value),
+  );
 
   final pushNotifications = PushNotificationService();
   final webPushJobId = kIsWeb ? marketplaceJobIdFromUrl(Uri.base) : null;
