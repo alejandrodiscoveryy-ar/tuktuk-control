@@ -2558,7 +2558,9 @@ class RecordStore extends ChangeNotifier {
     // Startup and reconnect callbacks can arrive after a newer auth event.
     // Never clear or restore a different account from a stale callback.
     if (_disposed ||
-        _supabase.auth.currentUser?.id != authenticatedUser?.id) return;
+        _supabase.auth.currentUser?.id != authenticatedUser?.id) {
+      return;
+    }
     if (authenticatedUser == null) {
       _resetConductorAccessRetry();
       _syncFailed = false;
