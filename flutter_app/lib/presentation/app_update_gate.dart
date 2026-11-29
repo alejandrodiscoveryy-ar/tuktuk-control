@@ -106,6 +106,11 @@ class _AppUpdateGateState extends State<AppUpdateGate>
   bool _checking = false;
   DateTime? _lastCheck;
   StreamSubscription<AuthState>? _authSubscription;
+  final _reportClock = Stopwatch()..start();
+  String? _lastReportUserId;
+  Duration? _lastReportAttempt;
+  bool _lastReportSucceeded = false;
+  bool _reporting = false;
 
   bool get _android => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
@@ -115,9 +120,13 @@ class _AppUpdateGateState extends State<AppUpdateGate>
     if (!_android) return;
     WidgetsBinding.instance.addObserver(this);
     _authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen((event) {
-      if (event.session?.user != null && mounted) {
+      if (mounted && event.session?.user != null &&
+          (event.event == AuthChangeEvent.initialSession ||
+              event.event == AuthChangeEvent.signedIn)) {
         unawaited(_reportInstalledVersion());
       }
+    }, onError: (Object error, StackTrace stackTrace) {
+      // A temporary authentication error must not crash this screen.
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_checkForUpdates()));
   }
@@ -165,10 +174,28 @@ class _AppUpdateGateState extends State<AppUpdateGate>
   // Telemetría de la APK instalada, independiente de FCM y del aviso de actualización.
   // Solo registra conductores autenticados; nunca bloquea la aplicación si falla.
   Future<void> _reportInstalledVersion([_InstalledAppVersion? detected]) async {
-    if (!_android || !mounted || Supabase.instance.client.auth.currentUser == null) return;
-    final installed = detected ?? await _installedVersion();
-    if (installed == null || !RegExp(r'^\d+(?:\.\d+){1,3}$').hasMatch(installed.name)) return;
+    if (!_android || !mounted || _reporting) return;
+    final actor = Supabase.instance.client.auth.currentUser?.id;
+    if (actor == null) return;
+    final previous = _lastReportAttempt;
+    final interval = _lastReportSucceeded
+        ? const Duration(hours: 6)
+        : const Duration(minutes: 15);
+    if (_lastReportUserId == actor && previous != null &&
+        _reportClock.elapsed - previous < interval) {
+      return;
+    }
+    // Reserve before native I/O or RPC, including during token refresh events.
+    _reporting = true;
+    _lastReportUserId = actor;
+    _lastReportAttempt = _reportClock.elapsed;
+    _lastReportSucceeded = false;
     try {
+      final installed = detected ?? await _installedVersion();
+      if (!mounted || Supabase.instance.client.auth.currentUser?.id != actor ||
+          installed == null || !RegExp(r'^\d+(?:\.\d+){1,3}$').hasMatch(installed.name)) {
+        return;
+      }
       await Supabase.instance.client.rpc(
         'driver_report_android_install',
         params: {
@@ -177,8 +204,11 @@ class _AppUpdateGateState extends State<AppUpdateGate>
           'target_build': installed.build,
         },
       ).timeout(const Duration(seconds: 6));
+      _lastReportSucceeded = true;
     } catch (_) {
       // Red lenta, usuario no conductor o backend anterior: no afectar el trabajo.
+    } finally {
+      _reporting = false;
     }
   }
 
