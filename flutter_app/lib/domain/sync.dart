@@ -141,6 +141,37 @@ class SyncOperation {
 }
 
 abstract final class SyncQueuePolicy {
+  /// Repair only stale queue metadata for a new, owned financial record.
+  /// A complete cloud scan must prove the retired-to-active vehicle redirect
+  /// and absence of this record. Never infer ownership or rewrite the payload.
+  static SyncOperation? repairConfirmedVehicleRedirect({
+    required SyncOperation operation,
+    required Map<String, dynamic> payload,
+    required String userId,
+    required Map<String, String> redirects,
+    required bool remoteRecordExists,
+    required bool hasServerBase,
+  }) {
+    if (operation.userId != userId || userId.isEmpty ||
+        (operation.entityType != SyncEntityType.dailyRecord &&
+         operation.entityType != SyncEntityType.maintenance) ||
+        operation.id != '${operation.entityType.name}:${operation.entityId}' ||
+        operation.entityId.isEmpty ||
+        operation.action != SyncAction.upsert ||
+        operation.previousPayload != null ||
+        remoteRecordExists || hasServerBase ||
+        payload['deletedAt'] != null ||
+        payload['syncStatus'] != SyncStatus.pending.name) {
+      return null;
+    }
+    final canonical = redirects[operation.vehicleId];
+    if (canonical == null || canonical.isEmpty ||
+        canonical == operation.vehicleId ||
+        redirects.containsKey(canonical)) return null;
+    final repaired = operation.reassign(userId: userId, vehicleId: canonical);
+    return SyncPayloadOwnership.matches(repaired, payload) ? repaired : null;
+  }
+
   static bool canComplete(SyncOperation sent, SyncOperation current) =>
       sent.id == current.id &&
       sent.revision == current.revision &&
