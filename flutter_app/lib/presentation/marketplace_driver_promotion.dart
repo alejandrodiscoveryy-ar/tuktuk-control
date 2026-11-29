@@ -866,6 +866,8 @@ class _MarketplaceDriverPromotionScreenState extends State<MarketplaceDriverProm
           _error = 'Inicia sesión nuevamente para abrir Impulsa.';
         });
       }
+    }, onError: (Object error, StackTrace stackTrace) {
+      // Temporary auth/network errors do not revoke the current identity.
     });
     unawaited(_load());
     unawaited(_loadApplication());
