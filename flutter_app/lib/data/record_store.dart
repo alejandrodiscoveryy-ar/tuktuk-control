@@ -111,7 +111,8 @@ class RecordStore extends ChangeNotifier {
   static const _licenseValidationInterval = Duration(minutes: 15);
   static const _licenseRetryInterval = Duration(minutes: 2);
   static const _resumeRefreshMinInterval = Duration(minutes: 5);
-  static const _automaticSyncInterval = Duration(minutes: 15);
+  static const _automaticSyncInterval = Duration(minutes: 30);
+  static const _financialAuditInterval = Duration(hours: 1);
   static const _welcomeCompletedKey = 'welcomeCompletedV2';
 
   RecordStore({
@@ -279,10 +280,14 @@ class RecordStore extends ChangeNotifier {
       (conductorAppAuthenticated || user != null) &&
       !conductorAgencyAccessAllowed;
   bool _syncFailed = false;
+  bool _quietSync = false;
+  final _syncClock = Stopwatch()..start();
+  Duration? _lastSuccessfulSync;
+  Duration? _lastFinancialAudit;
   ConductorSyncIndicator get syncIndicator => conductorSyncIndicator(
         authenticated: conductorAppAuthenticated && user != null,
         access: conductorAppAccessState,
-        syncing: syncing,
+        syncing: syncing && !_quietSync,
         failed: _syncFailed,
         pending: pendingSyncCount + (financialHistoryMismatch ? 1 : 0),
         hasLastSync: lastSyncAt != null &&
@@ -370,7 +375,7 @@ class RecordStore extends ChangeNotifier {
 
   /// Independent, read-only financial verification: no cursor rewrites,
   /// no synthetic transactions and no replacement of unsent local edits.
-  Future<void> refreshFinancialHistory() async {
+  Future<void> refreshFinancialHistory({bool ifStale = false}) async {
     final owner = user?.id;
     final vehicle = activeVehicleIdOrNull;
     if (_disposed || owner == null || vehicle == null ||
@@ -383,9 +388,17 @@ class RecordStore extends ChangeNotifier {
       await running;
       return;
     }
+    final previousAudit = _lastFinancialAudit;
+    final verified = financialHistoryFresh && !financialHistoryMismatch;
+    if (ifStale && verified && previousAudit != null &&
+        _syncClock.elapsed - previousAudit < _financialAuditInterval) {
+      return;
+    }
     final generation = ++_financialRefreshGeneration;
     _financialRefreshScope = scope;
-    _financialHistoryFresh = false;
+    // A routine check keeps the last confirmed snapshot visible until it
+    // succeeds or fails. Real changes still invalidate freshness immediately.
+    if (!ifStale || !verified) _financialHistoryFresh = false;
     notifyListeners();
     bool current() => !_disposed && generation == _financialRefreshGeneration &&
         user?.id == owner && activeVehicleIdOrNull == vehicle &&
@@ -432,6 +445,7 @@ class RecordStore extends ChangeNotifier {
         if (!current()) return;
         _financialSnapshot = snapshot;
         _financialHistoryFresh = true;
+        _lastFinancialAudit = _syncClock.elapsed;
         // Publish the complete, active history before any optional repair.
         notifyListeners();
         try {
@@ -740,7 +754,12 @@ class RecordStore extends ChangeNotifier {
       unawaited(_refreshLicenseIfNeeded());
     }
     unawaited(refreshExchangeRate());
-    unawaited(syncNow());
+    final lastSync = _lastSuccessfulSync;
+    if (pendingSyncCount > 0 || _syncFailed || _fullRecoveryRequested ||
+        !financialHistoryFresh || lastSync == null ||
+        _syncClock.elapsed - lastSync >= _automaticSyncInterval) {
+      unawaited(syncNow(routine: true));
+    }
   }
 
   Future<WhatsAppSettings> refreshWhatsAppSettings() async {
@@ -2354,7 +2373,7 @@ class RecordStore extends ChangeNotifier {
     await syncNow();
   }
 
-  Future<void> syncNow() async {
+  Future<void> syncNow({bool routine = false}) async {
     if (conductorLocalOnly) {
       await refreshConductorAppAccess();
       return;
@@ -2365,6 +2384,9 @@ class RecordStore extends ChangeNotifier {
          _historyVerifiedUserId == user?.id)) {
       return;
     }
+    final quiet = routine && pendingSyncCount == 0 && !_syncFailed &&
+        !_fullRecoveryRequested && _historyVerifiedUserId == user?.id &&
+        lastSyncAt != null && financialHistoryFresh && !financialHistoryMismatch;
     await _withSync(() async {
       if (!conductorAgencyAccessAllowed ||
           conductorAppAccessState != ConductorAppAccessState.allowed) {
@@ -2391,47 +2413,59 @@ class RecordStore extends ChangeNotifier {
           : pendingSyncCount == 0
               ? 'Datos sincronizados de forma segura'
               : 'Cambios guardados localmente, pendientes de conexion';
-    });
+    }, quiet: quiet);
   }
 
-  void unawaitedSync() {
+  void _showActiveSync() {
+    if (!syncing || !_quietSync) return;
+    _quietSync = false;
+    syncMessage = 'Sincronizando...';
+    notifyListeners();
+  }
+
+  void unawaitedSync({bool routine = false}) {
     if (!conductorAgencyAccessAllowed ||
         conductorAppAccessState != ConductorAppAccessState.allowed) {
       return;
     }
     if (syncing) {
       _syncRequestedWhileRunning = true;
+      if (!routine) _showActiveSync();
       return;
     }
     _syncDebounceTimer?.cancel();
     _syncDebounceTimer = Timer(
       const Duration(milliseconds: 900),
-      () => unawaited(syncNow()),
+      () => unawaited(syncNow(routine: routine)),
     );
   }
 
   Future<void> _withSync(Future<void> Function() action, {
     bool propagateFailure = false,
+    bool quiet = false,
   }) async {
     if (syncing) {
       _syncRequestedWhileRunning = true;
+      if (!quiet) _showActiveSync();
       return;
     }
     _syncDebounceTimer?.cancel();
     _syncDebounceTimer = null;
     final syncingUserId = user?.id;
     syncing = true;
+    _quietSync = quiet;
     _syncFailed = false;
-    syncMessage = 'Sincronizando...';
+    if (!quiet) syncMessage = 'Sincronizando...';
     notifyListeners();
     try {
       await action();
-      await refreshFinancialHistory();
+      await refreshFinancialHistory(ifStale: _quietSync);
       _consecutiveSyncFailures = 0;
       _retrySyncTimer?.cancel();
       _retrySyncTimer = null;
       if (syncingUserId != null && conductorAgencyAccessAllowed &&
           user?.id == syncingUserId) {
+        _lastSuccessfulSync = _syncClock.elapsed;
         await _meta.put(
           'lastSyncAt:$syncingUserId',
           DateTime.now().toIso8601String(),
@@ -2445,14 +2479,18 @@ class RecordStore extends ChangeNotifier {
           : 'No se completó la sincronización. Tus registros se conservan.';
       _scheduleSyncRetry();
       // A failed local push/pull must not prevent independent statistics.
-      await refreshFinancialHistory();
+      // Do not amplify an idle network failure with another full history read.
+      if (!_quietSync || !financialHistoryFresh) {
+        await refreshFinancialHistory();
+      }
       if (propagateFailure) rethrow;
     } finally {
       syncing = false;
+      _quietSync = false;
       notifyListeners();
       if (_syncRequestedWhileRunning && user != null) {
         _syncRequestedWhileRunning = false;
-        unawaitedSync();
+        unawaitedSync(routine: true);
       }
     }
   }
@@ -2720,7 +2758,7 @@ class RecordStore extends ChangeNotifier {
     ];
     _retrySyncTimer = Timer(delays[_consecutiveSyncFailures - 1], () {
       _retrySyncTimer = null;
-      unawaited(syncNow());
+      unawaited(syncNow(routine: true));
     });
   }
 
@@ -2739,7 +2777,7 @@ class RecordStore extends ChangeNotifier {
             column: 'user_id',
             value: currentUser.id,
           ),
-          callback: (_) => unawaitedSync(),
+          callback: (_) => unawaitedSync(routine: true),
         )
         .onPostgresChanges(
           event: PostgresChangeEvent.all,
@@ -2754,13 +2792,16 @@ class RecordStore extends ChangeNotifier {
         )
         .subscribe();
 
-    _automaticSyncTimer = Timer.periodic(_automaticSyncInterval, (_) {
+    // Desfase por instalación: evita que toda la flota consulte a la vez.
+    final interval = _automaticSyncInterval +
+        Duration(seconds: Random().nextInt(61));
+    _automaticSyncTimer = Timer.periodic(interval, (_) {
       unawaited(loadReferrals(force: true));
       unawaited(_resumeReferralAttribution());
       unawaited(_refreshLicenseIfNeeded());
       unawaited(refreshWhatsAppSettings());
       unawaited(refreshExchangeRate());
-      unawaitedSync();
+      unawaitedSync(routine: true);
     });
   }
 
@@ -2780,6 +2821,8 @@ class RecordStore extends ChangeNotifier {
     _financialRefresh = null;
     _financialRefreshScope = null;
     _financialHistoryFresh = false;
+    _lastFinancialAudit = null;
+    _lastSuccessfulSync = null;
     _ensuredProfileFingerprint = null;
     _lastBackgroundRefreshAt = null;
     _lastLicenseRefreshAttemptAt = null;
@@ -2907,6 +2950,7 @@ class RecordStore extends ChangeNotifier {
         cursor: cursor,
       );
       if (!conductorAgencyAccessAllowed || user?.id != currentUser.id) return;
+      if (remote.changes.isNotEmpty) _showActiveSync();
       if (!fullRefresh) {
         await _applyRemoteChanges(remote.changes);
       } else {
@@ -2982,6 +3026,7 @@ class RecordStore extends ChangeNotifier {
     // Multiples lotes permiten vaciar colas grandes al recuperar cobertura.
     // El límite evita una tarea incontrolada; si quedan datos, continúa después.
     if (!conductorAgencyAccessAllowed || user?.id != currentUser.id) return;
+    if (pendingSyncCount > 0) _showActiveSync();
     final report = await _syncCoordinator.pushPendingBatches(
       userId: currentUser.id,
       excludedOperationIds: _blockedSyncOperationIds,
