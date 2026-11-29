@@ -17,7 +17,8 @@ void main() {
     expect(heartbeat, isNot(contains('setAcceptingJobs(')));
     expect(heartbeat, isNot(contains('Geolocator')));
     expect(screen, contains('_presenceHeartbeatTimer?.cancel()'));
-    expect(screen, contains('Timer.periodic(const Duration(minutes: 2)'));
+    expect(screen, contains("motionConfig.periodic('presence_heartbeat_seconds'"));
+    expect(File('lib/services/runtime_config.dart').readAsStringSync(), contains("'presence_heartbeat_seconds': [120, 90, 180]"));
     expect(service, contains("'marketplace_driver_presence_heartbeat_v2'"));
     expect(service, contains("'target_vehicle_id': vehicleId"));
   });
