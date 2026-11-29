@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'runtime_config.dart';
 
 import 'package:hive/hive.dart';
 import 'package:flutter/foundation.dart';
@@ -209,7 +210,7 @@ class PushTokenRegistrationCoordinator {
         if (_state.pendingToken == null && _state.pendingDeleteToken == null &&
             _registeredUserId == userId && _registeredToken == token &&
             _state.lastToken == token && age != null && !age.isNegative &&
-            age < const Duration(minutes: 30)) {
+            age < runtimeConfig.duration('push_registration_cache_seconds')) {
           return;
         }
         await _register(userId, token);
