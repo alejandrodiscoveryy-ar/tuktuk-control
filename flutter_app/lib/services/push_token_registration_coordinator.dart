@@ -195,7 +195,9 @@ class PushTokenRegistrationCoordinator {
         await _register(userId, newToken);
       });
 
-  Future<void> retryForAuthenticatedUser(String userId) => _enqueue(() async {
+  Future<void> retryForAuthenticatedUser(String userId, {bool routine = false}) {
+    if (!routine) return handleAuthenticatedUser(userId);
+    return _enqueue(() async {
         _activeUserId = userId;
         await _retryPendingDelete(userId);
         final token = _state.pendingToken ?? await _tokenProvider();
@@ -212,6 +214,7 @@ class PushTokenRegistrationCoordinator {
         }
         await _register(userId, token);
       });
+  }
 
   Future<void> unregisterBeforeSignOut(String userId) => _enqueue(() async {
         final tokens = <String>{
