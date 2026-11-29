@@ -723,7 +723,9 @@ class RecordStore extends ChangeNotifier {
       }
 
       if (rawRow is! Map || _disposed || user?.id != actor ||
-          _supabase.auth.currentUser?.id != actor) return;
+          _supabase.auth.currentUser?.id != actor) {
+        return;
+      }
 
       final row = Map<String, dynamic>.from(rawRow);
       final rawRate = row['rate'];
