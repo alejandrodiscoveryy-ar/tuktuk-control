@@ -172,7 +172,19 @@ class MarketplaceOperationalGpsIo {
     required DateTime nowUtc,
     required bool activeService,
   }) {
-    if (!validCoordinates(position)) return false;
+    if (!validCoordinates(position) ||
+        !MarketplaceOperationalLocationPolicy.isFreshStreamFix(
+          capturedAt: position.timestamp,
+          nowUtc: nowUtc,
+          activeService: activeService,
+        )) {
+      return false;
+    }
+    // A heartbeat requires a fresh observation, not a replay of the last fix.
+    if (lastPosition != null &&
+        !position.timestamp.isAfter(lastPosition.timestamp)) {
+      return false;
+    }
     final distanceMeters = lastPosition == null
         ? double.infinity
         : _device.distanceBetween(lastPosition, position);
