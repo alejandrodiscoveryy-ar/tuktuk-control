@@ -1,11 +1,12 @@
 import 'package:control_tuk_tuk/main.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   testWidgets('Store has colorful equally sized categories and larger icons',
       (tester) async {
-    await tester.binding.setSurfaceSize(const Size(390, 1100));
+    await tester.binding.setSurfaceSize(const Size(430, 1100));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(MaterialApp(
       theme: ThemeData.dark(),
@@ -47,4 +48,29 @@ void main() {
     expect(workshop, findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+  for (final scale in [1.0, 1.5]) {
+    testWidgets('Controladores stays on one line at text scale $scale',
+        (tester) async {
+      const size = Size(360, 1200);
+      await tester.binding.setSurfaceSize(size);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(MaterialApp(
+        theme: ThemeData.dark(),
+        home: MediaQuery(
+          data: MediaQueryData(size: size, textScaler: TextScaler.linear(scale)),
+          child: const Scaffold(body: StoreScreen()),
+        ),
+      ));
+      final card = find.byKey(const ValueKey('store-category-Controladores'));
+      final label = find.descendant(of: card, matching: find.text('Controladores'));
+      expect(label, findsOneWidget);
+      final paragraph = tester.renderObject<RenderParagraph>(label);
+      final boxes = paragraph.getBoxesForSelection(
+        const TextSelection(baseOffset: 0, extentOffset: 13),
+      );
+      expect(boxes, hasLength(1));
+      expect(tester.widget<Text>(label).style?.fontSize, 13);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

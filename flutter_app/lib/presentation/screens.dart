@@ -3099,6 +3099,11 @@ Uri buildRevolicoSearchUri(String term) => Uri.https(
       {'q': term.trim(), 'order': 'relevance'},
     );
 
+const _storeCategoryLabelStyle = TextStyle(fontWeight: FontWeight.w800, fontSize: 13, height: 1.18);
+const _storeCategoryPadding = 8.0;
+const _storeCategoryIconWidth = 40.0;
+const _storeCategoryIconGap = 6.0;
+
 class StoreScreen extends StatefulWidget {
   const StoreScreen({super.key});
 
@@ -3217,10 +3222,34 @@ class _StoreScreenState extends State<StoreScreen> {
         SectionTitle(title: tr('Categorías')),
         LayoutBuilder(
           builder: (context, constraints) {
-            final columns = constraints.maxWidth >= 720 ? 3 : 2;
-            final width = (constraints.maxWidth - (columns - 1) * 10) / columns;
-            final scale = MediaQuery.textScalerOf(context).scale(13) / 13;
-            final stacked = width < 150 || scale > 1.35;
+            var columns = constraints.maxWidth >= 720 ? 3 : 2;
+            double columnWidth() =>
+                (constraints.maxWidth - (columns - 1) * 10) / columns;
+            final scaler = MediaQuery.textScalerOf(context);
+            final scale = scaler.scale(13) / 13;
+            final labelStyle = DefaultTextStyle.of(context).style.merge(_storeCategoryLabelStyle);
+            // Measure translated words, not character counts. Keep the text and
+            // icon sizes intact; move icons above labels if horizontal space is tight.
+            var longestWord = 0.0;
+            for (final category in categories) {
+              for (final word in tr(category.label).split(RegExp(r'\s+'))) {
+                final painter = TextPainter(
+                  text: TextSpan(text: word, style: labelStyle),
+                  textDirection: Directionality.of(context),
+                  textScaler: scaler,
+                  maxLines: 1,
+                )..layout();
+                if (painter.width > longestWord) longestWord = painter.width;
+                painter.dispose();
+              }
+            }
+            if (columnWidth() - 2 * _storeCategoryPadding < longestWord) {
+              columns = 1;
+            }
+            final width = columnWidth();
+            final stacked = width < 150 || scale > 1.35 ||
+                width - 2 * _storeCategoryPadding - _storeCategoryIconWidth -
+                    _storeCategoryIconGap < longestWord + 1;
             final cardHeight = (stacked ? 118.0 : 82.0) +
                 (stacked ? 68 : 40) * (scale - 1).clamp(0.0, 3.0).toDouble();
             return Wrap(
@@ -3302,7 +3331,7 @@ class _StoreCategoryCard extends StatelessWidget {
     final accent = dark ? category.accent : Color.lerp(category.accent, const Color(0xFF172B40), .55)!;
     final surface = dark ? const Color(0xFF142233) : const Color(0xFFF7FAFE);
     final iconTile = Container(
-      width: 44,
+      width: _storeCategoryIconWidth,
       height: 44,
       alignment: Alignment.center,
       decoration: BoxDecoration(
@@ -3317,7 +3346,7 @@ class _StoreCategoryCard extends StatelessWidget {
       textAlign: stacked ? TextAlign.center : TextAlign.start,
       maxLines: 4,
       overflow: TextOverflow.ellipsis,
-      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, height: 1.18),
+      style: _storeCategoryLabelStyle,
     );
     return SizedBox(
       key: ValueKey('store-category-${category.label}'),
@@ -3343,7 +3372,7 @@ class _StoreCategoryCard extends StatelessWidget {
             onTap: onTap,
             borderRadius: BorderRadius.circular(22),
             child: Padding(
-              padding: const EdgeInsets.all(9),
+              padding: const EdgeInsets.symmetric(horizontal: _storeCategoryPadding, vertical: 9),
               child: stacked
                   ? Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                       iconTile,
@@ -3352,7 +3381,7 @@ class _StoreCategoryCard extends StatelessWidget {
                     ])
                   : Row(children: [
                       iconTile,
-                      const SizedBox(width: 9),
+                      const SizedBox(width: _storeCategoryIconGap),
                       Expanded(child: label),
                     ]),
             ),
