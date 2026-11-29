@@ -9,6 +9,7 @@ ConductorSyncIndicator conductorSyncIndicator({
   required bool authenticated,
   required ConductorAppAccessState access,
   required bool syncing,
+  bool quiet = false,
   required bool failed,
   required int pending,
   required bool hasLastSync,
@@ -18,7 +19,7 @@ ConductorSyncIndicator conductorSyncIndicator({
   if (access != ConductorAppAccessState.allowed || failed) {
     return ConductorSyncIndicator.offline;
   }
-  if (syncing) return ConductorSyncIndicator.syncing;
+  if (syncing && !quiet) return ConductorSyncIndicator.syncing;
   if (pending > 0 || !hasLastSync) return ConductorSyncIndicator.pending;
   return ConductorSyncIndicator.synchronized;
 }
@@ -298,7 +299,8 @@ class RecordStore extends ChangeNotifier {
   ConductorSyncIndicator get syncIndicator => conductorSyncIndicator(
         authenticated: conductorAppAuthenticated && user != null,
         access: conductorAppAccessState,
-        syncing: syncing && !_quietSync,
+        syncing: syncing,
+        quiet: _quietSync,
         failed: _syncFailed,
         pending: pendingSyncCount + (financialHistoryMismatch ? 1 : 0),
         hasLastSync: lastSyncAt != null &&
