@@ -82,6 +82,24 @@ class SyncQueueStore implements SyncQueueRepository {
     }
   }
 
+  /// Compare the persisted revision again after saving the recovery snapshot.
+  /// A new edit or account switch must not be overwritten by recovery.
+  Future<bool> repairConfirmedVehicleRedirect({
+    required SyncOperation operation,
+    required SyncOperation repaired,
+    required bool Function() stillValid,
+  }) async {
+    final raw = _box.get(operation.id);
+    if (raw is! Map ||
+        jsonEncode(SyncOperation.fromMap(raw).toMap()) != jsonEncode(operation.toMap()) ||
+        repaired.id != operation.id ||
+        repaired.userId != operation.userId ||
+        repaired.revision != operation.revision + 1 ||
+        !stillValid()) return false;
+    await _box.put(operation.id, repaired.toMap());
+    return true;
+  }
+
   @override
   Future<void> complete(Iterable<String> operationIds) async {
     await _box.deleteAll(operationIds);
