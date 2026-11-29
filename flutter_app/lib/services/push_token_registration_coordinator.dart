@@ -154,6 +154,10 @@ class PushTokenRegistrationCoordinator {
   final String _platform;
   final DateTime Function() _clock;
   String? _activeUserId;
+  String? _confirmedUserId;
+  String? _confirmedToken;
+  DateTime? _confirmedAt;
+  static const _retryRegistrationInterval = Duration(minutes: 30);
   Future<void> _serial = Future<void>.value();
   StreamSubscription<String>? _tokenRefreshSubscription;
 
@@ -192,8 +196,22 @@ class PushTokenRegistrationCoordinator {
         await _register(userId, newToken);
       });
 
-  Future<void> retryForAuthenticatedUser(String userId) =>
-      handleAuthenticatedUser(userId);
+  Future<void> retryForAuthenticatedUser(String userId) => _enqueue(() async {
+        _activeUserId = userId;
+        await _retryPendingDelete(userId);
+        final pending = _state.pendingToken;
+        final token = pending ?? await _tokenProvider();
+        if (token == null || token.isEmpty) return;
+        final confirmedAt = _confirmedAt;
+        final elapsed = confirmedAt == null ? null : _clock().difference(confirmedAt);
+        if (pending == null && _confirmedUserId == userId &&
+            _confirmedToken == token && _state.lastToken == token &&
+            elapsed != null && !elapsed.isNegative &&
+            elapsed < _retryRegistrationInterval) {
+          return;
+        }
+        await _register(userId, token);
+      });
 
   Future<void> unregisterBeforeSignOut(String userId) => _enqueue(() async {
         final tokens = <String>{
@@ -214,6 +232,9 @@ class PushTokenRegistrationCoordinator {
           }
         }
         _activeUserId = null;
+        _confirmedUserId = null;
+        _confirmedToken = null;
+        _confirmedAt = null;
       });
 
   Future<void> _register(String userId, String token) async {
@@ -226,7 +247,13 @@ class PushTokenRegistrationCoordinator {
       );
       await _state.setLastToken(token);
       await _state.setPendingToken(null);
+      _confirmedUserId = userId;
+      _confirmedToken = token;
+      _confirmedAt = _clock();
     } catch (_) {
+      _confirmedUserId = null;
+      _confirmedToken = null;
+      _confirmedAt = null;
       await _state.setPendingToken(token);
     }
   }
