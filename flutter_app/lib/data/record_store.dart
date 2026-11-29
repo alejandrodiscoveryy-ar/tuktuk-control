@@ -569,6 +569,11 @@ class RecordStore extends ChangeNotifier {
   String? _referralLoadUserId;
   Future<void>? _referralLoadFuture;
   Future<void>? _projectIdentityRefreshFuture;
+  Duration? _lastIdentityRead;
+  Duration? _lastExchangeRead;
+  String? _lastExchangeUser;
+  Future<void>? _exchangeRefreshFuture;
+  String? _exchangeRefreshUser;
 
   ProjectIdentity projectIdentity = ProjectIdentity.fallback;
 
@@ -595,7 +600,12 @@ class RecordStore extends ChangeNotifier {
     _applyProjectIdentityToPlatform();
   }
 
-  Future<void> refreshProjectIdentity() {
+  Future<void> refreshProjectIdentity({bool routine = false}) {
+    final last = _lastIdentityRead;
+    if (routine && last != null &&
+        _syncClock.elapsed - last < const Duration(hours: 6)) {
+      return Future<void>.value();
+    }
     final inFlight = _projectIdentityRefreshFuture;
     if (inFlight != null) return inFlight;
     final future = _refreshProjectIdentity();
@@ -617,6 +627,7 @@ class RecordStore extends ChangeNotifier {
       if (refreshed == null || refreshed.projectId != _projectId) return;
       await _meta.putAll(refreshed.toCacheMap());
       projectIdentity = refreshed;
+      _lastIdentityRead = _syncClock.elapsed;
       _applyProjectIdentityToPlatform(clearMissingIcon: true);
       notifyListeners();
     } catch (_) {
@@ -674,9 +685,30 @@ class RecordStore extends ChangeNotifier {
     };
   }
 
-  Future<void> refreshExchangeRate() async {
-    if (user == null) return;
+  Future<void> refreshExchangeRate({bool routine = false}) {
+    final actor = user?.id;
+    if (actor == null || _supabase.auth.currentUser?.id != actor || _disposed) {
+      return Future<void>.value();
+    }
+    final pending = _exchangeRefreshFuture;
+    if (pending != null && _exchangeRefreshUser == actor) return pending;
+    final last = _lastExchangeRead;
+    if (routine && _lastExchangeUser == actor && last != null &&
+        _syncClock.elapsed - last < const Duration(hours: 1)) {
+      return Future<void>.value();
+    }
+    _exchangeRefreshUser = actor;
+    final future = _refreshExchangeRate(actor);
+    _exchangeRefreshFuture = future;
+    return future.whenComplete(() {
+      if (identical(_exchangeRefreshFuture, future)) {
+        _exchangeRefreshFuture = null;
+        _exchangeRefreshUser = null;
+      }
+    });
+  }
 
+  Future<void> _refreshExchangeRate(String actor) async {
     try {
       final response = await _supabase.rpc(
         'get_my_project_exchange_rate',
@@ -690,7 +722,10 @@ class RecordStore extends ChangeNotifier {
         rawRow = response;
       }
 
-      if (rawRow is! Map) return;
+      if (rawRow is! Map || _disposed || user?.id != actor ||
+          _supabase.auth.currentUser?.id != actor) {
+        return;
+      }
 
       final row = Map<String, dynamic>.from(rawRow);
       final rawRate = row['rate'];
@@ -721,6 +756,8 @@ class RecordStore extends ChangeNotifier {
       }
 
       exchangeRateUpdatedAt = updated;
+      _lastExchangeUser = actor;
+      _lastExchangeRead = _syncClock.elapsed;
 
       await _meta.putAll({
         'exchangeRate:value': exchangeRate,
@@ -779,8 +816,8 @@ class RecordStore extends ChangeNotifier {
 
     _lastBackgroundRefreshAt = now;
     if (user != null) unawaited(loadReferrals(force: true));
-    unawaited(refreshWhatsAppSettings());
-    unawaited(refreshProjectIdentity());
+    unawaited(refreshWhatsAppSettings(routine: true));
+    unawaited(refreshProjectIdentity(routine: true));
 
     if (user == null) return;
 
@@ -788,11 +825,11 @@ class RecordStore extends ChangeNotifier {
     if (!forceExpiredLicenseValidation) {
       unawaited(_refreshLicenseIfNeeded());
     }
-    unawaited(refreshExchangeRate());
+    unawaited(refreshExchangeRate(routine: true));
   }
 
-  Future<WhatsAppSettings> refreshWhatsAppSettings() async {
-    whatsAppSettings = await _whatsAppSettingsService.refresh();
+  Future<WhatsAppSettings> refreshWhatsAppSettings({bool routine = false}) async {
+    whatsAppSettings = await _whatsAppSettingsService.refresh(routine: routine);
     notifyListeners();
     return whatsAppSettings;
   }
@@ -1361,8 +1398,8 @@ class RecordStore extends ChangeNotifier {
     // Priorizar autorización: las consultas públicas opcionales compiten por
     // la misma conexión móvil y ya tienen respaldo en la caché local.
     if (_supabase.auth.currentUser == null) {
-      unawaited(refreshProjectIdentity());
-      unawaited(refreshWhatsAppSettings());
+      unawaited(refreshProjectIdentity(routine: true));
+      unawaited(refreshWhatsAppSettings(routine: true));
     }
     await _initialReferralCapture;
     unawaited(_captureInstallReferrer());
@@ -2690,8 +2727,8 @@ class RecordStore extends ChangeNotifier {
       }
       return;
     }
-    unawaited(refreshProjectIdentity());
-    unawaited(refreshWhatsAppSettings());
+    unawaited(refreshProjectIdentity(routine: true));
+    unawaited(refreshWhatsAppSettings(routine: true));
     if (user?.id != authenticatedUser.id) {
       referralProgram = null;
       referrals = const [];
@@ -2704,7 +2741,7 @@ class RecordStore extends ChangeNotifier {
     license = _licenseService.cachedLicense(authenticatedUser.id);
     _load();
     notifyListeners();
-    unawaited(refreshExchangeRate());
+    unawaited(refreshExchangeRate(routine: true));
     _startAutomaticSync();
     try {
       await _processPendingReferralClaim(authenticatedUser.id);
@@ -2828,8 +2865,8 @@ class RecordStore extends ChangeNotifier {
       unawaited(loadReferrals(force: true));
       unawaited(_resumeReferralAttribution());
       unawaited(_refreshLicenseIfNeeded());
-      unawaited(refreshWhatsAppSettings());
-      unawaited(refreshExchangeRate());
+      unawaited(refreshWhatsAppSettings(routine: true));
+      unawaited(refreshExchangeRate(routine: true));
       unawaitedSync(routine: true);
     });
   }
