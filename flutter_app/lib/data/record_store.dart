@@ -821,7 +821,7 @@ class RecordStore extends ChangeNotifier {
 
     if (user == null) return;
 
-    unawaited(_pushTokenCoordinator?.retryForAuthenticatedUser(user!.id));
+    unawaited(_pushTokenCoordinator?.retryForAuthenticatedUser(user!.id, routine: true));
     if (!forceExpiredLicenseValidation) {
       unawaited(_refreshLicenseIfNeeded());
     }

@@ -154,6 +154,9 @@ class PushTokenRegistrationCoordinator {
   final String _platform;
   final DateTime Function() _clock;
   String? _activeUserId;
+  String? _registeredUserId;
+  String? _registeredToken;
+  DateTime? _registeredAt;
   Future<void> _serial = Future<void>.value();
   StreamSubscription<String>? _tokenRefreshSubscription;
 
@@ -192,8 +195,26 @@ class PushTokenRegistrationCoordinator {
         await _register(userId, newToken);
       });
 
-  Future<void> retryForAuthenticatedUser(String userId) =>
-      handleAuthenticatedUser(userId);
+  Future<void> retryForAuthenticatedUser(String userId, {bool routine = false}) {
+    if (!routine) return handleAuthenticatedUser(userId);
+    return _enqueue(() async {
+        _activeUserId = userId;
+        await _retryPendingDelete(userId);
+        final token = _state.pendingToken ?? await _tokenProvider();
+        if (token == null || token.isEmpty) return;
+        final registeredAt = _registeredAt;
+        final age = registeredAt == null ? null : _clock().difference(registeredAt);
+        // Only a successful registration in this process for this exact user
+        // and token can suppress a routine retry. Pending failures are retried.
+        if (_state.pendingToken == null && _state.pendingDeleteToken == null &&
+            _registeredUserId == userId && _registeredToken == token &&
+            _state.lastToken == token && age != null && !age.isNegative &&
+            age < const Duration(minutes: 30)) {
+          return;
+        }
+        await _register(userId, token);
+      });
+  }
 
   Future<void> unregisterBeforeSignOut(String userId) => _enqueue(() async {
         final tokens = <String>{
@@ -214,6 +235,9 @@ class PushTokenRegistrationCoordinator {
           }
         }
         _activeUserId = null;
+        _registeredUserId = null;
+        _registeredToken = null;
+        _registeredAt = null;
       });
 
   Future<void> _register(String userId, String token) async {
@@ -226,7 +250,11 @@ class PushTokenRegistrationCoordinator {
       );
       await _state.setLastToken(token);
       await _state.setPendingToken(null);
+      _registeredUserId = userId;
+      _registeredToken = token;
+      _registeredAt = _clock();
     } catch (_) {
+      _registeredAt = null;
       await _state.setPendingToken(token);
     }
   }
