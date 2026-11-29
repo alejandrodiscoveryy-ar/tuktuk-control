@@ -29,7 +29,8 @@ void main() {
   });
 
   test('recupera ofertas pendientes sin depender de FCM o un nuevo GPS', () {
-    expect(jobs, contains('const Duration(seconds: 30)'));
+    expect(jobs, contains("'offer_recovery_seconds'"));
+    expect(File('lib/services/runtime_config.dart').readAsStringSync(), contains("'offer_recovery_seconds': [30, 15, 30]"));
     expect(jobs, contains('_recoverAvailableWhileWorking()'));
     expect(jobs, contains('_availableRecoveryTimer?.cancel()'));
     expect(jobs, contains('_availableRequest != null'));

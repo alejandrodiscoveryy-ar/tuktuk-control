@@ -4,7 +4,9 @@ import 'dart:math';
 /// Public operational configuration. Never authorizes financial or security operations.
 /// Keep the contract aligned with get_tuktuk_runtime_config_v1.
 class RuntimeConfig {
-  RuntimeConfig({required this.app, required this.policy});
+  RuntimeConfig({required this.app, required this.policy, this.schemaVersion = 1});
+
+  final int schemaVersion;
 
   final String app;
   final Map<String, List<int>> policy;
@@ -18,15 +20,21 @@ class RuntimeConfig {
 
   int get revision => _revision;
 
-  Duration duration(String key) {
+  int value(String key) {
     final limits = policy[key]!;
     final age = _verifiedAt == null ? null : DateTime.now().toUtc().difference(_verifiedAt!);
     final usable = age != null && !age.isNegative && age <= maxAge;
-    return Duration(seconds: usable ? (_values?[key] ?? limits[0]) : limits[0]);
+    return usable ? (_values?[key] ?? limits[0]) : limits[0];
   }
 
+  Duration duration(String key) => Duration(seconds: value(key));
+
+  Map<String, int> snapshot() => Map.unmodifiable({
+    for (final key in policy.keys) key: value(key),
+  });
+
   bool accept(Object? raw, {required DateTime verifiedAt}) {
-    if (raw is! Map || raw['schema_version'] != 1 || raw['app'] != app) {
+    if (raw is! Map || raw['schema_version'] != schemaVersion || raw['app'] != app) {
       return false;
     }
     final revision = raw['revision'];
@@ -59,6 +67,9 @@ class RuntimeConfig {
     required Object? cached,
     required Future<Object?> Function() fetch,
     required Future<void> Function(Map<String, Object?> value) persist,
+    RuntimeConfig? companion,
+    Object? companionCached,
+    Future<void> Function(Map<String, Object?> value)? persistCompanion,
   }) {
     if (_started) return;
     _started = true;
@@ -66,12 +77,27 @@ class RuntimeConfig {
       final date = DateTime.tryParse('${cached['verified_at']}');
       if (date != null) accept(cached['response'], verifiedAt: date);
     }
+    if (companion != null && companionCached is Map) {
+      final date = DateTime.tryParse('${companionCached['verified_at']}');
+      if (date != null) {
+        companion.accept(companionCached['response'], verifiedAt: date);
+      }
+    }
     Future<void> refresh() => _inFlight ??= (() async {
       try {
         final response = await fetch().timeout(const Duration(seconds: 8));
         final now = DateTime.now().toUtc();
-        if (accept(response, verifiedAt: now)) {
-          await persist({'response': response, 'verified_at': now.toIso8601String()});
+        final bundle = response is Map && response['schema_version'] == 2 &&
+                response['app'] == app
+            ? response
+            : null;
+        final runtime = bundle == null ? response : bundle['runtime'];
+        if (accept(runtime, verifiedAt: now)) {
+          await persist({'response': runtime, 'verified_at': now.toIso8601String()});
+        }
+        if (bundle != null && companion != null && persistCompanion != null &&
+            companion.accept(bundle['motion'], verifiedAt: now)) {
+          await persistCompanion({'response': bundle['motion'], 'verified_at': now.toIso8601String()});
         }
       } catch (_) {
         // Offline or unsupported server: keep last valid config until expiry.
@@ -137,3 +163,33 @@ final runtimeConfig = RuntimeConfig(app: 'conductor', policy: const {
   'whatsapp_cache_seconds': [1800, 300, 1800],
   'push_registration_cache_seconds': [1800, 300, 1800],
 });
+
+final motionConfig = RuntimeConfig(app: 'conductor', schemaVersion: 2, policy: const {
+  'available_sample_seconds': [120, 90, 150],
+  'available_stream_seconds': [60, 45, 75],
+  'available_heartbeat_seconds': [120, 90, 150],
+  'available_distance_meters': [75, 50, 100],
+  'active_sample_seconds': [15, 10, 15],
+  'active_heartbeat_seconds': [30, 20, 30],
+  'active_distance_meters': [15, 10, 15],
+  'offer_recovery_seconds': [30, 15, 30],
+  'presence_heartbeat_seconds': [120, 90, 180],
+});
+
+/// Keep active-service settings fixed for the same account and job in this process.
+class ActiveMotionPin {
+  ActiveMotionPin(this.config);
+  final RuntimeConfig config;
+  String? _owner;
+  String? _job;
+  Map<String, int>? _snapshot;
+  Map<String, int> forJob(String owner, String job) {
+    if (_owner != owner || _job != job || _snapshot == null) {
+      _owner = owner;
+      _job = job;
+      _snapshot = config.snapshot();
+    }
+    return _snapshot!;
+  }
+}
+final activeMotionPin = ActiveMotionPin(motionConfig);

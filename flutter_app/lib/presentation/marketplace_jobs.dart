@@ -376,13 +376,13 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
         WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed;
     WidgetsBinding.instance.addObserver(this);
     marketplaceJobRefreshRequests.addListener(_refreshAvailability);
-    _presenceHeartbeatTimer = Timer.periodic(const Duration(minutes: 2), (_) {
+    _presenceHeartbeatTimer = motionConfig.periodic('presence_heartbeat_seconds', (_) {
       unawaited(_sendPresenceHeartbeat());
     });
     // Recover published offers in foreground if FCM was missed on Web or Android.
     if (kIsWeb || _androidOperationalLocation) {
-      _availableRecoveryTimer = Timer.periodic(
-        const Duration(seconds: 30),
+      _availableRecoveryTimer = motionConfig.periodic(
+        'offer_recovery_seconds',
         (_) => _recoverAvailableWhileWorking(),
       );
     }
@@ -644,6 +644,15 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     return null;
   }
 
+  Map<String, int> _operationalMotionSnapshot() {
+    final job = _operationalActiveJob();
+    final owner = widget.store.user?.id;
+    if (job != null && owner != null) {
+      return activeMotionPin.forJob(owner, job.id);
+    }
+    return motionConfig.snapshot();
+  }
+
   MarketplaceVehicle? _operationalLocationVehicle() {
     final activeJob = _operationalActiveJob();
 
@@ -816,6 +825,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
         lastSentAt: _lastOperationalSentAt,
         nowUtc: nowUtc,
         activeService: activeService,
+        motion: _operationalMotionSnapshot(),
       )) {
         await _operationalGpsIo.publishPosition(
           vehicleId: vehicle.id,
@@ -940,6 +950,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
       final stream = _operationalGpsIo.positionStream(
         isAndroid: _androidOperationalLocation,
         activeService: activeService,
+        motion: _operationalMotionSnapshot(),
       );
 
       late final StreamSubscription<Position> subscription;
@@ -986,6 +997,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     final interval = overrideDelay ??
         MarketplaceOperationalLocationPolicy.sampleInterval(
           activeService: activeService,
+          motion: _operationalMotionSnapshot(),
         );
 
     _operationalLocationTimer = Timer(
@@ -1085,6 +1097,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
         lastSentAt: _lastOperationalSentAt,
         nowUtc: nowUtc,
         activeService: activeService,
+        motion: _operationalMotionSnapshot(),
       )) {
         await _operationalGpsIo.publishPosition(
           vehicleId: vehicle.id,

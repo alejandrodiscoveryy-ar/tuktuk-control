@@ -1,4 +1,5 @@
 import 'package:geolocator/geolocator.dart' show LocationAccuracy, Position;
+import 'runtime_config.dart';
 
 // Contrato GPS independiente de widgets, servicios y datos del conductor.
 // Mantiene los umbrales existentes; no cambia frecuencia, permisos o llamadas.
@@ -73,11 +74,11 @@ class MarketplaceOperationalLocationPolicy {
         status == 'incident';
   }
 
-  static Duration sampleInterval({required bool activeService}) =>
-      activeService ? activeSampleInterval : availableSampleInterval;
+  static Duration sampleInterval({required bool activeService, Map<String, int>? motion}) =>
+      Duration(seconds: _motionValue(activeService ? 'active_sample_seconds' : 'available_sample_seconds', motion));
 
-  static Duration streamInterval({required bool activeService}) =>
-      activeService ? activeSampleInterval : availableStreamInterval;
+  static Duration streamInterval({required bool activeService, Map<String, int>? motion}) =>
+      Duration(seconds: _motionValue(activeService ? 'active_sample_seconds' : 'available_stream_seconds', motion));
 
   // El navegador solo se actualiza mientras esta vivo; Android usa servicio GPS.
   static bool usesContinuousStream({
@@ -85,14 +86,17 @@ class MarketplaceOperationalLocationPolicy {
     required bool activeService,
   }) => isAndroid || activeService;
 
-  static Duration heartbeatInterval({required bool activeService}) =>
-      activeService ? activeHeartbeatInterval : availableHeartbeatInterval;
+  static Duration heartbeatInterval({required bool activeService, Map<String, int>? motion}) =>
+      Duration(seconds: _motionValue(activeService ? 'active_heartbeat_seconds' : 'available_heartbeat_seconds', motion));
 
   static Duration failureRetryDelay({required bool activeService}) =>
       activeService ? const Duration(seconds: 30) : const Duration(minutes: 1);
 
-  static double distanceThresholdMeters({required bool activeService}) =>
-      activeService ? activeDistanceMeters : availableDistanceMeters;
+  static double distanceThresholdMeters({required bool activeService, Map<String, int>? motion}) =>
+      _motionValue(activeService ? 'active_distance_meters' : 'available_distance_meters', motion).toDouble();
+
+  static int _motionValue(String key, Map<String, int>? motion) =>
+      motion?[key] ?? motionConfig.value(key);
 
   static bool shouldReadLastKnownPosition({
     required bool activeService,
