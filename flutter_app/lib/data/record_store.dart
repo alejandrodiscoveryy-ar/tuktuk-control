@@ -24,6 +24,17 @@ ConductorSyncIndicator conductorSyncIndicator({
 }
 
 @visibleForTesting
+bool conductorRoutineSyncDue({
+  required bool hasPending,
+  required bool requiresRecovery,
+  required bool failed,
+  required bool historyVerified,
+  required Duration? sinceLastSync,
+  required Duration interval,
+}) => hasPending || requiresRecovery || failed || !historyVerified ||
+    sinceLastSync == null || sinceLastSync >= interval;
+
+@visibleForTesting
 bool conductorLocalAccessBlocked({
   required bool suspensionCached,
   required ConductorAppAccessState access,
@@ -737,6 +748,18 @@ class RecordStore extends ChangeNotifier {
       unawaited(_refreshLicenseIfNeeded(force: true));
     }
 
+    final lastSync = _lastSuccessfulSync;
+    if (user != null && !syncing && conductorRoutineSyncDue(
+      hasPending: pendingSyncCount > 0,
+      requiresRecovery: _fullRecoveryRequested || _historyVerifiedUserId != user?.id,
+      failed: _syncFailed,
+      historyVerified: financialHistoryFresh && !financialHistoryMismatch,
+      sinceLastSync: lastSync == null ? null : _syncClock.elapsed - lastSync,
+      interval: _automaticSyncInterval,
+    )) {
+      unawaited(syncNow(routine: true));
+    }
+
     if (lastRefresh != null &&
         now.difference(lastRefresh).compareTo(_resumeRefreshMinInterval) < 0) {
       return;
@@ -754,12 +777,6 @@ class RecordStore extends ChangeNotifier {
       unawaited(_refreshLicenseIfNeeded());
     }
     unawaited(refreshExchangeRate());
-    final lastSync = _lastSuccessfulSync;
-    if (pendingSyncCount > 0 || _syncFailed || _fullRecoveryRequested ||
-        !financialHistoryFresh || lastSync == null ||
-        _syncClock.elapsed - lastSync >= _automaticSyncInterval) {
-      unawaited(syncNow(routine: true));
-    }
   }
 
   Future<WhatsAppSettings> refreshWhatsAppSettings() async {
