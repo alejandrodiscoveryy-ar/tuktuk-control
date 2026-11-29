@@ -5,18 +5,20 @@ void main() {
   late _FakeRepository repository;
   late _MemoryState state;
   late String? currentToken;
+  late DateTime now;
   late PushTokenRegistrationCoordinator coordinator;
 
   setUp(() {
     repository = _FakeRepository();
     state = _MemoryState();
     currentToken = 'token-a';
+    now = DateTime.utc(2026, 8, 21, 12);
     coordinator = PushTokenRegistrationCoordinator(
       repository: repository,
       state: state,
       tokenProvider: () async => currentToken,
       platform: 'android',
-      clock: () => DateTime.utc(2026, 8, 21, 12),
+      clock: () => now,
     );
   });
 
@@ -48,6 +50,32 @@ void main() {
       {('user-1', 'token-a', 'android')},
     );
     expect(state.lastToken, 'token-a');
+  });
+
+  test('100 routine resumes reuse a recent successful registration', () async {
+    await coordinator.handleAuthenticatedUser('user-1');
+    await Future.wait(List.generate(100, (_) =>
+      coordinator.retryForAuthenticatedUser('user-1', routine: true)));
+    expect(repository.registrations, hasLength(1));
+    now = now.add(const Duration(minutes: 30));
+    await coordinator.retryForAuthenticatedUser('user-1', routine: true);
+    expect(repository.registrations, hasLength(2));
+    await coordinator.retryForAuthenticatedUser('user-1');
+    expect(repository.registrations, hasLength(3));
+  });
+
+  test('routine retry never suppresses changed account, token or pending failure', () async {
+    await coordinator.handleAuthenticatedUser('user-1');
+    await coordinator.retryForAuthenticatedUser('user-2', routine: true);
+    expect(repository.registrations.last, ('user-2', 'token-a', 'android'));
+    currentToken = 'token-b';
+    repository.failRegistration = true;
+    await coordinator.retryForAuthenticatedUser('user-2', routine: true);
+    expect(state.pendingToken, 'token-b');
+    repository.failRegistration = false;
+    await coordinator.retryForAuthenticatedUser('user-2', routine: true);
+    expect(repository.registrations.last, ('user-2', 'token-b', 'android'));
+    expect(state.pendingToken, isNull);
   });
 
   test('refresh elimina token anterior antes de registrar el nuevo', () async {
