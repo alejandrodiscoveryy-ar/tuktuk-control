@@ -178,7 +178,7 @@ class WhatsAppSettingsService {
     if (running != null) return running;
     final last = _lastSuccessfulRead;
     if (routine && last != null &&
-        _clock.elapsed - last < const Duration(minutes: 30)) {
+        _clock.elapsed - last < runtimeConfig.duration('whatsapp_cache_seconds')) {
       return Future.value(cachedSettings());
     }
     final future = _refresh();
