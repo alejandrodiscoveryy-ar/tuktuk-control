@@ -51,8 +51,8 @@ void main() {
   test('routine, event, retry and manual sync paths retain their contracts', () {
     final source = File('lib/data/record_store.dart').readAsStringSync();
     final ui = File('lib/presentation/screens.dart').readAsStringSync();
-    expect(source, contains('_automaticSyncInterval = Duration(minutes: 30)'));
-    expect(source, contains('_financialAuditInterval = Duration(hours: 1)'));
+    expect(source, contains('runtimeConfig.duration(\'sync_interval_seconds\')'));
+    expect(source, contains('runtimeConfig.duration(\'financial_audit_seconds\')'));
     expect(source, contains('if (isCurrentChannel()) unawaitedSync(routine: true)'));
     expect(source, contains('remote.changes.isNotEmpty) _showActiveSync()'));
     expect(source, contains('pendingSyncCount > 0) _showActiveSync()'));

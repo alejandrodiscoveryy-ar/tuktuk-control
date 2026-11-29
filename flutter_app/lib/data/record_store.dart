@@ -123,8 +123,8 @@ class RecordStore extends ChangeNotifier {
   static const _licenseValidationInterval = Duration(minutes: 15);
   static const _licenseRetryInterval = Duration(minutes: 2);
   static const _resumeRefreshMinInterval = Duration(minutes: 5);
-  static const _automaticSyncInterval = Duration(minutes: 30);
-  static const _financialAuditInterval = Duration(hours: 1);
+  Duration get _automaticSyncInterval => runtimeConfig.duration('sync_interval_seconds');
+  Duration get _financialAuditInterval => runtimeConfig.duration('financial_audit_seconds');
   static const _welcomeCompletedKey = 'welcomeCompletedV2';
 
   RecordStore({
@@ -605,7 +605,7 @@ class RecordStore extends ChangeNotifier {
   Future<void> refreshProjectIdentity({bool routine = false}) {
     final last = _lastIdentityRead;
     if (routine && last != null &&
-        _syncClock.elapsed - last < const Duration(hours: 6)) {
+        _syncClock.elapsed - last < runtimeConfig.duration('identity_cache_seconds')) {
       return Future<void>.value();
     }
     final inFlight = _projectIdentityRefreshFuture;
@@ -696,7 +696,7 @@ class RecordStore extends ChangeNotifier {
     if (pending != null && _exchangeRefreshUser == actor) return pending;
     final last = _lastExchangeRead;
     if (routine && _lastExchangeUser == actor && last != null &&
-        _syncClock.elapsed - last < const Duration(hours: 1)) {
+        _syncClock.elapsed - last < runtimeConfig.duration('exchange_cache_seconds')) {
       return Future<void>.value();
     }
     _exchangeRefreshUser = actor;
@@ -2882,9 +2882,7 @@ class RecordStore extends ChangeNotifier {
         });
 
     // Desfase por instalación: evita que toda la flota consulte a la vez.
-    final interval = _automaticSyncInterval +
-        Duration(seconds: Random().nextInt(61));
-    _automaticSyncTimer = Timer.periodic(interval, (_) {
+    _automaticSyncTimer = runtimeConfig.periodic('sync_interval_seconds', (_) {
       if (!isCurrentChannel()) return;
       unawaited(loadReferrals(force: true));
       unawaited(_resumeReferralAttribution());
@@ -2892,7 +2890,7 @@ class RecordStore extends ChangeNotifier {
       unawaited(refreshWhatsAppSettings(routine: true));
       unawaited(refreshExchangeRate(routine: true));
       unawaitedSync(routine: true);
-    });
+    }, jitter: Duration(seconds: Random().nextInt(61)));
   }
 
   void _stopAutomaticSync() {
