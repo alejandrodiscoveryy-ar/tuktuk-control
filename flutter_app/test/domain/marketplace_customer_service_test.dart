@@ -159,6 +159,17 @@ void main() {
     expect(source, isNot(contains(".from('marketplace_customer_ratings')")));
   });
 
+  test('tracking polls only in the foreground and keeps active ten-second cadence', () {
+    final source = File('lib/presentation/marketplace_customer_tracking.dart')
+        .readAsStringSync();
+    expect(source, contains('WidgetsBinding.instance.addObserver(this)'));
+    expect(source, contains('WidgetsBinding.instance.removeObserver(this)'));
+    expect(source, contains('if (!_foreground || _job?.isTerminal == true) return;'));
+    expect(source, contains('if (_refreshing || !_foreground) return;'));
+    expect(source, contains('const Duration(seconds: 10)'));
+    expect(source, contains('void didChangeAppLifecycleState(AppLifecycleState state)'));
+  });
+
   test('tracking refreshes private media only on assignment changes or expiry',
       () {
     final source = File(
