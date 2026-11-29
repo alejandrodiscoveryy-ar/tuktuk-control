@@ -31,6 +31,7 @@ import 'services/driver_promo_download_stub.dart'
     as driver_promo_download;
 
 import 'services/push_notification_service.dart';
+import 'services/auth_refresh_budget_client.dart';
 import 'services/android_driver_alerts.dart';
 import 'services/android_floating_button.dart';
 import 'services/push_token_registration_coordinator.dart';
@@ -152,6 +153,10 @@ void main() async {
       await Supabase.initialize(
         url: _supabaseUrl,
         publishableKey: _supabasePublishableKey,
+        httpClient: AuthRefreshBudgetClient(
+          inner: http.Client(),
+          supabaseUrl: Uri.parse(_supabaseUrl),
+        ),
       );
     }(),
   ]);
