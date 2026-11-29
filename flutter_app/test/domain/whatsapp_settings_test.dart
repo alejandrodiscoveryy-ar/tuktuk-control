@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:control_tuk_tuk/main.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -134,6 +136,43 @@ void main() {
       expect(refreshedOffline.payment.number, '+5355522222');
     },
   );
+
+  test('routine requests coalesce and reuse successful configuration; explicit refresh bypasses cache', () async {
+    var reads = 0;
+    final first = Completer<Object?>();
+    final service = WhatsAppSettingsService(
+      projectId: projectId,
+      cache: _MemoryWhatsAppSettingsCache(),
+      loadRemote: (_) {
+        reads++;
+        return reads == 1 ? first.future : Future.value(
+          remoteSettings(paymentEnabled: false));
+      },
+    );
+    final requests = List.generate(100, (_) => service.refresh(routine: true));
+    expect(reads, 1);
+    first.complete(remoteSettings());
+    expect((await Future.wait(requests)).every((s) => s.payment.enabled), isTrue);
+    expect((await service.refresh(routine: true)).payment.enabled, isTrue);
+    expect(reads, 1);
+    expect((await service.refresh()).payment.enabled, isFalse);
+    expect(reads, 2);
+  });
+
+  test('failed first read is not cached as success', () async {
+    var reads = 0;
+    final service = WhatsAppSettingsService(
+      projectId: projectId,
+      cache: _MemoryWhatsAppSettingsCache(),
+      loadRemote: (_) async {
+        if (++reads == 1) throw StateError('offline');
+        return remoteSettings();
+      },
+    );
+    expect((await service.refresh(routine: true)).version, 0);
+    expect((await service.refresh(routine: true)).version, 3);
+    expect(reads, 2);
+  });
 
   test('un remoto inválido no reemplaza la caché válida', () async {
     final cache = _MemoryWhatsAppSettingsCache();
