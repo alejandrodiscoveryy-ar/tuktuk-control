@@ -90,6 +90,7 @@ class MarketplaceOperationalGpsIo {
   LocationSettings streamSettings({
     required bool isAndroid,
     required bool activeService,
+    Map<String, int>? motion,
   }) {
     if (isAndroid) {
       return AndroidSettings(
@@ -97,6 +98,7 @@ class MarketplaceOperationalGpsIo {
         distanceFilter: activeService ? 10 : 0,
         intervalDuration: MarketplaceOperationalLocationPolicy.streamInterval(
           activeService: activeService,
+          motion: motion,
         ),
         foregroundNotificationConfig: activeService
             ? const ForegroundNotificationConfig(
@@ -126,9 +128,10 @@ class MarketplaceOperationalGpsIo {
   Stream<Position> positionStream({
     required bool isAndroid,
     required bool activeService,
+    Map<String, int>? motion,
   }) =>
       _device.positionStream(
-        streamSettings(isAndroid: isAndroid, activeService: activeService),
+        streamSettings(isAndroid: isAndroid, activeService: activeService, motion: motion),
       );
 
   Future<Position> readPosition({
@@ -171,6 +174,7 @@ class MarketplaceOperationalGpsIo {
     required DateTime? lastSentAt,
     required DateTime nowUtc,
     required bool activeService,
+    Map<String, int>? motion,
   }) {
     if (!validCoordinates(position) ||
         !MarketplaceOperationalLocationPolicy.isFreshStreamFix(
@@ -192,10 +196,12 @@ class MarketplaceOperationalGpsIo {
         nowUtc.difference(lastSentAt) >=
             MarketplaceOperationalLocationPolicy.heartbeatInterval(
               activeService: activeService,
+              motion: motion,
             );
     final movementDue = distanceMeters >=
         MarketplaceOperationalLocationPolicy.distanceThresholdMeters(
           activeService: activeService,
+          motion: motion,
         );
     return lastPosition == null || heartbeatDue || movementDue;
   }
