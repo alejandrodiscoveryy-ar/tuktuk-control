@@ -33,8 +33,9 @@ class MarketplaceCustomerTrackingScreen extends StatefulWidget {
 }
 
 class _MarketplaceCustomerTrackingScreenState
-    extends State<MarketplaceCustomerTrackingScreen> {
+    extends State<MarketplaceCustomerTrackingScreen> with WidgetsBindingObserver {
   Timer? _pollTimer;
+  bool _foreground = true;
 
   MarketplaceCustomerJob? _job;
   MarketplaceCustomerJobMedia? _media;
@@ -53,8 +54,16 @@ class _MarketplaceCustomerTrackingScreenState
   void initState() {
     super.initState();
 
-    _refresh();
+    WidgetsBinding.instance.addObserver(this);
+    final state = WidgetsBinding.instance.lifecycleState;
+    _foreground = state == null || state == AppLifecycleState.resumed;
+    _startPolling();
+    if (_foreground) _refresh();
+  }
 
+  void _startPolling() {
+    _pollTimer?.cancel();
+    if (!_foreground || _job?.isTerminal == true) return;
     _pollTimer = Timer.periodic(
       const Duration(seconds: 10),
       (_) => _refresh(),
@@ -62,13 +71,27 @@ class _MarketplaceCustomerTrackingScreenState
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final foreground = state == AppLifecycleState.resumed;
+    if (foreground == _foreground) return;
+    _foreground = foreground;
+    if (_foreground) {
+      _startPolling();
+      _refresh();
+    } else {
+      _pollTimer?.cancel();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _pollTimer?.cancel();
     super.dispose();
   }
 
   Future<void> _refresh() async {
-    if (_refreshing) return;
+    if (_refreshing || !_foreground) return;
 
     _refreshing = true;
 
