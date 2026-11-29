@@ -179,55 +179,36 @@ void main() {
     await subscription.cancel();
   });
 
-  test('ignora coordenadas imposibles y evita duplicados sin movimiento', () {
+  test('movement requires a newer valid observation', () {
     final now = DateTime.now().toUtc();
-    final current = fix();
-    expect(
-      io.shouldPublish(
-        position: fix(latitude: 100),
-        lastPosition: null,
-        lastSentAt: null,
-        nowUtc: now,
-        activeService: false,
-      ),
-      isFalse,
+    final previous = fix(capturedAt: now.subtract(const Duration(seconds: 60)));
+    final current = fix(capturedAt: now);
+    bool publish(Position position) => io.shouldPublish(
+      position: position, lastPosition: previous,
+      lastSentAt: now.subtract(const Duration(seconds: 60)),
+      nowUtc: now, activeService: false,
     );
-    expect(
-      io.shouldPublish(
-        position: current,
-        lastPosition: current,
-        lastSentAt: now,
-        nowUtc: now,
-        activeService: false,
-      ),
-      isFalse,
-    );
+    expect(publish(fix(latitude: 100, capturedAt: now)), isFalse);
+    expect(publish(current), isFalse);
     device.simulatedDistance = 80;
-    expect(
-      io.shouldPublish(
-        position: current,
-        lastPosition: current,
-        lastSentAt: now,
-        nowUtc: now,
-        activeService: false,
-      ),
-      isTrue,
-    );
+    expect(publish(current), isTrue);
+    expect(publish(previous), isFalse);
+    expect(publish(fix(capturedAt: now.subtract(const Duration(seconds: 61)))), isFalse);
   });
 
-  test('latido permite repetir una posición estacionaria cada 120 s', () {
+  test('stationary heartbeat requires a fresh observation, not repeated cached GPS', () {
     final now = DateTime.now().toUtc();
-    final current = fix();
-    expect(
-      io.shouldPublish(
-        position: current,
-        lastPosition: current,
-        lastSentAt: now.subtract(const Duration(seconds: 121)),
-        nowUtc: now,
-        activeService: false,
-      ),
-      isTrue,
+    final previous = fix(capturedAt: now.subtract(const Duration(seconds: 121)));
+    bool publish(Position position, {bool active = false}) => io.shouldPublish(
+      position: position, lastPosition: previous,
+      lastSentAt: now.subtract(const Duration(seconds: 121)),
+      nowUtc: now, activeService: active,
     );
+    expect(publish(fix(capturedAt: now)), isTrue);
+    expect(publish(previous), isFalse);
+    expect(publish(fix(capturedAt: now.subtract(const Duration(seconds: 46))), active: true), isFalse);
+    expect(publish(fix(capturedAt: now.add(const Duration(seconds: 6)))), isFalse);
+    expect(publish(fix(capturedAt: now), active: true), isTrue);
   });
 
   test('envío conserva conductor/vehículo, fecha y métricas saneadas', () async {
