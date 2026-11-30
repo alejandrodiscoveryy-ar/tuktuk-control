@@ -89,12 +89,17 @@ void main() {
         expect(find.descendant(of: creative, matching: find.text(text)), findsOneWidget);
       }
       final notice = find.byKey(const ValueKey('welcome-credit-pending-notice'));
-      expect(notice, findsOneWidget);
-      expect(find.descendant(of: creative, matching: notice), findsNothing);
+      expect(notice, findsNothing);
+      expect(find.textContaining('Crédito aún no activado.'), findsNothing);
       expect(find.text('Por activar'), findsNothing);
       final action = find.byKey(const ValueKey('welcome-credit-register'));
       await tester.ensureVisible(action);
       await tester.tap(action);
+      await tester.pumpAndSettle();
+      expect(pressed, 0);
+      expect(find.textContaining('Crédito aún no activado.'), findsOneWidget);
+      await tester.tap(find.text('Continuar inscripción'));
+      await tester.pumpAndSettle();
       expect(pressed, 1);
       expect(tester.takeException(), isNull);
     }
