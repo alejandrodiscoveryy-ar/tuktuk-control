@@ -422,9 +422,27 @@ class MarketplaceTopup {
 }
 
 /// Server-authorized welcome credit; never part of the wallet balance.
+enum MarketplaceWelcomeCreditState { register, completeRegistration, available }
+
 class MarketplaceWelcomeCredit {
-  const MarketplaceWelcomeCredit._(this.limitCup);
+  const MarketplaceWelcomeCredit._(this.limitCup,
+    [this.state = MarketplaceWelcomeCreditState.available]);
   final double limitCup;
+  final MarketplaceWelcomeCreditState state;
+
+  bool get isAvailable => state == MarketplaceWelcomeCreditState.available;
+
+  static MarketplaceWelcomeCredit? fromOffer(Map map) {
+    final state = switch (map['offer_state']) {
+      'register' => MarketplaceWelcomeCreditState.register,
+      'complete_registration' => MarketplaceWelcomeCreditState.completeRegistration,
+      'available' => MarketplaceWelcomeCreditState.available,
+      _ => null,
+    };
+    final limit = _marketNumber(map['credit_limit_cup']);
+    if (state == null || !limit.isFinite || limit <= 0) return null;
+    return MarketplaceWelcomeCredit._(limit, state);
+  }
 
   static MarketplaceWelcomeCredit? fromMap(Map map) {
     if (map['welcome_credit_available'] != true ||
@@ -1385,8 +1403,8 @@ class MarketplaceService {
 
   /// No credit is advertised when the server has not confirmed eligibility.
   Future<MarketplaceWelcomeCredit?> welcomeCredit() async =>
-      MarketplaceWelcomeCredit.fromMap(
-        await _one('get_my_marketplace_wallet_transition_v1'),
+      MarketplaceWelcomeCredit.fromOffer(
+        await _one('get_my_marketplace_welcome_offer_v1'),
       );
 
   /// Consulta solo lectura: la deuda nunca se mezcla con el saldo Impulsa.
