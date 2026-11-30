@@ -167,7 +167,9 @@ abstract final class SyncQueuePolicy {
     final canonical = redirects[operation.vehicleId];
     if (canonical == null || canonical.isEmpty ||
         canonical == operation.vehicleId ||
-        redirects.containsKey(canonical)) return null;
+        redirects.containsKey(canonical)) {
+      return null;
+    }
     final repaired = operation.reassign(userId: userId, vehicleId: canonical);
     return SyncPayloadOwnership.matches(repaired, payload) ? repaired : null;
   }
