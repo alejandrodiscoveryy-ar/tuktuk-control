@@ -2002,21 +2002,19 @@ class DashboardWelcomeCreditCard extends StatelessWidget {
   final MarketplaceWelcomeCredit credit;
   final VoidCallback? onRegister;
 
-  Future<void> _openDetails(BuildContext context) async {
-    final proceed = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
+  void _openDetails(BuildContext context) {
+    if (!credit.isAvailable && onRegister != null) {
+      onRegister!();
+      return;
+    }
+    showDialog<void>(context: context, builder: (context) => AlertDialog(
       title: const Text('Crédito de bienvenida'),
       content: Text(credit.isAvailable
         ? 'Crédito para cubrir la comisión de tu primera carrera. No es saldo retirable.'
-        : 'Oferta disponible al completar tu inscripción y obtener la aprobación del perfil, sujeta a elegibilidad. Crédito aún no activado. No es saldo retirable.'),
-      actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(false),
-          child: const Text('Entendido')),
-        if (!credit.isAvailable && onRegister != null)
-          TextButton(onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Continuar inscripción')),
-      ],
+        : 'Oferta sujeta a aprobación de la inscripción y elegibilidad. El crédito todavía no está activo.'),
+      actions: [TextButton(onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Entendido'))],
     ));
-    if (proceed == true && context.mounted) onRegister?.call();
   }
 
   @override
@@ -2024,8 +2022,6 @@ class DashboardWelcomeCreditCard extends StatelessWidget {
     const accent = Color(0xFF19E3AC);
     const ink = Color(0xFFF0FFF8);
     const subtle = Color(0xFFB9E4D3);
-    // The approved creative remains identical in all eligible states.
-    // Registration terms are accessible via the existing arrow.
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Container(
         key: const ValueKey('dashboard-welcome-credit'),
