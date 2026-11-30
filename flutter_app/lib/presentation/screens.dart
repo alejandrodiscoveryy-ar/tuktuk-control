@@ -1759,7 +1759,9 @@ class _DashboardScreenState extends State<DashboardScreen>
       final wallet = await service.wallet().timeout(const Duration(seconds: 10));
 
       if (!mounted || revision != _walletRequestRevision ||
-          !widget.store.conductorAgencyAccessAllowed || widget.store.user?.id != userId) return;
+          !widget.store.conductorAgencyAccessAllowed || widget.store.user?.id != userId) {
+        return;
+      }
 
       setState(() {
         _wallet = wallet;
@@ -1771,13 +1773,17 @@ class _DashboardScreenState extends State<DashboardScreen>
       try {
         final credit = await service.welcomeCredit().timeout(const Duration(seconds: 10));
         if (!mounted || revision != _walletRequestRevision ||
-            !widget.store.conductorAgencyAccessAllowed || widget.store.user?.id != userId) return;
+            !widget.store.conductorAgencyAccessAllowed || widget.store.user?.id != userId) {
+        return;
+      }
         setState(() => _welcomeCredit = credit);
       } catch (_) {
         // An unavailable eligibility response is not permission to advertise credit.
       }
     } catch (_) {
-      if (!mounted || revision != _walletRequestRevision || !widget.store.conductorAgencyAccessAllowed || widget.store.user?.id != userId) return;
+      if (!mounted || revision != _walletRequestRevision || !widget.store.conductorAgencyAccessAllowed || widget.store.user?.id != userId) {
+        return;
+      }
 
       setState(() {
         _wallet = null;
