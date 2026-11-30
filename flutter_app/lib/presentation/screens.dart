@@ -1694,16 +1694,20 @@ class DashboardScreen extends StatefulWidget {
   State<DashboardScreen> createState() => _DashboardScreenState();
 }
 
-class _DashboardScreenState extends State<DashboardScreen> {
+class _DashboardScreenState extends State<DashboardScreen>
+    with WidgetsBindingObserver {
   DateTime selectedMonth = DateTime(DateTime.now().year, DateTime.now().month);
 
   MarketplaceWallet? _wallet;
+  MarketplaceWelcomeCredit? _welcomeCredit;
+  int _walletRequestRevision = 0;
   bool _walletLoading = true;
   String? _walletUserId;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     unawaited(_loadWallet());
   }
 
@@ -1716,7 +1720,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_loadWallet());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
   Future<void> _loadWallet() async {
+    final revision = ++_walletRequestRevision;
     final userId = widget.store.conductorAgencyAccessAllowed ? widget.store.user?.id : null;
     _walletUserId = userId;
 
@@ -1725,6 +1741,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
       setState(() {
         _wallet = null;
+        _welcomeCredit = null;
         _walletLoading = false;
       });
       return;
@@ -1733,25 +1750,44 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (mounted) {
       setState(() {
         _walletLoading = true;
+        _welcomeCredit = null;
       });
     }
 
     try {
-      final wallet = await MarketplaceService(
-        Supabase.instance.client,
-      ).wallet().timeout(const Duration(seconds: 10));
+      final service = MarketplaceService(Supabase.instance.client);
+      final wallet = await service.wallet().timeout(const Duration(seconds: 10));
 
-      if (!mounted || !widget.store.conductorAgencyAccessAllowed || widget.store.user?.id != userId) return;
+      if (!mounted || revision != _walletRequestRevision ||
+          !widget.store.conductorAgencyAccessAllowed || widget.store.user?.id != userId) {
+        return;
+      }
 
       setState(() {
         _wallet = wallet;
         _walletLoading = false;
       });
+      if (wallet.initialDepositConfirmed) return;
+      // This is a one-shot read on entering/resuming Home, never a timer.
+      // Failure is isolated from the regular wallet and hides the offer.
+      try {
+        final credit = await service.welcomeCredit().timeout(const Duration(seconds: 10));
+        if (!mounted || revision != _walletRequestRevision ||
+            !widget.store.conductorAgencyAccessAllowed || widget.store.user?.id != userId) {
+        return;
+      }
+        setState(() => _welcomeCredit = credit);
+      } catch (_) {
+        // An unavailable eligibility response is not permission to advertise credit.
+      }
     } catch (_) {
-      if (!mounted || !widget.store.conductorAgencyAccessAllowed || widget.store.user?.id != userId) return;
+      if (!mounted || revision != _walletRequestRevision || !widget.store.conductorAgencyAccessAllowed || widget.store.user?.id != userId) {
+        return;
+      }
 
       setState(() {
         _wallet = null;
+        _welcomeCredit = null;
         _walletLoading = false;
       });
     }
@@ -1841,7 +1877,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
     final comparison = metrics.comparisonFor(selectedMonth);
 
-    return ListView(
+    return RefreshIndicator(
+      onRefresh: _loadWallet,
+      child: ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: EdgeInsets.fromLTRB(16, 16, 16,
           100 + MediaQuery.paddingOf(context).bottom),
       children: [
@@ -1870,6 +1909,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
             transparent: true,
           ),
         ),
+        if (widget.store.conductorAgencyAccessAllowed &&
+            _walletUserId == widget.store.user?.id &&
+            _welcomeCredit != null) ...[
+          const SizedBox(height: 10),
+          DashboardWelcomeCreditCard(credit: _welcomeCredit!),
+        ],
         const SizedBox(height: 10),
         LayoutBuilder(builder: (context, constraints) => StatisticsMetricGrid(
           columns: constraints.maxWidth >= 700 ? 3 : 2,
@@ -1945,6 +1990,90 @@ class _DashboardScreenState extends State<DashboardScreen> {
           comparison: comparison,
         ),
       ],
+    ));
+  }
+}
+
+/// Informational offer, separate from actual earnings and withdrawable funds.
+class DashboardWelcomeCreditCard extends StatelessWidget {
+  const DashboardWelcomeCreditCard({required this.credit, super.key});
+  final MarketplaceWelcomeCredit credit;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final accent = dark ? const Color(0xFF26E6AE) : const Color(0xFF087A55);
+    final ink = dark ? const Color(0xFFF0FFF8) : const Color(0xFF123E2D);
+    final subtle = dark ? const Color(0xFFB9E4D3) : const Color(0xFF345B4C);
+    return Container(
+      key: const ValueKey('dashboard-welcome-credit'),
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft, end: Alignment.bottomRight,
+          colors: dark
+              ? const [Color(0xFF064836), Color(0xFF082C2A)]
+              : const [Color(0xFFE0FAED), Color(0xFFF2FFF8)],
+        ),
+        border: Border.all(color: accent, width: 1.4),
+        boxShadow: [BoxShadow(color: accent.withValues(alpha: dark ? .22 : .10),
+          blurRadius: 16, spreadRadius: 1)],
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+          Container(
+            width: 54, height: 60,
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: .12),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(Icons.card_giftcard_rounded, size: 38,
+              color: dark ? const Color(0xFFFFD35A) : const Color(0xFF876000)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Crédito de bienvenida', style: TextStyle(
+              color: ink, fontSize: 16, fontWeight: FontWeight.w800)),
+            Text('Tu primera carrera a crédito', style: TextStyle(
+              color: subtle, fontSize: 12)),
+            const SizedBox(height: 4),
+            Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8,
+              runSpacing: 6, children: [
+              Text(_marketplaceMoneyLabel(credit.limitCup, 'CUP'),
+                style: TextStyle(color: accent, fontSize: 28, height: 1.1,
+                  fontWeight: FontWeight.w900)),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: .13),
+                  border: Border.all(color: accent.withValues(alpha: .7)),
+                  borderRadius: BorderRadius.circular(20)),
+                child: Text('✓ Disponible', style: TextStyle(
+                  color: accent, fontSize: 11, fontWeight: FontWeight.w800))),
+            ]),
+          ])),
+        ]),
+        const SizedBox(height: 10),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            color: accent.withValues(alpha: .12),
+            borderRadius: BorderRadius.circular(12)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Icon(Icons.info_outline_rounded, size: 18, color: accent),
+              const SizedBox(width: 7),
+              Expanded(child: Text('¡Comienza a trabajar sin recargar!',
+                style: TextStyle(color: ink, fontWeight: FontWeight.w800, fontSize: 13))),
+            ]),
+            const SizedBox(height: 4),
+            Text('Crédito para cubrir la comisión de tu primera carrera. No es saldo retirable.',
+              style: TextStyle(color: subtle, fontSize: 11)),
+          ]),
+        ),
+      ]),
     );
   }
 }
