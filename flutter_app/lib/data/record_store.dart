@@ -1354,6 +1354,25 @@ class RecordStore extends ChangeNotifier {
             _meta.get(key) is Map)
           Map<String, dynamic>.from(_meta.get(key) as Map),
     ],
+    // Export only this account's recovery evidence, never another owner.
+    'syncQueueRecoverySnapshots': [
+      for (final key in _meta.keys.whereType<String>())
+        if (key.startsWith('syncQueueRecovery:$activeUserId:') &&
+            _meta.get(key) is Map)
+          Map<String, dynamic>.from(_meta.get(key) as Map),
+    ],
+    'syncQueueDiagnostics': [
+      for (final raw in Hive.box(_syncQueueBox).values)
+        if (raw is Map && raw['userId'] == activeUserId)
+          {
+            'id': raw['id'],
+            'entityType': raw['entityType'],
+            'vehicleId': raw['vehicleId'],
+            'revision': raw['revision'],
+            'attempts': raw['attempts'],
+            'hasPreviousPayload': raw['previousPayload'] is Map,
+          },
+    ],
     'syncConflictSnapshots': [
       for (final key in _meta.keys.whereType<String>())
         if (key.startsWith('syncConflict:$activeUserId:') &&
@@ -3019,6 +3038,54 @@ class RecordStore extends ChangeNotifier {
     }
   }
 
+  /// Repair a stale queue pointer only after a complete authorized cloud scan.
+  /// Preserve the original queue and record; do not move financial data,
+  /// clear an existing conflict, or manufacture an acknowledgement.
+  Future<void> _repairConfirmedVehicleQueueRedirects(
+    String owner,
+    Map<String, String> redirects,
+    Map<String, RemoteChange> history,
+  ) async {
+    if (redirects.isEmpty) return;
+    bool current() => !_disposed && user?.id == owner &&
+        conductorAgencyAccessAllowed;
+    final queueBox = Hive.box(_syncQueueBox);
+    for (final key in queueBox.keys.whereType<String>().toList()) {
+      if (!current()) return;
+      final raw = queueBox.get(key);
+      if (raw is! Map || raw['userId'] != owner) continue;
+      final operation = SyncOperation.fromMap(raw);
+      if (key != operation.id || _blockedSyncOperationIds.contains(key)) continue;
+      final payload = _payloadForOperation(operation);
+      if (payload == null) continue;
+      bool hasBase() => _meta.containsKey('syncVersion:$owner:$key') ||
+          _meta.containsKey('syncOverride:$owner:$key') ||
+          _meta.containsKey('syncAutoResolve:$owner:$key') ||
+          _meta.containsKey('syncConflict:$owner:$key');
+      final repaired = SyncQueuePolicy.repairConfirmedVehicleRedirect(
+        operation: operation, payload: payload, userId: owner,
+        redirects: redirects, remoteRecordExists: history.containsKey(key),
+        hasServerBase: hasBase(),
+      );
+      if (repaired == null) continue;
+      final fingerprint = jsonEncode(payload);
+      final backupKey = 'syncQueueRecovery:$owner:$key:${operation.revision}';
+      if (!_meta.containsKey(backupKey)) {
+        await _meta.put(backupKey, {
+          'operation': operation.toMap(),
+          'payload': payload,
+          'canonicalVehicleId': repaired.vehicleId,
+          'savedAt': DateTime.now().toUtc().toIso8601String(),
+        });
+      }
+      await _syncQueue.repairConfirmedVehicleRedirect(
+        operation: operation, repaired: repaired,
+        stillValid: () => current() && !hasBase() &&
+            jsonEncode(_payloadForOperation(operation)) == fingerprint,
+      );
+    }
+  }
+
   Future<void> _synchronizeWithSupabase({bool fullRefresh = false}) async {
     final currentUser = user;
     if (currentUser == null || !conductorAgencyAccessAllowed) return;
@@ -3075,6 +3142,10 @@ class RecordStore extends ChangeNotifier {
       final redirects = HistoryRecoveryPolicy.confirmedVehicleRedirects(
         historyChanges.values, currentUser.id,
       );
+      await _repairConfirmedVehicleQueueRedirects(
+        currentUser.id, redirects, historyChanges,
+      );
+      if (_disposed || user?.id != currentUser.id || !conductorAgencyAccessAllowed) return;
       // Resolve the vehicle topology before importing historical rows: a
       // retired vehicle can appear after its daily records in another page.
       await _applyRemoteChanges(historyChanges.values.toList(),

@@ -74,6 +74,57 @@ void main() {
     expect(store.pendingForUser('user-1'), hasLength(1));
   });
 
+  test('repara puntero antiguo sin cambiar importe, cuenta ni registro', () async {
+    final store = SyncQueueStore();
+    await store.enqueue(
+      entityType: SyncEntityType.dailyRecord, entityId: 'income',
+      action: SyncAction.upsert, userId: 'user-1', vehicleId: 'retired',
+    );
+    final op = store.pendingForUser('user-1').single;
+    final payload = <String, dynamic>{
+      'id': 'income', 'userId': 'user-1', 'vehicleId': 'canonical',
+      'earnings': 500, 'syncStatus': 'pending', 'deletedAt': null,
+    };
+    SyncOperation? repair({
+      Map<String, dynamic>? data,
+      Map<String, String> redirects = const {'retired': 'canonical'},
+      bool remote = false, bool base = false, String user = 'user-1',
+    }) => SyncQueuePolicy.repairConfirmedVehicleRedirect(
+      operation: op, payload: data ?? payload, userId: user,
+      redirects: redirects, remoteRecordExists: remote, hasServerBase: base,
+    );
+    expect(repair(redirects: {}), isNull);
+    expect(repair(remote: true), isNull);
+    expect(repair(base: true), isNull);
+    expect(repair(user: 'other'), isNull);
+    expect(repair(data: {...payload, 'userId': 'other'}), isNull);
+    expect(repair(data: {...payload, 'vehicleId': 'unrelated'}), isNull);
+    expect(repair(data: {...payload, 'id': 'other'}), isNull);
+    expect(repair(data: {...payload, 'syncStatus': 'synced'}), isNull);
+    expect(repair(data: {...payload, 'deletedAt': '2026-11-29'}), isNull);
+    final repaired = repair()!;
+    expect(repaired.id, op.id);
+    expect(repaired.vehicleId, 'canonical');
+    expect(repaired.revision, op.revision + 1);
+    expect(await store.repairConfirmedVehicleRedirect(
+      operation: op, repaired: repaired, stillValid: () => false,
+    ), isFalse);
+    expect(store.pendingForUser('user-1').single.vehicleId, 'retired');
+    expect(await store.repairConfirmedVehicleRedirect(
+      operation: op, repaired: repaired, stillValid: () => true,
+    ), isTrue);
+    final stored = store.pendingForUser('user-1').single;
+    expect(SyncPayloadOwnership.matches(stored, payload), isTrue);
+    expect(payload['earnings'], 500);
+    expect(await store.repairConfirmedVehicleRedirect(
+      operation: op, repaired: repaired, stillValid: () => true,
+    ), isFalse);
+    final coordinator = SyncCoordinator(queue: store, gateway: _ReconnectGateway()..calls = 1);
+    final report = await coordinator.pushPending(userId: 'user-1');
+    expect(report.completed, 1);
+    expect(store.pendingForUser('user-1'), isEmpty);
+  });
+
   test('al recuperar conexión sincroniza una vez y vacía la cola', () async {
     final store = SyncQueueStore();
     await store.enqueue(
