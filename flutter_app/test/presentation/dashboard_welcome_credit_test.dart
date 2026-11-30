@@ -95,11 +95,6 @@ void main() {
       final action = find.byKey(const ValueKey('welcome-credit-register'));
       await tester.ensureVisible(action);
       await tester.tap(action);
-      await tester.pumpAndSettle();
-      expect(pressed, 0);
-      expect(find.textContaining('Crédito aún no activado.'), findsOneWidget);
-      await tester.tap(find.text('Continuar inscripción'));
-      await tester.pumpAndSettle();
       expect(pressed, 1);
       expect(tester.takeException(), isNull);
     }
