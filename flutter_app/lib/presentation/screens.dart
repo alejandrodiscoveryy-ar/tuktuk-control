@@ -2117,39 +2117,51 @@ class _WelcomeGiftPainter extends CustomPainter {
     const gold = Color(0xFFFFCF21);
     const lightGold = Color(0xFFFFED60);
     const deepGold = Color(0xFFE1A600);
-    poly(const [Offset(12, 25), Offset(36, 31), Offset(36, 60), Offset(12, 53)],
-      const [Color(0xFF22CF83), Color(0xFF078950)]);
-    poly(const [Offset(36, 31), Offset(59, 23), Offset(59, 51), Offset(36, 60)],
-      const [Color(0xFF0C9B60), Color(0xFF056A46)]);
-    poly(const [Offset(24, 28), Offset(32, 30), Offset(32, 59), Offset(24, 56)],
+    // A single shared perspective for the body, lid and continuous ribbons.
+    // Front face is nearly horizontal; the right face recedes to the back.
+    poly(const [Offset(12, 29), Offset(43, 33), Offset(43, 59), Offset(12, 55)],
+      const [Color(0xFF25CA83), Color(0xFF079C60)]);
+    poly(const [Offset(43, 33), Offset(59, 27), Offset(59, 52), Offset(43, 59)],
+      const [Color(0xFF079B61), Color(0xFF08633F)]);
+    // Front and side ribbons follow the corresponding face all the way down.
+    poly(const [Offset(22, 30.3), Offset(30, 31.3), Offset(30, 57.3), Offset(22, 56.3)],
       const [lightGold, gold]);
-    poly(const [Offset(45, 29), Offset(51, 26), Offset(51, 54), Offset(45, 56)],
+    poly(const [Offset(48, 31.1), Offset(54, 28.9), Offset(54, 54.2), Offset(48, 56.8)],
       const [gold, deepGold]);
-    poly(const [Offset(8, 20), Offset(33, 12), Offset(63, 19), Offset(37, 29)],
-      const [Color(0xFF8EF5AB), Color(0xFF31C779)]);
-    poly(const [Offset(8, 20), Offset(37, 29), Offset(37, 39), Offset(8, 30)],
-      const [Color(0xFF57E393), Color(0xFF21B973)]);
-    poly(const [Offset(37, 29), Offset(63, 19), Offset(63, 29), Offset(37, 39)],
-      const [Color(0xFF22C977), Color(0xFF068853)]);
-    poly(const [Offset(21, 16), Offset(29, 14), Offset(48, 24), Offset(48, 35),
-      Offset(40, 38), Offset(40, 28)],
-      const [lightGold, deepGold]);
-    poly(const [Offset(19, 24), Offset(46, 15), Offset(54, 17), Offset(27, 27),
-      Offset(27, 36), Offset(19, 33)], const [gold, lightGold]);
-    paint..color = gold..style = PaintingStyle.stroke..strokeWidth = 3.8
+    // Lid overlaps the body by a consistent amount on both faces.
+    poly(const [Offset(9, 23), Offset(42, 27), Offset(62, 19), Offset(29, 15)],
+      const [Color(0xFF9AEAA5), Color(0xFF36CE80)]);
+    poly(const [Offset(9, 23), Offset(42, 27), Offset(42, 35), Offset(9, 31)],
+      const [Color(0xFF85E9A2), Color(0xFF20C779)]);
+    poly(const [Offset(42, 27), Offset(62, 19), Offset(62, 27), Offset(42, 35)],
+      const [Color(0xFF21C67B), Color(0xFF07945C)]);
+    // Cross on the top uses the exact endpoints of the face ribbons.
+    poly(const [Offset(22, 24.6), Offset(30, 25.5), Offset(50, 17.5), Offset(42, 16.6)],
+      const [lightGold, gold]);
+    poly(const [Offset(16, 20.2), Offset(22, 17.8), Offset(54, 21.4), Offset(48, 23.8)],
+      const [lightGold, gold]);
+    poly(const [Offset(22, 24.6), Offset(30, 25.5), Offset(30, 33.5), Offset(22, 32.6)],
+      const [lightGold, gold]);
+    poly(const [Offset(48, 24.6), Offset(54, 22.2), Offset(54, 30.2), Offset(48, 32.6)],
+      const [gold, deepGold]);
+    paint..color = gold..style = PaintingStyle.stroke..strokeWidth = 4.3
       ..strokeCap = StrokeCap.round;
-    final bow = ui.Path()..moveTo(35, 19)
-      ..cubicTo(9, 15, 19, -4, 28, 8)
-      ..quadraticBezierTo(35, 15, 35, 19)
-      ..cubicTo(37, 3, 57, 0, 53, 10)
-      ..quadraticBezierTo(49, 18, 35, 19);
+    final bow = ui.Path()..moveTo(35, 20)
+      ..cubicTo(18, 23, 12, 13, 20, 10)
+      ..cubicTo(26, 5, 32, 13, 35, 20)
+      ..cubicTo(39, 7, 47, 1, 53, 7)
+      ..cubicTo(60, 15, 47, 21, 35, 20);
     canvas.drawPath(bow, paint);
-    paint.strokeWidth = 2;
+    paint..style = PaintingStyle.fill..color = lightGold;
+    canvas.drawOval(const Rect.fromLTWH(31, 17, 8, 6), paint);
+    paint..style = PaintingStyle.stroke..color = gold..strokeWidth = 2.1;
     for (final pair in const [
-      [Offset(5, 11), Offset(11, 15)],
-      [Offset(2, 22), Offset(7, 22)],
-      [Offset(58, 5), Offset(61, 1)],
-      [Offset(62, 12), Offset(68, 10)],
+      [Offset(7, 12), Offset(11, 16)],
+      [Offset(3, 19), Offset(9, 20)],
+      [Offset(2, 26), Offset(7, 26)],
+      [Offset(59, 5), Offset(61, 0)],
+      [Offset(62, 10), Offset(67, 6)],
+      [Offset(63, 16), Offset(69, 15)],
     ]) {
       canvas.drawLine(pair[0], pair[1], paint);
     }
