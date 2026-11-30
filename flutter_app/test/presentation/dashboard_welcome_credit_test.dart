@@ -89,8 +89,8 @@ void main() {
         expect(find.descendant(of: creative, matching: find.text(text)), findsOneWidget);
       }
       final notice = find.byKey(const ValueKey('welcome-credit-pending-notice'));
-      expect(notice, findsOneWidget);
-      expect(find.descendant(of: creative, matching: notice), findsNothing);
+      expect(notice, findsNothing);
+      expect(find.textContaining('Crédito aún no activado.'), findsNothing);
       expect(find.text('Por activar'), findsNothing);
       final action = find.byKey(const ValueKey('welcome-credit-register'));
       await tester.ensureVisible(action);

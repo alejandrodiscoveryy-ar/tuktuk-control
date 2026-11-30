@@ -2022,18 +2022,7 @@ class DashboardWelcomeCreditCard extends StatelessWidget {
     const accent = Color(0xFF19E3AC);
     const ink = Color(0xFFF0FFF8);
     const subtle = Color(0xFFB9E4D3);
-    final pending = !credit.isAvailable;
-    // The approved creative stays identical in all states. Eligibility
-    // clarification for pending registration is outside the creative.
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      if (pending)
-        Padding(
-          padding: const EdgeInsets.only(left: 4, right: 4, bottom: 5),
-          child: Text('Oferta disponible al completar tu inscripción. Crédito aún no activado.',
-            key: const ValueKey('welcome-credit-pending-notice'),
-            style: TextStyle(color: appMutedColor(context), fontSize: 12,
-              fontWeight: FontWeight.w600)),
-        ),
       Container(
         key: const ValueKey('dashboard-welcome-credit'),
         padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
