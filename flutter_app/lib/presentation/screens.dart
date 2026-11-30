@@ -1715,7 +1715,8 @@ class _DashboardScreenState extends State<DashboardScreen>
   void didUpdateWidget(covariant DashboardScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
 
-    if ((widget.store.conductorAgencyAccessAllowed ? widget.store.user?.id : null) != _walletUserId) {
+    if ((widget.store.conductorAgencyAccessAllowed ? widget.store.user?.id : null) != _walletUserId ||
+        widget.registrationReceipt != oldWidget.registrationReceipt) {
       unawaited(_loadWallet());
     }
   }
@@ -1913,7 +1914,8 @@ class _DashboardScreenState extends State<DashboardScreen>
             _walletUserId == widget.store.user?.id &&
             _welcomeCredit != null) ...[
           const SizedBox(height: 10),
-          DashboardWelcomeCreditCard(credit: _welcomeCredit!),
+          DashboardWelcomeCreditCard(credit: _welcomeCredit!,
+            onRegister: widget.onResumeRegistration),
         ],
         const SizedBox(height: 10),
         LayoutBuilder(builder: (context, constraints) => StatisticsMetricGrid(
@@ -1996,11 +1998,14 @@ class _DashboardScreenState extends State<DashboardScreen>
 
 /// Informational offer, separate from actual earnings and withdrawable funds.
 class DashboardWelcomeCreditCard extends StatelessWidget {
-  const DashboardWelcomeCreditCard({required this.credit, super.key});
+  const DashboardWelcomeCreditCard({required this.credit, this.onRegister, super.key});
   final MarketplaceWelcomeCredit credit;
+  final VoidCallback? onRegister;
 
   @override
   Widget build(BuildContext context) {
+    final available = credit.isAvailable;
+    final incomplete = credit.state == MarketplaceWelcomeCreditState.completeRegistration;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final accent = dark ? const Color(0xFF26E6AE) : const Color(0xFF087A55);
     final ink = dark ? const Color(0xFFF0FFF8) : const Color(0xFF123E2D);
@@ -2035,7 +2040,7 @@ class DashboardWelcomeCreditCard extends StatelessWidget {
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('Crédito de bienvenida', style: TextStyle(
               color: ink, fontSize: 16, fontWeight: FontWeight.w800)),
-            Text('Tu primera carrera a crédito', style: TextStyle(
+            Text(available ? 'Tu primera carrera a crédito' : 'Activa tu crédito al inscribirte', style: TextStyle(
               color: subtle, fontSize: 12)),
             const SizedBox(height: 4),
             Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8,
@@ -2049,7 +2054,7 @@ class DashboardWelcomeCreditCard extends StatelessWidget {
                   color: accent.withValues(alpha: .13),
                   border: Border.all(color: accent.withValues(alpha: .7)),
                   borderRadius: BorderRadius.circular(20)),
-                child: Text('✓ Disponible', style: TextStyle(
+                child: Text(available ? '✓ Disponible' : 'Por activar', style: TextStyle(
                   color: accent, fontSize: 11, fontWeight: FontWeight.w800))),
             ]),
           ])),
@@ -2065,12 +2070,27 @@ class DashboardWelcomeCreditCard extends StatelessWidget {
             Row(children: [
               Icon(Icons.info_outline_rounded, size: 18, color: accent),
               const SizedBox(width: 7),
-              Expanded(child: Text('¡Comienza a trabajar sin recargar!',
+              Expanded(child: Text(available ? '¡Comienza a trabajar sin recargar!' : incomplete
+                  ? '¡Completa tu inscripción y activa tu crédito!'
+                  : '¡Inscríbete y comienza a trabajar sin recargar!',
                 style: TextStyle(color: ink, fontWeight: FontWeight.w800, fontSize: 13))),
             ]),
             const SizedBox(height: 4),
-            Text('Crédito para cubrir la comisión de tu primera carrera. No es saldo retirable.',
+            Text(available
+              ? 'Crédito para cubrir la comisión de tu primera carrera. No es saldo retirable.'
+              : 'Sujeto a aprobación del perfil y elegibilidad. Crédito para la comisión de tu primera carrera, no saldo retirable.',
               style: TextStyle(color: subtle, fontSize: 11)),
+            if (!available && onRegister != null) ...[
+              const SizedBox(height: 8),
+              SizedBox(width: double.infinity, child: FilledButton(
+                key: const ValueKey('welcome-credit-register'),
+                style: FilledButton.styleFrom(backgroundColor: accent,
+                  foregroundColor: dark ? const Color(0xFF06372B) : Colors.white),
+                onPressed: onRegister,
+                child: Text(incomplete ? 'Completar inscripción' : 'Inscribirme como conductor',
+                  textAlign: TextAlign.center),
+              )),
+            ],
           ]),
         ),
       ]),
