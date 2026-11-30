@@ -38,7 +38,11 @@ void main() {
           ));
           expect(find.text('Crédito de bienvenida'), findsOneWidget);
           expect(find.text('¡Comienza a trabajar sin recargar!'), findsOneWidget);
-          expect(find.textContaining('500'), findsOneWidget);
+          expect(find.text('500 CUP'), findsOneWidget);
+          expect(find.text('Tu primera carrera a crédito'), findsOneWidget);
+          expect(find.text('✓ Disponible'), findsOneWidget);
+          expect(find.byKey(const ValueKey('welcome-credit-pending-notice')), findsNothing);
+          expect(find.byIcon(Icons.arrow_forward_rounded), findsOneWidget);
           expect(tester.takeException(), isNull);
         }
       }
@@ -79,10 +83,15 @@ void main() {
             onRegister: () { pressed++; }),
         )),
       ))));
-      expect(find.text('Por activar'), findsOneWidget);
-      expect(find.text('✓ Disponible'), findsNothing);
-      expect(find.text(state == 'register' ? 'Inscribirme como conductor' :
-        'Completar inscripción'), findsOneWidget);
+      final creative = find.byKey(const ValueKey('dashboard-welcome-credit'));
+      for (final text in ['Crédito de bienvenida', 'Tu primera carrera a crédito',
+        '500 CUP', '✓ Disponible', '¡Comienza a trabajar sin recargar!']) {
+        expect(find.descendant(of: creative, matching: find.text(text)), findsOneWidget);
+      }
+      final notice = find.byKey(const ValueKey('welcome-credit-pending-notice'));
+      expect(notice, findsOneWidget);
+      expect(find.descendant(of: creative, matching: notice), findsNothing);
+      expect(find.text('Por activar'), findsNothing);
       final action = find.byKey(const ValueKey('welcome-credit-register'));
       await tester.ensureVisible(action);
       await tester.tap(action);
