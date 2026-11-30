@@ -38,10 +38,66 @@ void main() {
           ));
           expect(find.text('Crédito de bienvenida'), findsOneWidget);
           expect(find.text('¡Comienza a trabajar sin recargar!'), findsOneWidget);
-          expect(find.textContaining('500'), findsOneWidget);
+          expect(find.text('500 CUP'), findsOneWidget);
+          expect(find.text('Tu primera carrera a crédito'), findsOneWidget);
+          expect(find.text('✓ Disponible'), findsOneWidget);
+          expect(find.byKey(const ValueKey('welcome-credit-pending-notice')), findsNothing);
+          expect(find.byIcon(Icons.arrow_forward_rounded), findsOneWidget);
           expect(tester.takeException(), isNull);
         }
       }
     }
   });
+
+  test('registration offer never marks unapproved users as available', () {
+    for (final state in ['register', 'complete_registration', 'available']) {
+      final offer = MarketplaceWelcomeCredit.fromOffer({
+        'offer_state': state, 'credit_limit_cup': 500,
+      })!;
+      expect(offer.isAvailable, state == 'available');
+      expect(offer.limitCup, 500);
+    }
+    for (final state in ['hidden', 'suspended', null, 'unknown']) {
+      expect(MarketplaceWelcomeCredit.fromOffer({
+        'offer_state': state, 'credit_limit_cup': 500,
+      }), isNull);
+    }
+    expect(MarketplaceWelcomeCredit.fromOffer({
+      'offer_state': 'register', 'credit_limit_cup': 0,
+    }), isNull);
+  });
+
+  testWidgets('pending offer opens registration with the right action', (tester) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(320, 900));
+    for (final state in ['register', 'complete_registration']) {
+      var pressed = 0;
+      final offer = MarketplaceWelcomeCredit.fromOffer({
+        'offer_state': state, 'credit_limit_cup': 500,
+      })!;
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: MediaQuery(
+        data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+        child: SingleChildScrollView(child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: DashboardWelcomeCreditCard(credit: offer,
+            onRegister: () { pressed++; }),
+        )),
+      ))));
+      final creative = find.byKey(const ValueKey('dashboard-welcome-credit'));
+      for (final text in ['Crédito de bienvenida', 'Tu primera carrera a crédito',
+        '500 CUP', '✓ Disponible', '¡Comienza a trabajar sin recargar!']) {
+        expect(find.descendant(of: creative, matching: find.text(text)), findsOneWidget);
+      }
+      final notice = find.byKey(const ValueKey('welcome-credit-pending-notice'));
+      expect(notice, findsOneWidget);
+      expect(find.descendant(of: creative, matching: notice), findsNothing);
+      expect(find.text('Por activar'), findsNothing);
+      final action = find.byKey(const ValueKey('welcome-credit-register'));
+      await tester.ensureVisible(action);
+      await tester.tap(action);
+      expect(pressed, 1);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
 }
