@@ -44,4 +44,51 @@ void main() {
       }
     }
   });
+
+  test('registration offer never marks unapproved users as available', () {
+    for (final state in ['register', 'complete_registration', 'available']) {
+      final offer = MarketplaceWelcomeCredit.fromOffer({
+        'offer_state': state, 'credit_limit_cup': 500,
+      })!;
+      expect(offer.isAvailable, state == 'available');
+      expect(offer.limitCup, 500);
+    }
+    for (final state in ['hidden', 'suspended', null, 'unknown']) {
+      expect(MarketplaceWelcomeCredit.fromOffer({
+        'offer_state': state, 'credit_limit_cup': 500,
+      }), isNull);
+    }
+    expect(MarketplaceWelcomeCredit.fromOffer({
+      'offer_state': 'register', 'credit_limit_cup': 0,
+    }), isNull);
+  });
+
+  testWidgets('pending offer opens registration with the right action', (tester) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(320, 900));
+    for (final state in ['register', 'complete_registration']) {
+      var pressed = 0;
+      final offer = MarketplaceWelcomeCredit.fromOffer({
+        'offer_state': state, 'credit_limit_cup': 500,
+      })!;
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: MediaQuery(
+        data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+        child: SingleChildScrollView(child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: DashboardWelcomeCreditCard(credit: offer,
+            onRegister: () { pressed++; }),
+        )),
+      ))));
+      expect(find.text('Por activar'), findsOneWidget);
+      expect(find.text('✓ Disponible'), findsNothing);
+      expect(find.text(state == 'register' ? 'Inscribirme como conductor' :
+        'Completar inscripción'), findsOneWidget);
+      final action = find.byKey(const ValueKey('welcome-credit-register'));
+      await tester.ensureVisible(action);
+      await tester.tap(action);
+      expect(pressed, 1);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
 }
