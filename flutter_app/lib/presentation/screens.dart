@@ -2002,100 +2002,173 @@ class DashboardWelcomeCreditCard extends StatelessWidget {
   final MarketplaceWelcomeCredit credit;
   final VoidCallback? onRegister;
 
+  void _openDetails(BuildContext context) {
+    if (!credit.isAvailable && onRegister != null) {
+      onRegister!();
+      return;
+    }
+    showDialog<void>(context: context, builder: (context) => AlertDialog(
+      title: const Text('Crédito de bienvenida'),
+      content: Text(credit.isAvailable
+        ? 'Crédito para cubrir la comisión de tu primera carrera. No es saldo retirable.'
+        : 'Oferta sujeta a aprobación de la inscripción y elegibilidad. El crédito todavía no está activo.'),
+      actions: [TextButton(onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Entendido'))],
+    ));
+  }
+
   @override
   Widget build(BuildContext context) {
-    final available = credit.isAvailable;
-    final incomplete = credit.state == MarketplaceWelcomeCreditState.completeRegistration;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final accent = dark ? const Color(0xFF26E6AE) : const Color(0xFF087A55);
-    final ink = dark ? const Color(0xFFF0FFF8) : const Color(0xFF123E2D);
-    final subtle = dark ? const Color(0xFFB9E4D3) : const Color(0xFF345B4C);
-    return Container(
-      key: const ValueKey('dashboard-welcome-credit'),
-      padding: const EdgeInsets.all(13),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft, end: Alignment.bottomRight,
-          colors: dark
-              ? const [Color(0xFF064836), Color(0xFF082C2A)]
-              : const [Color(0xFFE0FAED), Color(0xFFF2FFF8)],
+    const accent = Color(0xFF19E3AC);
+    const ink = Color(0xFFF0FFF8);
+    const subtle = Color(0xFFB9E4D3);
+    final pending = !credit.isAvailable;
+    // The approved creative stays identical in all states. Eligibility
+    // clarification for pending registration is outside the creative.
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (pending)
+        Padding(
+          padding: const EdgeInsets.only(left: 4, right: 4, bottom: 5),
+          child: Text('Oferta disponible al completar tu inscripción. Crédito aún no activado.',
+            key: const ValueKey('welcome-credit-pending-notice'),
+            style: TextStyle(color: appMutedColor(context), fontSize: 12,
+              fontWeight: FontWeight.w600)),
         ),
-        border: Border.all(color: accent, width: 1.4),
-        boxShadow: [BoxShadow(color: accent.withValues(alpha: dark ? .22 : .10),
-          blurRadius: 16, spreadRadius: 1)],
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-          Container(
-            width: 54, height: 60,
-            decoration: BoxDecoration(
-              color: accent.withValues(alpha: .12),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Icon(Icons.card_giftcard_rounded, size: 38,
-              color: dark ? const Color(0xFFFFD35A) : const Color(0xFF876000)),
+      Container(
+        key: const ValueKey('dashboard-welcome-credit'),
+        padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft, end: Alignment.bottomRight,
+            colors: [Color(0xFF054F3D), Color(0xFF062A26)],
           ),
-          const SizedBox(width: 12),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Crédito de bienvenida', style: TextStyle(
-              color: ink, fontSize: 16, fontWeight: FontWeight.w800)),
-            Text(available ? 'Tu primera carrera a crédito' : 'Activa tu crédito al inscribirte', style: TextStyle(
-              color: subtle, fontSize: 12)),
-            const SizedBox(height: 4),
-            Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8,
-              runSpacing: 6, children: [
-              Text(_marketplaceMoneyLabel(credit.limitCup, 'CUP'),
-                style: TextStyle(color: accent, fontSize: 28, height: 1.1,
-                  fontWeight: FontWeight.w900)),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: .13),
-                  border: Border.all(color: accent.withValues(alpha: .7)),
-                  borderRadius: BorderRadius.circular(20)),
-                child: Text(available ? '✓ Disponible' : 'Por activar', style: TextStyle(
-                  color: accent, fontSize: 11, fontWeight: FontWeight.w800))),
-            ]),
-          ])),
-        ]),
-        const SizedBox(height: 10),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          decoration: BoxDecoration(
-            color: accent.withValues(alpha: .12),
-            borderRadius: BorderRadius.circular(12)),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Icon(Icons.info_outline_rounded, size: 18, color: accent),
-              const SizedBox(width: 7),
-              Expanded(child: Text(available ? '¡Comienza a trabajar sin recargar!' : incomplete
-                  ? '¡Completa tu inscripción y activa tu crédito!'
-                  : '¡Inscríbete y comienza a trabajar sin recargar!',
-                style: TextStyle(color: ink, fontWeight: FontWeight.w800, fontSize: 13))),
-            ]),
-            const SizedBox(height: 4),
-            Text(available
-              ? 'Crédito para cubrir la comisión de tu primera carrera. No es saldo retirable.'
-              : 'Sujeto a aprobación del perfil y elegibilidad. Crédito para la comisión de tu primera carrera, no saldo retirable.',
-              style: TextStyle(color: subtle, fontSize: 11)),
-            if (!available && onRegister != null) ...[
-              const SizedBox(height: 8),
-              SizedBox(width: double.infinity, child: FilledButton(
-                key: const ValueKey('welcome-credit-register'),
-                style: FilledButton.styleFrom(backgroundColor: accent,
-                  foregroundColor: dark ? const Color(0xFF06372B) : Colors.white),
-                onPressed: onRegister,
-                child: Text(incomplete ? 'Completar inscripción' : 'Inscribirme como conductor',
-                  textAlign: TextAlign.center),
-              )),
-            ],
-          ]),
+          border: Border.all(color: accent, width: 1.3),
+          boxShadow: [BoxShadow(color: accent.withValues(alpha: .26),
+            blurRadius: 13, spreadRadius: 1)],
         ),
-      ]),
-    );
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+            const SizedBox(width: 70, height: 64,
+              child: CustomPaint(painter: _WelcomeGiftPainter())),
+            const SizedBox(width: 5),
+            Container(width: 1, height: 57, color: accent.withValues(alpha: .65)),
+            const SizedBox(width: 12),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Crédito de bienvenida', style: TextStyle(
+                color: ink, fontSize: 16, fontWeight: FontWeight.w800, height: 1.1)),
+              const Text('Tu primera carrera a crédito', style: TextStyle(
+                color: subtle, fontSize: 12, height: 1.2)),
+              const SizedBox(height: 3),
+              LayoutBuilder(builder: (context, constraints) {
+                final compact = constraints.maxWidth < 240 ||
+                    MediaQuery.textScalerOf(context).scale(1) > 1.2;
+                final amount = Text(_marketplaceMoneyLabel(credit.limitCup, 'CUP'),
+                  style: const TextStyle(color: accent, fontSize: 28, height: 1.05,
+                    fontWeight: FontWeight.w900));
+                final badge = Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(colors: [
+                      Color(0xFF087C5B), Color(0xFF0A624C)]),
+                    border: Border.all(color: accent, width: 1),
+                    borderRadius: BorderRadius.circular(20)),
+                  child: const Text('✓ Disponible', style: TextStyle(
+                    color: ink, fontSize: 11, fontWeight: FontWeight.w800)));
+                if (compact) {
+                  return Wrap(crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8, runSpacing: 4, children: [amount, badge]);
+                }
+                return Row(children: [Expanded(child: amount), badge]);
+              }),
+            ])),
+          ]),
+          const SizedBox(height: 7),
+          Material(
+            color: const Color(0xFF0A624C),
+            borderRadius: BorderRadius.circular(18),
+            child: InkWell(
+              key: const ValueKey('welcome-credit-register'),
+              borderRadius: BorderRadius.circular(18),
+              onTap: () => _openDetails(context),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                child: Row(children: [
+                  const Icon(Icons.info_outline_rounded, size: 16, color: subtle),
+                  const SizedBox(width: 7),
+                  const Expanded(child: Text('¡Comienza a trabajar sin recargar!',
+                    style: TextStyle(color: ink, fontWeight: FontWeight.w700, fontSize: 13))),
+                  const SizedBox(width: 4),
+                  const Icon(Icons.arrow_forward_rounded, size: 18, color: ink),
+                ]),
+              ),
+            ),
+          ),
+        ]),
+      ),
+    ]);
   }
+}
+
+/// Vector artwork: green gift with golden ribbon, matching the approved card.
+class _WelcomeGiftPainter extends CustomPainter {
+  const _WelcomeGiftPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 70, size.height / 64);
+    final paint = Paint()..isAntiAlias = true;
+    void poly(List<Offset> points, List<Color> colors) {
+      final path = Path()..addPolygon(points, true);
+      paint.shader = LinearGradient(colors: colors).createShader(path.getBounds());
+      canvas.drawPath(path, paint);
+      paint.shader = null;
+    }
+    const gold = Color(0xFFFFCF21);
+    const lightGold = Color(0xFFFFED60);
+    const deepGold = Color(0xFFE1A600);
+    poly(const [Offset(12, 25), Offset(36, 31), Offset(36, 60), Offset(12, 53)],
+      const [Color(0xFF22CF83), Color(0xFF078950)]);
+    poly(const [Offset(36, 31), Offset(59, 23), Offset(59, 51), Offset(36, 60)],
+      const [Color(0xFF0C9B60), Color(0xFF056A46)]);
+    poly(const [Offset(24, 28), Offset(32, 30), Offset(32, 59), Offset(24, 56)],
+      const [lightGold, gold]);
+    poly(const [Offset(45, 29), Offset(51, 26), Offset(51, 54), Offset(45, 56)],
+      const [gold, deepGold]);
+    poly(const [Offset(8, 20), Offset(33, 12), Offset(63, 19), Offset(37, 29)],
+      const [Color(0xFF8EF5AB), Color(0xFF31C779)]);
+    poly(const [Offset(8, 20), Offset(37, 29), Offset(37, 39), Offset(8, 30)],
+      const [Color(0xFF57E393), Color(0xFF21B973)]);
+    poly(const [Offset(37, 29), Offset(63, 19), Offset(63, 29), Offset(37, 39)],
+      const [Color(0xFF22C977), Color(0xFF068853)]);
+    poly(const [Offset(21, 16), Offset(29, 14), Offset(48, 24), Offset(48, 35),
+      Offset(40, 38), Offset(40, 28)],
+      const [lightGold, deepGold]);
+    poly(const [Offset(19, 24), Offset(46, 15), Offset(54, 17), Offset(27, 27),
+      Offset(27, 36), Offset(19, 33)], const [gold, lightGold]);
+    paint..color = gold..style = PaintingStyle.stroke..strokeWidth = 3.8
+      ..strokeCap = StrokeCap.round;
+    final bow = Path()..moveTo(35, 19)
+      ..cubicTo(9, 15, 19, -4, 28, 8)
+      ..quadraticBezierTo(35, 15, 35, 19)
+      ..cubicTo(37, 3, 57, 0, 53, 10)
+      ..quadraticBezierTo(49, 18, 35, 19);
+    canvas.drawPath(bow, paint);
+    paint.strokeWidth = 2;
+    for (final pair in const [
+      [Offset(5, 11), Offset(11, 15)],
+      [Offset(2, 22), Offset(7, 22)],
+      [Offset(58, 5), Offset(61, 1)],
+      [Offset(62, 12), Offset(68, 10)],
+    ]) {
+      canvas.drawLine(pair[0], pair[1], paint);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _WelcomeGiftPainter oldDelegate) => false;
 }
 
 class RegisterScreen extends StatefulWidget {
