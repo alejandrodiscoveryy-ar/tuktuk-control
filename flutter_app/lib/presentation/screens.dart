@@ -2091,15 +2091,15 @@ class DashboardWelcomeCreditCard extends StatelessWidget {
               key: const ValueKey('welcome-credit-register'),
               borderRadius: BorderRadius.circular(18),
               onTap: () => _openDetails(context),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 child: Row(children: [
-                  const Icon(Icons.info_outline_rounded, size: 16, color: subtle),
-                  const SizedBox(width: 7),
-                  const Expanded(child: Text('¡Comienza a trabajar sin recargar!',
+                  Icon(Icons.info_outline_rounded, size: 16, color: subtle),
+                  SizedBox(width: 7),
+                  Expanded(child: Text('¡Comienza a trabajar sin recargar!',
                     style: TextStyle(color: ink, fontWeight: FontWeight.w700, fontSize: 13))),
-                  const SizedBox(width: 4),
-                  const Icon(Icons.arrow_forward_rounded, size: 18, color: ink),
+                  SizedBox(width: 4),
+                  Icon(Icons.arrow_forward_rounded, size: 18, color: ink),
                 ]),
               ),
             ),
@@ -2120,7 +2120,7 @@ class _WelcomeGiftPainter extends CustomPainter {
     canvas.scale(size.width / 70, size.height / 64);
     final paint = Paint()..isAntiAlias = true;
     void poly(List<Offset> points, List<Color> colors) {
-      final path = Path()..addPolygon(points, true);
+      final path = ui.Path()..addPolygon(points, true);
       paint.shader = LinearGradient(colors: colors).createShader(path.getBounds());
       canvas.drawPath(path, paint);
       paint.shader = null;
@@ -2149,7 +2149,7 @@ class _WelcomeGiftPainter extends CustomPainter {
       Offset(27, 36), Offset(19, 33)], const [gold, lightGold]);
     paint..color = gold..style = PaintingStyle.stroke..strokeWidth = 3.8
       ..strokeCap = StrokeCap.round;
-    final bow = Path()..moveTo(35, 19)
+    final bow = ui.Path()..moveTo(35, 19)
       ..cubicTo(9, 15, 19, -4, 28, 8)
       ..quadraticBezierTo(35, 15, 35, 19)
       ..cubicTo(37, 3, 57, 0, 53, 10)
