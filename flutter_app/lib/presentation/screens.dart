@@ -2002,19 +2002,21 @@ class DashboardWelcomeCreditCard extends StatelessWidget {
   final MarketplaceWelcomeCredit credit;
   final VoidCallback? onRegister;
 
-  void _openDetails(BuildContext context) {
-    if (!credit.isAvailable && onRegister != null) {
-      onRegister!();
-      return;
-    }
-    showDialog<void>(context: context, builder: (context) => AlertDialog(
+  Future<void> _openDetails(BuildContext context) async {
+    final proceed = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
       title: const Text('Crédito de bienvenida'),
       content: Text(credit.isAvailable
         ? 'Crédito para cubrir la comisión de tu primera carrera. No es saldo retirable.'
-        : 'Oferta sujeta a aprobación de la inscripción y elegibilidad. El crédito todavía no está activo.'),
-      actions: [TextButton(onPressed: () => Navigator.of(context).pop(),
-        child: const Text('Entendido'))],
+        : 'Oferta disponible al completar tu inscripción y obtener la aprobación del perfil, sujeta a elegibilidad. Crédito aún no activado. No es saldo retirable.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('Entendido')),
+        if (!credit.isAvailable && onRegister != null)
+          TextButton(onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Continuar inscripción')),
+      ],
     ));
+    if (proceed == true && context.mounted) onRegister?.call();
   }
 
   @override
@@ -2022,18 +2024,9 @@ class DashboardWelcomeCreditCard extends StatelessWidget {
     const accent = Color(0xFF19E3AC);
     const ink = Color(0xFFF0FFF8);
     const subtle = Color(0xFFB9E4D3);
-    final pending = !credit.isAvailable;
-    // The approved creative stays identical in all states. Eligibility
-    // clarification for pending registration is outside the creative.
+    // The approved creative remains identical in all eligible states.
+    // Registration terms are accessible via the existing arrow.
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      if (pending)
-        Padding(
-          padding: const EdgeInsets.only(left: 4, right: 4, bottom: 5),
-          child: Text('Oferta disponible al completar tu inscripción. Crédito aún no activado.',
-            key: const ValueKey('welcome-credit-pending-notice'),
-            style: TextStyle(color: appMutedColor(context), fontSize: 12,
-              fontWeight: FontWeight.w600)),
-        ),
       Container(
         key: const ValueKey('dashboard-welcome-credit'),
         padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
