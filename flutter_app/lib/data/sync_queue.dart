@@ -95,7 +95,9 @@ class SyncQueueStore implements SyncQueueRepository {
         repaired.id != operation.id ||
         repaired.userId != operation.userId ||
         repaired.revision != operation.revision + 1 ||
-        !stillValid()) return false;
+        !stillValid()) {
+      return false;
+    }
     await _box.put(operation.id, repaired.toMap());
     return true;
   }
