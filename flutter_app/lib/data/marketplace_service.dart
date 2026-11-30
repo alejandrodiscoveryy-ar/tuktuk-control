@@ -429,7 +429,9 @@ class MarketplaceWelcomeCredit {
   static MarketplaceWelcomeCredit? fromMap(Map map) {
     if (map['welcome_credit_available'] != true ||
         map['credit_available'] != true ||
-        map['active'] != true) return null;
+        map['active'] != true) {
+      return null;
+    }
     final limit = _marketNumber(map['credit_limit_cup']);
     if (!limit.isFinite || limit <= 0) return null;
     return MarketplaceWelcomeCredit._(limit);
