@@ -38,8 +38,9 @@ export async function runDriverPhotoCleanup({ url, serviceKey, fetchImpl = fetch
   }
   const confirmed = await rpc(true);
   const reconciled = Number(confirmed.reconciled || 0);
+  const verified = new Set(Array.isArray(confirmed.reconciled_paths) ? confirmed.reconciled_paths : []);
   return {
-    ok: storageOk && reconciled >= claim.paths.length,
+    ok: storageOk && claim.paths.every((path) => verified.has(path)),
     seeded: claim.seeded,
     requested: claim.paths.length,
     reconciled: Number(claim.reconciled || 0) + reconciled,
