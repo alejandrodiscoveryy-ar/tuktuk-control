@@ -1,6 +1,11 @@
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:control_tuk_tuk/main.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
   late String onboarding;
@@ -98,6 +103,93 @@ void main() {
     expect(onboarding, contains('MarketplacePhotoException'));
     expect(onboarding, contains('StorageException'));
   });
+  test('replacement requires confirmation of the selected and available asset',
+      () async {
+    var confirmed = 'previous';
+    var status = 'available';
+    final client = SupabaseClient(
+      'https://example.supabase.co',
+      'test-key',
+      authOptions: const AuthClientOptions(autoRefreshToken: false),
+      httpClient: MockClient((request) async {
+        expect(request.url.path,
+            '/rest/v1/rpc/replace_my_marketplace_driver_photo');
+        expect(jsonDecode(request.body), {
+          'expected_photo_asset_id': 'previous',
+          'target_photo_asset_id': 'selected',
+        });
+        return http.Response(
+          jsonEncode({
+            'driver_photo_asset_id': confirmed,
+            'assets': [
+              {'asset_id': 'selected', 'status': status},
+            ],
+          }),
+          200,
+          request: request,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    addTearDown(client.dispose);
+    final service = MarketplaceService(client);
+
+    Future<MarketplaceOnboarding> replace() => service.replaceDriverPhoto(
+          expectedAssetId: 'previous',
+          assetId: 'selected',
+        );
+
+    await expectLater(replace(), throwsA(isA<MarketplacePhotoException>()));
+    confirmed = 'selected';
+    status = 'pending';
+    await expectLater(replace(), throwsA(isA<MarketplacePhotoException>()));
+    status = 'available';
+    expect((await replace()).driverPhotoAssetId, 'selected');
+  });
+
+  test('cleanup retries a failed Storage deletion and reconciles a success',
+      () async {
+    var deletions = 0;
+    var reconciliations = 0;
+    final client = SupabaseClient(
+      'https://example.supabase.co',
+      'test-key',
+      authOptions: const AuthClientOptions(autoRefreshToken: false),
+      httpClient: MockClient((request) async {
+        final body = jsonDecode(request.body) as Map;
+        Object response;
+        var status = 200;
+        if (request.url.path == '/storage/v1/object/marketplace-media') {
+          expect(request.method, 'DELETE');
+          expect(body['prefixes'], ['owner/retired.jpg']);
+          deletions++;
+          status = deletions == 1 ? 403 : 200;
+          response = status == 200
+              ? [{'name': 'owner/retired.jpg'}]
+              : {'message': 'Forbidden'};
+        } else {
+          expect(request.url.path,
+              '/rest/v1/rpc/claim_my_marketplace_driver_photo_cleanup');
+          final reconcile = body['reconcile_only'] == true;
+          if (reconcile) reconciliations++;
+          response = {'paths': reconcile ? [] : ['owner/retired.jpg']};
+        }
+        return http.Response(jsonEncode(response), status,
+            request: request,
+            headers: {'content-type': 'application/json'});
+      }),
+    );
+    addTearDown(client.dispose);
+    final service = MarketplaceService(client);
+
+    await service.retryDriverPhotoCleanup();
+    expect(deletions, 1);
+    expect(reconciliations, 0);
+    await service.retryDriverPhotoCleanup();
+    expect(deletions, 2);
+    expect(reconciliations, 1);
+  });
+
   test('Trabajos keeps onboarding mounted while the photo picker returns', () {
     expect(jobs, contains('if (_loading && _onboarding == null)'));
   });

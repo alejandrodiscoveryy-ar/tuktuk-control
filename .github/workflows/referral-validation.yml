@@ -7,6 +7,8 @@ on:
       - 'flutter_app/android/**'
       - 'flutter_app/supabase/tests/**'
       - 'flutter_app/supabase/functions/referral-redirect/**'
+      - 'flutter_app/supabase/functions/marketplace-driver-photo-cleanup/**'
+      - 'flutter_app/supabase/migrations/20261206144500_marketplace_driver_photo_cleanup.sql'
       - '.github/workflows/referral-validation.yml'
   workflow_dispatch:
     inputs:
@@ -123,3 +125,10 @@ jobs:
         env:
           TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/referral_validation_disposable
         run: python flutter_app/supabase/tests/marketplace_identity_document_type_integration.py
+
+      - name: Driver photo Storage worker tests
+        run: node --test flutter_app/supabase/functions/marketplace-driver-photo-cleanup/cleanup.test.mjs
+      - name: Driver photo migration on isolated PostgreSQL
+        env:
+          TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/referral_validation_disposable
+        run: python flutter_app/supabase/tests/marketplace_driver_photo_cleanup_integration.py

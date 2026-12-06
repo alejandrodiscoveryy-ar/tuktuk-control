@@ -1154,6 +1154,48 @@ class MarketplaceService {
         params,
       ).then(MarketplaceOnboarding.fromMap);
 
+  Future<MarketplaceOnboarding> replaceDriverPhoto({
+    required String? expectedAssetId,
+    required String assetId,
+  }) async {
+    final updated = MarketplaceOnboarding.fromMap(
+      await _one('replace_my_marketplace_driver_photo', {
+        'expected_photo_asset_id': expectedAssetId,
+        'target_photo_asset_id': assetId,
+      }),
+    );
+    confirmDriverPhoto(updated, assetId);
+    return updated;
+  }
+
+  void confirmDriverPhoto(MarketplaceOnboarding profile, String assetId) {
+    if (profile.driverPhotoAssetId != assetId ||
+        !profile.assets.any((asset) => asset.id == assetId && asset.isAvailable)) {
+      throw const MarketplacePhotoException(
+        'El servidor no confirmó el cambio de foto. Reintenta el guardado.',
+      );
+    }
+  }
+
+  Future<void> retryDriverPhotoCleanup() async {
+    try {
+      final result = await _one('claim_my_marketplace_driver_photo_cleanup', {
+        'reconcile_only': false,
+      });
+      final paths = result['paths'];
+      if (paths is! List || paths.isEmpty) return;
+      await _client.storage
+          .from('marketplace-media')
+          .remove(paths.cast<String>());
+      await _one('claim_my_marketplace_driver_photo_cleanup', {
+        'reconcile_only': true,
+      });
+    } catch (_) {
+      // El servidor conserva los pendientes para la próxima carga o guardado.
+      // La confirmación de perfil ya terminó y no depende de Storage.
+    }
+  }
+
   Future<Map<String, dynamic>> identityDocuments() =>
       _one('get_my_marketplace_identity_documents');
 

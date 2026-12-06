@@ -1272,6 +1272,9 @@ class _MarketplaceOnboardingScreenState
         _draftHydrating = false;
       });
 
+      if (data.driverProfileExists) {
+        unawaited(_service.retryDriverPhotoCleanup());
+      }
       _identityRequired = !data.driverProfileExists;
       await _loadIdentityDocuments();
       if (!widget.driverOnly) await _loadAccess();
@@ -1512,7 +1515,7 @@ class _MarketplaceOnboardingScreenState
     if (!_canEdit) return;
 
     final source = await _choosePhotoSource();
-    if (source == null || !mounted) return;
+    if (source == null || !mounted || !_canEdit) return;
 
     setState(() => _processingPhoto = true);
 
@@ -1561,37 +1564,46 @@ class _MarketplaceOnboardingScreenState
         }
       });
 
-      // Al elegir una foto, subir inmediatamente (servidor privado). Si falla,
-      // conservar la selección como pendiente en esta sesión, sin falso éxito.
+      if (assetKind == 'driver_photo' && _data?.driverProfileExists == true) {
+        await _commitDriverPhoto(normalized.bytes);
+        return;
+      }
+
+      // Durante la inscripción, la selección se conserva como borrador.
       try {
         final isVehicle = assetKind == 'vehicle_photo';
         final key = isVehicle ? _vehiclePhotoUploadKey! : _driverPhotoUploadKey!;
         final vehicleId = isVehicle ? _selectedVehicleId : null;
         if (isVehicle && vehicleId == null) throw StateError('VEHICLE_REQUIRED');
         final asset = await _service.uploadMedia(
-          assetKind: assetKind, bytes: normalized.bytes,
-          mimeType: 'image/jpeg', extension: 'jpg', idempotencyKey: key);
+          assetKind: assetKind,
+          bytes: normalized.bytes,
+          mimeType: 'image/jpeg',
+          extension: 'jpg',
+          idempotencyKey: key,
+        );
+        final refreshed = await _service.onboarding();
         await _service.saveRegistrationDraftField(
           field: isVehicle ? 'vehicle_photo_id' : 'driver_photo_id',
-          value: asset.id, vehicleId: vehicleId);
+          value: asset.id,
+          vehicleId: vehicleId,
+        );
         if (!mounted || (isVehicle && vehicleId != _selectedVehicleId)) return;
         setState(() {
           final scope = isVehicle ? 'vehicle:$vehicleId' : 'driver';
           final fields = isVehicle ? _vehicleDraft(vehicleId) : _driverDraft;
           fields[isVehicle ? 'vehicle_photo_id' : 'driver_photo_id'] = asset.id;
           _registrationDrafts[scope] = fields;
+          _data = refreshed;
           if (isVehicle) {
-            _vehiclePhotoBytes = null; _vehiclePhotoUploadKey = null;
+            _vehiclePhotoBytes = null;
+            _vehiclePhotoUploadKey = null;
           } else {
-            _driverPhotoBytes = null; _driverPhotoUploadKey = null;
+            _driverPhotoBytes = null;
+            _driverPhotoUploadKey = null;
           }
         });
-        // Refrescar solo catálogo de assets, nunca sobreescribir campos escritos.
-        final refreshed = await _service.onboarding();
-        if (mounted) setState(() => _data = refreshed);
-        if (mounted) {
-          toast(context, 'Fotografía guardada correctamente.');
-        }
+        toast(context, 'Fotografía guardada en el borrador.');
       } catch (_) {
         if (mounted) {
           toast(context,
@@ -1606,6 +1618,77 @@ class _MarketplaceOnboardingScreenState
       if (mounted) {
         toast(context, 'No pudimos procesar esa imagen. Prueba con otra foto.');
       }
+    } finally {
+      if (mounted) setState(() => _processingPhoto = false);
+    }
+  }
+
+  Future<void> _commitDriverPhoto(Uint8List bytes) async {
+    final expectedAssetId = _data?.driverPhotoAssetId;
+    try {
+      final asset = await _service.uploadMedia(
+        assetKind: 'driver_photo',
+        bytes: bytes,
+        mimeType: 'image/jpeg',
+        extension: 'jpg',
+        idempotencyKey: _driverPhotoUploadKey!,
+      );
+      await _replaceDriverPhoto(expectedAssetId, asset.id);
+      if (mounted) toast(context, 'Fotografía guardada correctamente.');
+    } catch (error) {
+      if (mounted) toast(context, _photoSaveError(error, vehicle: false));
+    }
+  }
+
+  Future<void> _replaceDriverPhoto(
+    String? expectedAssetId,
+    String assetId,
+  ) async {
+    final MarketplaceOnboarding confirmed;
+    try {
+      confirmed = await _service.replaceDriverPhoto(
+        expectedAssetId: expectedAssetId,
+        assetId: assetId,
+      );
+    } on PostgrestException catch (error) {
+      if (error.message != 'DRIVER_PHOTO_CHANGED') rethrow;
+      try {
+        final refreshed = await _service.onboarding();
+        if (mounted) setState(() => _data = refreshed);
+      } catch (_) {
+        // Mantener los bytes y la clave para reintentar.
+      }
+      throw const MarketplacePhotoException(
+        'La foto cambió en otro dispositivo. Revisa y reintenta.',
+      );
+    }
+
+    unawaited(_service.retryDriverPhotoCleanup());
+    if (!mounted) return;
+    setState(() => _applyConfirmedDriverPhoto(confirmed));
+    _updateMarketplaceDriverProfileNeedsSetup(confirmed);
+    widget.onManagementChanged?.call();
+  }
+
+  void _applyConfirmedDriverPhoto(MarketplaceOnboarding confirmed) {
+    _driverPhotoBytes = null;
+    _driverPhotoUploadKey = null;
+    _driverPhotoLabel = null;
+    _googleAvatarAdoptionKey = null;
+    final draft = _driverDraft..remove('driver_photo_id');
+    _registrationDrafts['driver'] = draft;
+    if (_data?.driverPhotoAssetId != confirmed.driverPhotoAssetId) {
+      _savedPhotoFutures.remove(_data?.driverPhotoAssetId);
+    }
+    _data = confirmed;
+  }
+
+  Future<void> _retryDriverPhoto() async {
+    final bytes = _driverPhotoBytes;
+    if (!_canEdit || bytes == null) return;
+    setState(() => _processingPhoto = true);
+    try {
+      await _commitDriverPhoto(bytes);
     } finally {
       if (mounted) setState(() => _processingPhoto = false);
     }
@@ -1986,20 +2069,27 @@ class _MarketplaceOnboardingScreenState
         );
       }
 
+      final requestedPhoto = pendingPhoto != null ||
+          _draftDriverPhotoId != null ||
+          data.driverPhotoAssetId == null;
+      if (data.driverProfileExists && requestedPhoto) {
+        await _replaceDriverPhoto(data.driverPhotoAssetId, photoAssetId);
+        if (!mounted) return;
+      }
+      final initialPhoto = data.driverProfileExists ? null : photoAssetId;
       final updated = await _service.saveDriver({
         'target_display_name': name,
         'target_phone': phone,
-        'target_photo_asset_id': photoAssetId,
+        'target_photo_asset_id': initialPhoto,
       });
 
+      if (initialPhoto != null) {
+        _service.confirmDriverPhoto(updated, initialPhoto);
+      }
       if (!mounted) return;
 
       setState(() {
-        _driverPhotoBytes = null;
-        _driverPhotoUploadKey = null;
-        _driverPhotoLabel = null;
-        _googleAvatarAdoptionKey = null;
-        _data = updated;
+        _applyConfirmedDriverPhoto(updated);
         _applyData(updated, preferredVehicleId: _selectedVehicleId);
       });
 
@@ -2911,11 +3001,14 @@ class _MarketplaceOnboardingScreenState
                       child: Text(
                         _driverPhotoBytes != null
                             ? 'Foto seleccionada, pendiente de guardar. ${_driverPhotoLabel ?? ''}'
-                            : (_draftDriverPhotoId ?? data.driverPhotoAssetId) != null
-                                ? 'Foto del conductor guardada'
-                                : _googleDriverPhotoUrl != null
-                                    ? 'Usaremos tu foto de Google como foto inicial. Puedes cambiarla.'
-                                    : 'Foto del conductor pendiente',
+                            : _draftDriverPhotoId != null &&
+                                    _draftDriverPhotoId != data.driverPhotoAssetId
+                                ? 'Foto en borrador. Guarda para actualizar tu perfil.'
+                                : data.driverPhotoAssetId != null
+                                    ? 'Foto del conductor guardada'
+                                    : _googleDriverPhotoUrl != null
+                                        ? 'Usaremos tu foto de Google como foto inicial. Puedes cambiarla.'
+                                        : 'Foto del conductor pendiente',
                       ),
                     ),
                   ],
@@ -2944,6 +3037,11 @@ class _MarketplaceOnboardingScreenState
                     ),
                   ),
                 ),
+                if (data.driverProfileExists && _driverPhotoBytes != null)
+                  TextButton(
+                    onPressed: _canEdit ? _retryDriverPhoto : null,
+                    child: const Text('Reintentar guardado de la foto'),
+                  ),
                 const SizedBox(height: 6),
                 Text(
                   _googleDriverPhotoUrl != null &&
