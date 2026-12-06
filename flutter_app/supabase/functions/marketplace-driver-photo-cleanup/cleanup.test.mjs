@@ -28,9 +28,9 @@ const claim = (paths, seeded = 0) => ({
   path: rpcPath, body: {reconcile_only:false},
   result: {paths, seeded, reconciled:0},
 });
-const reconcile = (count) => ({
+const reconcile = (count, verified = count ? [path] : []) => ({
   path: rpcPath, body: {reconcile_only:true},
-  result: {paths:[], seeded:0, reconciled:count},
+  result: {paths:[], seeded:0, reconciled:count, reconciled_paths:verified},
 });
 const remove = (overrides = {}) => ({
   path:'/storage/v1/object/marketplace-media', method:'DELETE',
@@ -64,6 +64,13 @@ test('network loss still reconciles partial success', async () => {
 });
 test('Storage success is not proof of physical deletion', async () => {
   const f = fake([claim([path]), remove(), reconcile(0)]);
+  const result = await runDriverPhotoCleanup({url, serviceKey, fetchImpl:f.fetchImpl});
+  assert.equal(result.ok,false);
+  f.verify();
+});
+test('does not count an unrelated reconciliation as proof of deletion', async () => {
+  const unrelated = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/cccccccc-cccc-4ccc-8ccc-cccccccccccc.jpg';
+  const f = fake([claim([path]), remove(), reconcile(1, [unrelated])]);
   const result = await runDriverPhotoCleanup({url, serviceKey, fetchImpl:f.fetchImpl});
   assert.equal(result.ok,false);
   f.verify();
