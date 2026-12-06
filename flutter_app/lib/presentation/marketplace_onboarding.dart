@@ -1633,37 +1633,41 @@ class _MarketplaceOnboardingScreenState
         extension: 'jpg',
         idempotencyKey: _driverPhotoUploadKey!,
       );
-      final confirmed = await _service.replaceDriverPhoto(
-        expectedAssetId: expectedAssetId,
-        assetId: asset.id,
-      );
-      unawaited(_service.retryDriverPhotoCleanup());
-      if (!mounted) return;
-      setState(() => _applyConfirmedDriverPhoto(confirmed));
-      _updateMarketplaceDriverProfileNeedsSetup(confirmed);
-      widget.onManagementChanged?.call();
-      toast(context, 'Fotografía guardada correctamente.');
-    } on PostgrestException catch (error) {
-      if (!mounted) return;
-      if (error.message == 'DRIVER_PHOTO_CHANGED') {
-        try {
-          final refreshed = await _service.onboarding();
-          if (mounted) setState(() => _data = refreshed);
-        } catch (_) {
-          // Mantener los bytes y la clave para reintentar.
-        }
-        if (mounted) {
-          toast(
-            context,
-            'La foto cambió en otro dispositivo. Revisa y reintenta.',
-          );
-        }
-      } else {
-        toast(context, _photoSaveError(error, vehicle: false));
-      }
+      await _replaceDriverPhoto(expectedAssetId, asset.id);
+      if (mounted) toast(context, 'Fotografía guardada correctamente.');
     } catch (error) {
       if (mounted) toast(context, _photoSaveError(error, vehicle: false));
     }
+  }
+
+  Future<void> _replaceDriverPhoto(
+    String? expectedAssetId,
+    String assetId,
+  ) async {
+    final MarketplaceOnboarding confirmed;
+    try {
+      confirmed = await _service.replaceDriverPhoto(
+        expectedAssetId: expectedAssetId,
+        assetId: assetId,
+      );
+    } on PostgrestException catch (error) {
+      if (error.message != 'DRIVER_PHOTO_CHANGED') rethrow;
+      try {
+        final refreshed = await _service.onboarding();
+        if (mounted) setState(() => _data = refreshed);
+      } catch (_) {
+        // Mantener los bytes y la clave para reintentar.
+      }
+      throw const MarketplacePhotoException(
+        'La foto cambió en otro dispositivo. Revisa y reintenta.',
+      );
+    }
+
+    unawaited(_service.retryDriverPhotoCleanup());
+    if (!mounted) return;
+    setState(() => _applyConfirmedDriverPhoto(confirmed));
+    _updateMarketplaceDriverProfileNeedsSetup(confirmed);
+    widget.onManagementChanged?.call();
   }
 
   void _applyConfirmedDriverPhoto(MarketplaceOnboarding confirmed) {
@@ -2068,14 +2072,20 @@ class _MarketplaceOnboardingScreenState
       final requestedPhoto = pendingPhoto != null ||
           _draftDriverPhotoId != null ||
           data.driverPhotoAssetId == null;
+      if (data.driverProfileExists && requestedPhoto) {
+        await _replaceDriverPhoto(data.driverPhotoAssetId, photoAssetId);
+        if (!mounted) return;
+      }
+      final initialPhoto = data.driverProfileExists ? null : photoAssetId;
       final updated = await _service.saveDriver({
         'target_display_name': name,
         'target_phone': phone,
-        'target_photo_asset_id': requestedPhoto ? photoAssetId : null,
+        'target_photo_asset_id': initialPhoto,
       });
 
-      if (requestedPhoto) _service.confirmDriverPhoto(updated, photoAssetId);
-      unawaited(_service.retryDriverPhotoCleanup());
+      if (initialPhoto != null) {
+        _service.confirmDriverPhoto(updated, initialPhoto);
+      }
       if (!mounted) return;
 
       setState(() {
