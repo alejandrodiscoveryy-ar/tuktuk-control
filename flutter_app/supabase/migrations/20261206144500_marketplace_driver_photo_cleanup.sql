@@ -274,7 +274,7 @@ grant execute on function public.replace_my_marketplace_driver_photo(uuid, uuid)
 -- Trusted server worker: bounded daily recovery, independent of app sessions.
 -- No user-supplied asset IDs/paths; no direct writes to storage.objects.
 create function public.claim_marketplace_driver_photo_cleanup_service(reconcile_only boolean default false)
-returns jsonb language plpgsql security definer set search_path = '' as $
+returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   asset public.media_assets%rowtype;
   paths text[] := '{}';
@@ -298,7 +298,7 @@ begin
       and a.id <> current_photo.id and a.created_at < current_photo.created_at
       and (a.status = 'available' or (a.status = 'pending' and a.updated_at < now() - interval '24 hours'))
       and split_part(a.storage_path, '/', 1) = a.owner_user_id::text
-      and a.storage_path ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}[.](jpg|png|webp)
+      and a.storage_path ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}[.](jpg|png|webp)$'
       and exists (select 1 from storage.objects o where o.bucket_id = a.storage_bucket and o.name = a.storage_path)
       and exists (select 1 from storage.objects o where o.bucket_id = current_photo.storage_bucket and o.name = current_photo.storage_path)
       and not exists (select 1 from app_private.marketplace_driver_photo_cleanup q where q.asset_id = a.id)
@@ -315,7 +315,7 @@ begin
     join public.projects p on p.id = a.project_id and p.slug = 'tuktuk-control'
     where a.asset_kind = 'driver_photo' and a.storage_bucket = 'marketplace-media'
       and split_part(a.storage_path, '/', 1) = a.owner_user_id::text
-      and a.storage_path ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}[.](jpg|png|webp)
+      and a.storage_path ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}[.](jpg|png|webp)$'
       and (a.status in ('available', 'unavailable') or
            (a.status = 'pending' and a.updated_at < now() - interval '24 hours'))
       and not app_private.marketplace_driver_photo_is_referenced(a.id)
@@ -344,7 +344,7 @@ begin
   return jsonb_build_object('paths', paths, 'seeded', seeded, 'reconciled', reconciled,
                             'reconciled_paths', reconciled_paths);
 end;
-$;
+$$;
 revoke all on function public.claim_marketplace_driver_photo_cleanup_service(boolean)
   from public, anon, authenticated;
 grant execute on function public.claim_marketplace_driver_photo_cleanup_service(boolean)
