@@ -280,6 +280,7 @@ declare
   paths text[] := '{}';
   seeded integer := 0;
   reconciled integer := 0;
+  reconciled_paths text[] := '{}';
 begin
   if not reconcile_only then
     -- Recover historical photos only when a newer, available profile photo
@@ -332,6 +333,7 @@ begin
       update public.media_assets set status = 'deleted', updated_at = now() where id = asset.id;
       delete from app_private.marketplace_driver_photo_cleanup where asset_id = asset.id;
       reconciled := reconciled + 1;
+      reconciled_paths := array_append(reconciled_paths, asset.storage_path);
     elsif not reconcile_only then
       if asset.status <> 'unavailable' then
         update public.media_assets set status = 'unavailable', updated_at = now() where id = asset.id;
@@ -339,7 +341,8 @@ begin
       paths := array_append(paths, asset.storage_path);
     end if;
   end loop;
-  return jsonb_build_object('paths', paths, 'seeded', seeded, 'reconciled', reconciled);
+  return jsonb_build_object('paths', paths, 'seeded', seeded, 'reconciled', reconciled,
+                            'reconciled_paths', reconciled_paths);
 end;
 $;
 revoke all on function public.claim_marketplace_driver_photo_cleanup_service(boolean)
