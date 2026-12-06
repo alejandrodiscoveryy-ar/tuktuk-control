@@ -1179,7 +1179,9 @@ class MarketplaceService {
 
   Future<void> retryDriverPhotoCleanup() async {
     try {
-      final result = await _one('claim_my_marketplace_driver_photo_cleanup');
+      final result = await _one('claim_my_marketplace_driver_photo_cleanup', {
+        'reconcile_only': false,
+      });
       final paths = result['paths'];
       if (paths is! List || paths.isEmpty) return;
       await _client.storage

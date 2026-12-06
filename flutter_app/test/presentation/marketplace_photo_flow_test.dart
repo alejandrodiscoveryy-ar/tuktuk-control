@@ -126,6 +126,7 @@ void main() {
             ],
           }),
           200,
+          request: request,
           headers: {'content-type': 'application/json'},
         );
       }),
@@ -174,6 +175,7 @@ void main() {
           response = {'paths': reconcile ? [] : ['owner/retired.jpg']};
         }
         return http.Response(jsonEncode(response), status,
+            request: request,
             headers: {'content-type': 'application/json'});
       }),
     );
