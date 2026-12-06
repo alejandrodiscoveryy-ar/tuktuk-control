@@ -270,4 +270,81 @@ grant execute on function public.replace_my_marketplace_driver_photo(uuid, uuid)
   app_private.can_remove_marketplace_driver_photo(text, text)
   to authenticated;
 
+
+-- Trusted server worker: bounded daily recovery, independent of app sessions.
+-- No user-supplied asset IDs/paths; no direct writes to storage.objects.
+create function public.claim_marketplace_driver_photo_cleanup_service(reconcile_only boolean default false)
+returns jsonb language plpgsql security definer set search_path = '' as $
+declare
+  asset public.media_assets%rowtype;
+  paths text[] := '{}';
+  seeded integer := 0;
+  reconciled integer := 0;
+begin
+  if not reconcile_only then
+    -- Recover historical photos only when a newer, available profile photo
+    -- has been confirmed and is physically present. Old unfinished uploads
+    -- have a 24-hour grace period; current or newer drafts are never selected.
+    insert into app_private.marketplace_driver_photo_cleanup(asset_id, owner_user_id)
+    select a.id, a.owner_user_id
+    from public.media_assets a
+    join public.projects p on p.id = a.project_id and p.slug = 'tuktuk-control'
+    join public.driver_profiles d on d.project_id = a.project_id and d.user_id = a.owner_user_id
+    join public.media_assets current_photo on current_photo.id = d.photo_asset_id
+      and current_photo.project_id = d.project_id and current_photo.owner_user_id = d.user_id
+      and current_photo.asset_kind = 'driver_photo' and current_photo.status = 'available'
+    where a.asset_kind = 'driver_photo' and a.storage_bucket = 'marketplace-media'
+      and a.id <> current_photo.id and a.created_at < current_photo.created_at
+      and (a.status = 'available' or (a.status = 'pending' and a.updated_at < now() - interval '24 hours'))
+      and split_part(a.storage_path, '/', 1) = a.owner_user_id::text
+      and a.storage_path ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}[.](jpg|png|webp)
+      and exists (select 1 from storage.objects o where o.bucket_id = a.storage_bucket and o.name = a.storage_path)
+      and exists (select 1 from storage.objects o where o.bucket_id = current_photo.storage_bucket and o.name = current_photo.storage_path)
+      and not exists (select 1 from app_private.marketplace_driver_photo_cleanup q where q.asset_id = a.id)
+      and not app_private.marketplace_driver_photo_is_referenced(a.id)
+    order by a.created_at, a.id
+    limit 100
+    on conflict (asset_id) do nothing;
+    get diagnostics seeded = row_count;
+  end if;
+
+  for asset in
+    select a.* from app_private.marketplace_driver_photo_cleanup q
+    join public.media_assets a on a.id = q.asset_id and a.owner_user_id = q.owner_user_id
+    join public.projects p on p.id = a.project_id and p.slug = 'tuktuk-control'
+    where a.asset_kind = 'driver_photo' and a.storage_bucket = 'marketplace-media'
+      and split_part(a.storage_path, '/', 1) = a.owner_user_id::text
+      and a.storage_path ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}[.](jpg|png|webp)
+      and (a.status in ('available', 'unavailable') or
+           (a.status = 'pending' and a.updated_at < now() - interval '24 hours'))
+      and not app_private.marketplace_driver_photo_is_referenced(a.id)
+      and (not reconcile_only or (a.status = 'unavailable' and not exists (
+        select 1 from storage.objects o where o.bucket_id = a.storage_bucket and o.name = a.storage_path)))
+    order by q.queued_at, q.asset_id
+    limit 50 for update of a skip locked
+  loop
+    -- Recheck after acquiring the same asset lock used by reference guards
+    -- and upload finalization. Retirement makes the old asset non-reusable.
+    if app_private.marketplace_driver_photo_is_referenced(asset.id) then continue; end if;
+    if not exists (
+      select 1 from storage.objects o where o.bucket_id = asset.storage_bucket and o.name = asset.storage_path
+    ) then
+      update public.media_assets set status = 'deleted', updated_at = now() where id = asset.id;
+      delete from app_private.marketplace_driver_photo_cleanup where asset_id = asset.id;
+      reconciled := reconciled + 1;
+    elsif not reconcile_only then
+      if asset.status <> 'unavailable' then
+        update public.media_assets set status = 'unavailable', updated_at = now() where id = asset.id;
+      end if;
+      paths := array_append(paths, asset.storage_path);
+    end if;
+  end loop;
+  return jsonb_build_object('paths', paths, 'seeded', seeded, 'reconciled', reconciled);
+end;
+$;
+revoke all on function public.claim_marketplace_driver_photo_cleanup_service(boolean)
+  from public, anon, authenticated;
+grant execute on function public.claim_marketplace_driver_photo_cleanup_service(boolean)
+  to service_role;
+
 commit;
