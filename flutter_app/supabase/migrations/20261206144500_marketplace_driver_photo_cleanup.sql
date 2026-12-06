@@ -11,12 +11,21 @@ create table app_private.marketplace_driver_photo_cleanup (
 create index marketplace_driver_photo_cleanup_owner
   on app_private.marketplace_driver_photo_cleanup(owner_user_id, queued_at);
 
+create index marketplace_media_asset_path
+  on public.media_assets(storage_path) where storage_bucket = 'marketplace-media';
+
 alter table app_private.marketplace_driver_photo_cleanup enable row level security;
 revoke all on app_private.marketplace_driver_photo_cleanup from public, anon, authenticated;
 
 create function app_private.marketplace_driver_photo_is_referenced(photo_id uuid)
 returns boolean language sql stable set search_path = '' as $$
   select exists (
+    select 1 from public.media_assets candidate
+    join public.media_assets other
+      on other.storage_bucket = candidate.storage_bucket
+     and other.storage_path = candidate.storage_path and other.id <> candidate.id
+    where candidate.id = photo_id and other.storage_bucket = 'marketplace-media'
+  ) or exists (
     select 1 from public.driver_profiles
     where photo_asset_id = photo_id or identity_front_asset_id = photo_id
        or identity_back_asset_id = photo_id
