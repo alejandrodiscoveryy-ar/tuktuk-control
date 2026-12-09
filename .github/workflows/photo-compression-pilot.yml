@@ -1,4 +1,4 @@
-name: TukTuk - optimización JPEG sin pérdida
+name: TukTuk - pruebas de compresión sin pérdida
 on:
   push:
     branches: [infra/photo-compression-pilot-20261209]
@@ -47,22 +47,3 @@ jobs:
           PGPASSWORD: test_only
         run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d photo_test -f flutter_app/supabase/tools/photo_optimization_v1_test.sql
 
-  optimize:
-    needs: pilot
-    if: github.event_name == 'push' && github.ref == 'refs/heads/infra/photo-compression-pilot-20261209'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
-        with:
-          persist-credentials: false
-      - name: Install codec
-        run: |
-          python3 -m pip install --only-binary=:all: --no-cache-dir Pillow==13.0.0
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends libjpeg-turbo-progs
-      - name: Optimize authorized photos sequentially
-        run: python3 flutter_app/supabase/tools/photo_optimization_run.py --apply
