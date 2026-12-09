@@ -78,18 +78,18 @@ $function$;
 
 create function public.apply_marketplace_photo_optimization_v1(
  target_asset_id uuid, expected_path text, expected_sha text, expected_size bigint,
- optimized_path text, optimized_sha text, optimized_size bigint
+ replacement_path text, replacement_sha text, replacement_size bigint
 ) returns jsonb language plpgsql security definer set search_path='' as $$
 declare a public.media_assets%rowtype;
 begin
  if (auth.jwt()->>'role') is distinct from 'service_role' then
    raise exception 'SERVICE_REQUIRED' using errcode='42501';
  end if;
- if target_asset_id is null or expected_path is null or optimized_path is null or
-    expected_sha is null or optimized_sha is null or expected_size is null or optimized_size is null or
-    expected_sha !~ '^[a-f0-9]{64}$' or optimized_sha !~ '^[a-f0-9]{64}$' or expected_sha=optimized_sha or
-    expected_size<1 or expected_size>1000000 or optimized_size<1 or optimized_size*100>expected_size*95 or
-    optimized_path=expected_path
+ if target_asset_id is null or expected_path is null or replacement_path is null or
+    expected_sha is null or replacement_sha is null or expected_size is null or replacement_size is null or
+    expected_sha !~ '^[a-f0-9]{64}$' or replacement_sha !~ '^[a-f0-9]{64}$' or expected_sha=replacement_sha or
+    expected_size<1 or expected_size>1000000 or replacement_size<1 or replacement_size*100>expected_size*95 or
+    replacement_path=expected_path
  then return jsonb_build_object('applied',false,'reason','invalid'); end if;
  -- Avoid waiting on or interrupting live photo changes. Prevent a newly created protected reference
  -- from racing the final eligibility check. Locks exist only for this short metadata transaction.
@@ -107,10 +107,10 @@ begin
     or a.storage_path is distinct from expected_path or a.sha256 is distinct from expected_sha
     or a.byte_size is distinct from expected_size or a.updated_at>=now()-interval '24 hours'
     or expected_path !~ '^[0-9a-f-]{36}/[0-9a-f-]{36}[.]jpg$'
-    or optimized_path !~ '^[0-9a-f-]{36}/[0-9a-f-]{36}[.]jpg$'
+    or replacement_path !~ '^[0-9a-f-]{36}/[0-9a-f-]{36}[.]jpg$'
     or split_part(expected_path,'/',1)<>a.owner_user_id::text
-    or split_part(optimized_path,'/',1)<>a.owner_user_id::text
-    or exists(select 1 from app_private.marketplace_photo_optimization_v1 h where h.asset_id=a.id or h.original_path=optimized_path or h.optimized_path=optimized_path)
+    or split_part(replacement_path,'/',1)<>a.owner_user_id::text
+    or exists(select 1 from app_private.marketplace_photo_optimization_v1 h where h.asset_id=a.id or h.original_path=replacement_path or h.optimized_path=replacement_path)
     or not ((a.asset_kind='driver_photo' and exists(select 1 from public.driver_profiles d where d.photo_asset_id=a.id and d.project_id=a.project_id and d.user_id=a.owner_user_id))
       or (a.asset_kind='vehicle_photo' and exists(select 1 from public.vehicles v where v.main_photo_asset_id=a.id and v.project_id=a.project_id and v.deleted_at is null)))
     or exists(select 1 from app_private.marketplace_driver_promo_profiles p where p.consent_photo_asset_id=a.id)
@@ -119,18 +119,18 @@ begin
     or exists(select 1 from public.driver_profiles d where a.id in(d.identity_front_asset_id,d.identity_back_asset_id))
     or exists(select 1 from public.marketplace_registration_drafts d where a.id::text in(d.fields->>'driver_photo_id',d.fields->>'vehicle_photo_id',d.fields->>'identity_front_id',d.fields->>'identity_back_id'))
     or exists(select 1 from app_private.marketplace_driver_photo_cleanup q where q.asset_id=a.id)
-    or exists(select 1 from public.media_assets b where b.id<>a.id and b.storage_bucket='marketplace-media' and b.storage_path in(expected_path,optimized_path))
+    or exists(select 1 from public.media_assets b where b.id<>a.id and b.storage_bucket='marketplace-media' and b.storage_path in(expected_path,replacement_path))
     or not exists(select 1 from storage.objects o where o.bucket_id='marketplace-media' and o.name=expected_path and o.metadata->>'mimetype'='image/jpeg' and o.metadata->>'size'=expected_size::text)
-    or not exists(select 1 from storage.objects o where o.bucket_id='marketplace-media' and o.name=optimized_path and o.metadata->>'mimetype'='image/jpeg' and o.metadata->>'size'=optimized_size::text)
+    or not exists(select 1 from storage.objects o where o.bucket_id='marketplace-media' and o.name=replacement_path and o.metadata->>'mimetype'='image/jpeg' and o.metadata->>'size'=replacement_size::text)
  then return jsonb_build_object('applied',false,'reason','source_changed_or_protected'); end if;
  -- Stop applying new optimizations at the existing 70% preventive connection threshold.
  if (select count(*) from pg_catalog.pg_stat_activity where backend_type='client backend')>=0.7*current_setting('max_connections')::int
  then return jsonb_build_object('applied',false,'reason','connection_pressure'); end if;
  insert into app_private.marketplace_photo_optimization_v1(asset_id,original_path,original_sha256,original_bytes,optimized_path,optimized_sha256,optimized_bytes)
- values(a.id,expected_path,expected_sha,expected_size,optimized_path,optimized_sha,optimized_size);
- update public.media_assets m set storage_path=optimized_path,sha256=optimized_sha,byte_size=optimized_size
+ values(a.id,expected_path,expected_sha,expected_size,replacement_path,replacement_sha,replacement_size);
+ update public.media_assets m set storage_path=replacement_path,sha256=replacement_sha,byte_size=replacement_size
  where m.id=a.id;
- return jsonb_build_object('applied',true,'saved_bytes',expected_size-optimized_size);
+ return jsonb_build_object('applied',true,'saved_bytes',expected_size-replacement_size);
 end;
 $$;
 revoke all on function public.apply_marketplace_photo_optimization_v1(uuid,text,text,bigint,text,text,bigint) from public,anon,authenticated;
