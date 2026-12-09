@@ -79,6 +79,16 @@ def remote_pilot():
                     raise ValueError("size_limit")
             result = measure(data)
             print(json.dumps({"sample": band, **result}, separators=(",",":")), flush=True)
+        except urllib.error.HTTPError as exc:
+            # Never print raw response bodies or bearer credentials.
+            detail = {}
+            try:
+                parsed = json.loads(exc.read(2048))
+                detail = {k: v for k, v in parsed.items() if k in ("stage", "error") and isinstance(v, str) and len(v) < 80 and v.replace("_", "").isalnum()}
+            except Exception:
+                pass
+            print(json.dumps({"sample": band, "http": exc.code, **detail}), flush=True)
+            raise SystemExit(2) from None
         except Exception:
             print(json.dumps({"sample": band, "error": "sample_failed"}), flush=True)
             raise SystemExit(2) from None
