@@ -1,0 +1,49 @@
+name: TukTuk - pruebas de compresión sin pérdida
+on:
+  push:
+    branches: [infra/photo-compression-pilot-20261209]
+    paths:
+      - '.github/workflows/photo-compression-pilot.yml'
+      - 'flutter_app/supabase/tools/photo_compression_pilot.py'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  pilot:
+    if: github.ref == 'refs/heads/infra/photo-compression-pilot-20261209'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: test_only
+          POSTGRES_DB: photo_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          persist-credentials: false
+      - name: Install pinned codec
+        run: |
+          python3 -m pip install --only-binary=:all: --no-cache-dir Pillow==13.0.0
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libjpeg-turbo-progs postgresql-client
+          command -v jpegtran
+      - name: Codec verification with synthetic images only
+        run: python3 flutter_app/supabase/tools/photo_compression_pilot.py
+
+      - name: Lossless production codec self-test
+        run: python3 flutter_app/supabase/tools/photo_optimization_run.py
+      - name: Isolated PostgreSQL cutover contract
+        env:
+          PGPASSWORD: test_only
+        run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d photo_test -f flutter_app/supabase/tools/photo_optimization_v1_test.sql
+
