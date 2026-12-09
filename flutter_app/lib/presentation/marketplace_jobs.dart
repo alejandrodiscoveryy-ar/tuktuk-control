@@ -3940,13 +3940,23 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
           asset.storagePath!.isEmpty) {
         break;
       }
+      if (!widget.store.conductorAgencyAccessAllowed) break;
       final cacheKey = '$userId:$photoId:${asset.storagePath}';
       if (_workDriverPhotoKey != cacheKey) {
         _workDriverPhotoKey = cacheKey;
-        _workDriverPhotoRequest = Supabase.instance.client.storage
-            .from('marketplace-media')
-            .download(asset.storagePath!);
+        _workDriverPhotoRequest = null;
       }
+      _workDriverPhotoRequest = widget.store.marketplaceOwnPhotoCache.load(
+        owner: userId,
+        assetId: asset.id,
+        path: asset.storagePath!,
+        kind: 'driver_photo',
+        authorized: () => widget.store.conductorAgencyAccessAllowed &&
+            widget.store.user?.id == userId,
+        download: () => Supabase.instance.client.storage
+            .from('marketplace-media')
+            .download(asset.storagePath!),
+      );
       return _workDriverPhotoRequest;
     }
 
@@ -3974,6 +3984,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     final savedPhoto = _registeredWorkDriverPhoto();
     if (savedPhoto == null) return fallback();
     return FutureBuilder<Uint8List>(
+      key: ObjectKey(savedPhoto),
       future: savedPhoto,
       builder: (context, snapshot) {
         if (snapshot.hasData) {

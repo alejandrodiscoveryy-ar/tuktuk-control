@@ -2,6 +2,9 @@ name: Check conductor sync fix and web build
 on:
   pull_request:
     paths:
+      - 'flutter_app/lib/services/marketplace_own_photo_cache.dart'
+      - 'flutter_app/test/services/marketplace_own_photo_cache_test.dart'
+      - 'flutter_app/lib/presentation/marketplace_onboarding.dart'
       - 'flutter_app/lib/data/record_store.dart'
       - 'flutter_app/lib/domain/sync.dart'
       - 'flutter_app/lib/domain/metrics.dart'
@@ -78,6 +81,7 @@ jobs:
       - name: Run sync and manual record regression tests
         working-directory: flutter_app
         run: |
+          flutter test test/services/marketplace_own_photo_cache_test.dart test/presentation/marketplace_work_driver_photo_priority_test.dart
           flutter test test/domain/marketplace_models_test.dart
           flutter test test/domain/marketplace_mixed_odometer_test.dart
           flutter test test/domain/sync_test.dart
