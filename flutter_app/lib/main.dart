@@ -32,6 +32,7 @@ import 'services/driver_promo_download_stub.dart'
 
 import 'services/push_notification_service.dart';
 import 'services/runtime_config.dart';
+import 'services/marketplace_own_photo_cache.dart';
 import 'services/auth_refresh_budget_client.dart';
 import 'services/android_driver_alerts.dart';
 import 'services/android_floating_button.dart';
