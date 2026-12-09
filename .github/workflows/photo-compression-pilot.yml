@@ -1,0 +1,25 @@
+name: TukTuk - piloto privado de compresión (solo lectura)
+on:
+  push:
+    branches: [infra/photo-compression-pilot-20261209]
+    paths:
+      - '.github/workflows/photo-compression-pilot.yml'
+      - 'flutter_app/supabase/tools/photo_compression_pilot.py'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  pilot:
+    if: github.ref == 'refs/heads/infra/photo-compression-pilot-20261209'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          persist-credentials: false
+      - name: Install pinned codec
+        run: python3 -m pip install --only-binary=:all: --no-cache-dir Pillow==13.0.0
+      - name: Compare images in memory (aggregate metrics only)
+        run: python3 flutter_app/supabase/tools/photo_compression_pilot.py --remote
