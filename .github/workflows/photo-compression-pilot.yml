@@ -14,7 +14,6 @@ jobs:
     timeout-minutes: 6
     permissions:
       contents: read
-      id-token: write
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
         with:
@@ -25,5 +24,5 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends libjpeg-turbo-progs
           command -v jpegtran
-      - name: Read-only private sample comparison
-        run: python3 flutter_app/supabase/tools/photo_compression_pilot.py --remote
+      - name: Codec verification with synthetic images only
+        run: python3 flutter_app/supabase/tools/photo_compression_pilot.py
