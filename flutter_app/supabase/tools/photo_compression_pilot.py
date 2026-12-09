@@ -5,6 +5,8 @@ import math
 import os
 import sys
 import urllib.request
+import subprocess
+import shutil
 from PIL import Image, ImageChops, ImageStat, ImageDraw
 
 Image.MAX_IMAGE_PIXELS = 2_000_000
@@ -43,6 +45,23 @@ def measure(source):
                         "bytes": len(data), "saving_pct": round(saving, 2),
                         "pixel_identical": mse == 0, "psnr_db": None if psnr is None else round(psnr, 2),
                         "candidate_for_review": saving >= 15 and (mse == 0 or psnr >= 40)})
+    if shutil.which("jpegtran"):
+        for label, flags in (("optimized", ["-optimize"]), ("progressive", ["-optimize", "-progressive"])):
+            data = subprocess.run(["jpegtran", "-copy", "all", *flags], input=source,
+                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                  check=True, timeout=15).stdout
+            with Image.open(io.BytesIO(data)) as candidate:
+                candidate.load()
+                identical = (candidate.size == original.size and candidate.mode == original.mode
+                             and ImageChops.difference(original, candidate).getbbox() is None)
+                metadata_ok = candidate.info.get("icc_profile") == profile
+                with Image.open(io.BytesIO(source)) as original_file:
+                    metadata_ok = metadata_ok and candidate.info.get("exif") == original_file.info.get("exif")
+                saving = 100 * (1 - len(data) / len(source))
+                results.append({"format": "JPEG", "quality": label, "bytes": len(data),
+                                "saving_pct": round(saving, 2), "pixel_identical": identical,
+                                "metadata_ok": metadata_ok,
+                                "candidate_for_review": identical and metadata_ok and saving >= 5})
     return {"eligible": True, "width": original.width, "height": original.height,
             "original_bytes": len(source), "options": results}
 
