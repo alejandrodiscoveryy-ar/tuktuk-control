@@ -91,9 +91,10 @@ class MarketplaceOwnPhotoCache {
     }
     _requests.removeWhere((k, _) => k.startsWith('$assetId|') && k != key);
     final now = _now().millisecondsSinceEpoch;
+    final beforeExpiry = _entries.length;
     _entries.removeWhere((_, entry) => entry.expires <= now);
     _requests.removeWhere((_, request) => request.expires <= now);
-    if (prior.isNotEmpty) _persist();
+    if (prior.isNotEmpty || _entries.length != beforeExpiry) _persist();
     final existing = _requests[key];
     if (existing != null) return existing.future;
     final request = _PhotoRequest(now + ttl.inMilliseconds);
@@ -119,6 +120,9 @@ class MarketplaceOwnPhotoCache {
           _entries[key] = _PhotoValue(bytes, request.expires);
           _trim();
           _persist();
+        } else {
+          // Large files may still be displayed, but are not kept for a day.
+          request.expires = _now().add(const Duration(seconds: 30)).millisecondsSinceEpoch;
         }
         return bytes;
       } catch (_) {
@@ -148,7 +152,9 @@ class MarketplaceOwnPhotoCache {
           e.key: {'bytes': e.value.bytes, 'expires': e.value.expires},
       },
     };
+    final generation = _generation;
     _writes = _writes.then((_) async {
+      if (generation != _generation) return;
       try {
         if (snapshot == null) {
           await _box.delete(storageKey);

@@ -3926,7 +3926,6 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     final photoId = _onboarding?.driverPhotoAssetId;
     if (userId == null ||
         _workOnboardingUserId != userId ||
-        !widget.store.conductorAgencyAccessAllowed ||
         photoId == null) {
       _workDriverPhotoKey = null;
       _workDriverPhotoRequest = null;
@@ -3941,6 +3940,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
           asset.storagePath!.isEmpty) {
         break;
       }
+      if (!widget.store.conductorAgencyAccessAllowed) break;
       final cacheKey = '$userId:$photoId:${asset.storagePath}';
       if (_workDriverPhotoKey != cacheKey) {
         _workDriverPhotoKey = cacheKey;

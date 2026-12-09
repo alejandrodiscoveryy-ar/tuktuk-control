@@ -60,6 +60,15 @@ void main() {
     await load(p: next);
     expect(calls, 3);
   });
+  test('expired persisted bytes are removed even when the replacement fails', () async {
+    await load();
+    await cache.flush();
+    now = now.add(const Duration(hours: 25));
+    await expectLater(load(fetch: () async => throw StateError('offline'))!,
+        throwsStateError);
+    await cache.flush();
+    expect(box.get(MarketplaceOwnPhotoCache.storageKey), isNull);
+  });
   test('never caches identity documents, another owner or unauthorized access', () async {
     expect(load(kind: 'identity_front'), isNull);
     expect(load(owner: other), isNull);

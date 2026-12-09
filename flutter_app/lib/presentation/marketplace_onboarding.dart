@@ -1703,10 +1703,27 @@ class _MarketplaceOnboardingScreenState
           : data.vehicles.any((v) => v.mainPhotoAssetId == assetId)
               ? 'vehicle_photo'
               : null;
-      if (owner == null || kind == null || !asset.isAvailable ||
+      if (owner == null || !asset.isAvailable ||
           asset.storageBucket != 'marketplace-media' ||
-          asset.storagePath == null) {
+          asset.storagePath == null ||
+          !asset.storagePath!.startsWith('$owner/') ||
+          !widget.store.conductorAgencyAccessAllowed) {
         return null;
+      }
+      // Preserve draft previews without persisting unconfirmed photographs.
+      if (kind == null) {
+        if (assetId != _draftDriverPhotoId && assetId != _draftVehiclePhotoId) {
+          return null;
+        }
+        if (!const ['driver_photo', 'vehicle_photo'].contains(asset.assetKind)) {
+          return null;
+        }
+        return _savedPhotoFutures.putIfAbsent(
+          'draft:$owner:$assetId:${asset.storagePath}',
+          () => Supabase.instance.client.storage
+              .from('marketplace-media')
+              .download(asset.storagePath!),
+        );
       }
       return widget.store.marketplaceOwnPhotoCache.load(
         owner: owner,
