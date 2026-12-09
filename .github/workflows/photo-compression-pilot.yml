@@ -14,6 +14,7 @@ jobs:
     timeout-minutes: 6
     permissions:
       contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
         with:
@@ -21,5 +22,5 @@ jobs:
       - name: Install pinned codec
         run: |
           python3 -m pip install --only-binary=:all: --no-cache-dir Pillow==13.0.0
-      - name: Test codec with synthetic images only
-        run: python3 flutter_app/supabase/tools/photo_compression_pilot.py
+      - name: Read-only private sample comparison
+        run: python3 flutter_app/supabase/tools/photo_compression_pilot.py --remote
