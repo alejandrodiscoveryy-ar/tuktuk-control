@@ -22,5 +22,8 @@ jobs:
       - name: Install pinned codec
         run: |
           python3 -m pip install --only-binary=:all: --no-cache-dir Pillow==13.0.0
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libjpeg-turbo-progs
+          command -v jpegtran
       - name: Read-only private sample comparison
         run: python3 flutter_app/supabase/tools/photo_compression_pilot.py --remote
