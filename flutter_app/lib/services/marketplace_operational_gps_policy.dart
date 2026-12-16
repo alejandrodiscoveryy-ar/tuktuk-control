@@ -63,7 +63,7 @@ bool marketplaceGpsForegroundRecoveryDue({
   final now = nowUtc.toUtc();
   final maxAge = activeService
       ? const Duration(seconds: 90)
-      : const Duration(minutes: 6);
+      : const Duration(minutes: 5);
   if (lastConfirmedAt != null) {
     final age = now.difference(lastConfirmedAt.toUtc());
     if (age < maxAge) return false;
@@ -72,11 +72,44 @@ bool marketplaceGpsForegroundRecoveryDue({
     final elapsed = now.difference(lastAttemptAt.toUtc());
     if (elapsed < (activeService
         ? const Duration(minutes: 2)
-        : const Duration(minutes: 6))) {
+        : const Duration(minutes: 5))) {
       return false;
     }
   }
   return true;
+}
+
+/// A one-shot read may use an existing foreground service. It must never
+/// create a service, request permissions or turn on a stopped shift.
+bool marketplaceBackgroundReadDue({
+  required bool serviceRunning,
+  required bool blocked,
+  required DateTime? confirmedOrStarted,
+  required DateTime? attempted,
+  required DateTime now,
+  required bool activeRide,
+}) {
+  if (!serviceRunning || blocked || confirmedOrStarted == null) return false;
+  final gap = activeRide ? const Duration(seconds: 90) : const Duration(minutes: 5);
+  final retry = activeRide ? const Duration(minutes: 2) : const Duration(minutes: 5);
+  return now.difference(confirmedOrStarted) >= gap &&
+      (attempted == null || now.difference(attempted) >= retry);
+}
+
+String marketplaceGpsStatusText({
+  required MarketplaceGpsIssue? issue,
+  required DateTime? confirmedOrStarted,
+  required DateTime now,
+  required bool activeRide,
+  required bool powerSaving,
+}) {
+  final age = confirmedOrStarted == null
+      ? Duration.zero : now.difference(confirmedOrStarted);
+  final prefix = !activeRide && age >= const Duration(minutes: 15)
+      ? 'Disponibilidad sin confirmar. ' : '';
+  final hint = powerSaving && age >= const Duration(minutes: 5)
+      ? ' Ahorro de batería activo. Revisa las restricciones de TukTuk.' : '';
+  return prefix + marketplaceGpsWarningMessage(issue) + hint;
 }
 
 class MarketplaceOperationalLocationPolicy {

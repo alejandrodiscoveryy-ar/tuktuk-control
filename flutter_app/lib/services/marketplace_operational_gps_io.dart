@@ -137,9 +137,10 @@ class MarketplaceOperationalGpsIo {
   Future<Position> readPosition({
     required bool activeService,
     required bool isWeb,
+    bool allowCache = true,
   }) async {
     final nowUtc = DateTime.now().toUtc();
-    if (MarketplaceOperationalLocationPolicy.shouldReadLastKnownPosition(
+    if (allowCache && MarketplaceOperationalLocationPolicy.shouldReadLastKnownPosition(
       activeService: activeService, isWeb: isWeb,
     )) {
       final cached = await _device.lastKnownPosition();

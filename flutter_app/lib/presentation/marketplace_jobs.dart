@@ -412,13 +412,13 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
         headingDegrees: payload.headingDegrees,
         speedMps: payload.speedMps,
         capturedAt: payload.capturedAt,
-      ),
+      ).timeout(const Duration(seconds: 15)),
     );
     if (widget.isVisible) unawaited(_prepareWorkMap());
-    // Supervisor suave: solo en primer plano y con intervalo amplio.
+    // Reutiliza el supervisor para vigilar el servicio sin sondeo de red.
     _operationalGpsRecoveryWatchdog = Timer.periodic(
       const Duration(seconds: 45),
-      (_) => _recoverStalledOperationalGpsForeground(),
+      (_) => _checkOperationalGps(),
     );
     _operationalLifecycleState =
         WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed;
@@ -793,6 +793,8 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     _resetGpsRejections();
     _lastOperationalPosition = position;
     _lastOperationalSentAt = nowUtc;
+    _lastOperationalRecoveryAttemptAt = null;
+    _lastBackgroundRead = null;
     _operationalGpsIssue = null;
     _operationalGpsReadinessTimer?.cancel();
     // Si cesan los envíos, advertir aunque el stream siga abierto.
@@ -807,8 +809,113 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     if (needsRefresh) setState(() {});
   }
 
-  void _recoverStalledOperationalGpsForeground() {
+  DateTime? _gpsExpectedSince;
+  DateTime? _lastBackgroundRead;
+  bool _powerSaving = false;
+  bool _backgroundReadBusy = false;
+
+  void _resetGpsWindow() {
+    _gpsExpectedSince = null;
+    _lastBackgroundRead = null;
+    _lastOperationalRecoveryAttemptAt = null;
+    _lastOperationalSentAt = null;
+    _lastOperationalPosition = null;
+    _operationalGpsIssue = null;
+    _operationalGpsReadinessTimer?.cancel();
+    _powerSaving = false;
+  }
+
+  Future<void> _checkGpsPowerSaving() async {
     if (!_androidOperationalLocation ||
+        _operationalLifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+    final owner = widget.store.user?.id;
+    final vehicleId = _operationalLocationVehicle()?.id;
+    try {
+      final status = await AndroidDriverAlertBridge.inspect()
+          .timeout(const Duration(seconds: 5));
+      if (!mounted || widget.store.user?.id != owner ||
+          _operationalLocationVehicle()?.id != vehicleId ||
+          !_canPublishOperationalLocation()) {
+        return;
+      }
+      setState(() => _powerSaving = status?.batterySaver == true);
+    } catch (_) {
+      // El diagnóstico de batería es opcional y no bloquea una lectura.
+    }
+  }
+
+  void _checkOperationalGps() {
+    if (!mounted || _updatingAvailability || _gpsDeliveryPaused ||
+        !_canPublishOperationalLocation()) {
+      return;
+    }
+    if (_operationalLifecycleState == AppLifecycleState.resumed) {
+      _recoverStalledOperationalGpsForeground();
+      return;
+    }
+    // Do not start a service from background or synthesize a heartbeat.
+    if (!_androidOperationalLocation || _backgroundReadBusy ||
+        _activeOperationalLocationPublishInFlight ||
+        _operationalLocationStreamStarting || _operationalLocationInFlight) {
+      return;
+    }
+    final ride = _operationalActiveJob() != null;
+    final now = DateTime.now().toUtc();
+    if (!marketplaceBackgroundReadDue(
+      serviceRunning: _activeOperationalLocationSubscription != null &&
+          _operationalLocationStreamActiveService == ride,
+      blocked: _operationalGpsIssue == MarketplaceGpsIssue.permissionDenied ||
+          _operationalGpsIssue == MarketplaceGpsIssue.permissionDeniedForever ||
+          _operationalGpsIssue == MarketplaceGpsIssue.locationDisabled ||
+          _operationalGpsIssue == MarketplaceGpsIssue.shiftRejected,
+      confirmedOrStarted: _lastOperationalSentAt ?? _gpsExpectedSince,
+      attempted: _lastBackgroundRead,
+      now: now,
+      activeRide: ride,
+    )) {
+      return;
+    }
+    _lastBackgroundRead = now;
+    unawaited(_readFromRunningService(ride));
+  }
+
+  Future<void> _readFromRunningService(bool ride) async {
+    final generation = _operationalLocationStreamGeneration;
+    final owner = widget.store.user?.id;
+    final vehicleId = _operationalLocationVehicle()?.id;
+    final before = _lastOperationalSentAt;
+    bool current() => mounted && generation == _operationalLocationStreamGeneration &&
+        _activeOperationalLocationSubscription != null &&
+        _operationalLocationStreamActiveService == ride &&
+        _lastOperationalSentAt == before && owner != null &&
+        widget.store.user?.id == owner && vehicleId != null &&
+        _operationalLocationVehicle()?.id == vehicleId &&
+        !_updatingAvailability && _canPublishOperationalLocation();
+    _backgroundReadBusy = true;
+    try {
+      final issue = await _operationalGpsIo.checkAccess(requestPermission: false)
+          .timeout(const Duration(seconds: 6));
+      if (!current()) return;
+      if (issue != null) {
+        _setOperationalGpsIssue(issue);
+        return;
+      }
+      final position = await _operationalGpsIo.readPosition(
+        activeService: ride, isWeb: false, allowCache: false,
+      ).timeout(const Duration(seconds: 12));
+      if (!current()) return;
+      await _publishStreamingOperationalPosition(position, activeService: ride);
+    } catch (_) {
+      if (current()) _setOperationalGpsIssue(MarketplaceGpsIssue.deliveryFailed);
+    } finally {
+      _backgroundReadBusy = false;
+    }
+  }
+
+  void _recoverStalledOperationalGpsForeground() {
+    if ((!_androidOperationalLocation && !kIsWeb) || _gpsDeliveryPaused ||
         _operationalLocationStreamStarting ||
         _activeOperationalLocationPublishInFlight ||
         _operationalLocationInFlight ||
@@ -824,13 +931,15 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
       permissionOrSensorBlocked: issue == MarketplaceGpsIssue.locationDisabled ||
           issue == MarketplaceGpsIssue.permissionDenied ||
           issue == MarketplaceGpsIssue.permissionDeniedForever,
-      lastConfirmedAt: _lastOperationalSentAt,
+      lastConfirmedAt: _lastOperationalSentAt ?? _gpsExpectedSince,
       lastAttemptAt: _lastOperationalRecoveryAttemptAt,
       nowUtc: now,
     )) {
       return;
     }
     _lastOperationalRecoveryAttemptAt = now;
+    if (mounted) setState(() {});
+    unawaited(_checkGpsPowerSaving());
     // No reiniciar el servicio desde el segundo plano: Android 12+ lo bloquea.
     // Conservamos ultima posicion y no publicamos coordenadas sinteticas.
     _stopOperationalLocationSampling();
@@ -1055,7 +1164,19 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
             activeService: activeService,
           ),
         ),
-        onError: (_) => onStreamClosed(),
+        onError: (_) {
+          if (!mounted || _activeOperationalLocationSubscription != subscription) {
+            return;
+          }
+          // An error is not necessarily end-of-stream. Preserve the existing
+          // Android foreground service until onDone or an explicit stop.
+          if (_androidOperationalLocation &&
+              _operationalLifecycleState != AppLifecycleState.resumed) {
+            _setOperationalGpsIssue(MarketplaceGpsIssue.deliveryFailed);
+            return;
+          }
+          onStreamClosed();
+        },
         onDone: onStreamClosed,
       );
       _activeOperationalLocationSubscription = subscription;
@@ -1101,6 +1222,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
       return;
     }
 
+    _gpsExpectedSince ??= DateTime.now().toUtc();
     final activeService = _operationalActiveJob() != null;
     if (MarketplaceOperationalLocationPolicy.usesContinuousStream(
       isAndroid: _androidOperationalLocation,
@@ -1239,12 +1361,8 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
 
   Future<void> _clearOperationalLocationBestEffort() async {
     _stopOperationalLocationSampling();
-    _operationalGpsReadinessTimer?.cancel();
-    _lastOperationalPosition = null;
-    _lastOperationalSentAt = null;
-    _lastOperationalRecoveryAttemptAt = null;
+    _resetGpsWindow();
     _resetGpsRejections();
-    _operationalGpsIssue = null;
 
     try {
       await _service.clearDriverOperationalLocation();
@@ -1359,6 +1477,8 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
 
       setState(() {
         if (_selectedVehicleId != vehicleId || _workOnboardingUserId != userId) {
+          _stopOperationalLocationSampling();
+          _resetGpsWindow();
           _workAccess = null;
           _forgetOffers();
           _resetGpsRejections();
@@ -1763,10 +1883,8 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
   Future<void> _changeVehicle(String? vehicleId) async {
     if (vehicleId == null || vehicleId == _selectedVehicleId) return;
 
-    _operationalGpsReadinessTimer?.cancel();
-    _lastOperationalPosition = null;
-    _lastOperationalSentAt = null;
-    _operationalGpsIssue = null;
+    _stopOperationalLocationSampling();
+    _resetGpsWindow();
     setState(() {
       _selectedVehicleId = vehicleId;
       _forgetOffers();
@@ -2024,6 +2142,9 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
         _resetGpsRejections();
         _error = null;
 
+        if (acceptingJobs && _operationalActiveJob() == null) {
+          _resetGpsWindow();
+        }
         if (!acceptingJobs) {
           _forgetOffers();
           _webAlertVerified = false;
@@ -2043,7 +2164,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
         );
         toast(
           context,
-          'Estás trabajando. Ya puedes recibir nuevas solicitudes.',
+          'Jornada activa. Comprobando tu ubicación para el radar.',
         );
 
         // Con permiso previo aparece automaticamente; sin permiso, guia una vez.
@@ -4479,7 +4600,13 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
       hasFailure: _operationalGpsIssue != null,
       activeService: onRide,
     );
-    final gpsWarningText = marketplaceGpsWarningMessage(_operationalGpsIssue);
+    final gpsWarningText = marketplaceGpsStatusText(
+      issue: _operationalGpsIssue,
+      confirmedOrStarted: _lastOperationalSentAt ?? _gpsExpectedSince,
+      now: DateTime.now().toUtc(),
+      activeRide: onRide,
+      powerSaving: _powerSaving,
+    );
     final bottomNavInset = MediaQuery.paddingOf(context).bottom;
     return Stack(
       key: const ValueKey('tuktuk-work-map-home'),
