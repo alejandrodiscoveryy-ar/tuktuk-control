@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:control_tuk_tuk/main.dart';
+import 'package:control_tuk_tuk/services/marketplace_operational_gps_policy.dart';
 import 'package:control_tuk_tuk/services/push_notification_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -1178,8 +1179,25 @@ void main() {
     );
   });
 
+  test('GPS distingue rechazo de jornada, de hora, y fallos de red', () {
+    expect(marketplaceGpsDeliveryIssue(Exception('DRIVER_LOCATION_NOT_ALLOWED')),
+        MarketplaceGpsIssue.shiftRejected);
+    expect(marketplaceGpsDeliveryIssue(Exception('DRIVER_LOCATION_TIMESTAMP_INVALID')),
+        MarketplaceGpsIssue.invalidTime);
+    expect(marketplaceGpsDeliveryIssue(Exception('DRIVER_LOCATION_STALE_FIX_REJECTED')),
+        MarketplaceGpsIssue.staleFix);
+    expect(marketplaceGpsDeliveryIssue(const SocketException('offline')),
+        MarketplaceGpsIssue.deliveryFailed);
+    expect(marketplaceGpsRejectionDelay(MarketplaceGpsIssue.deliveryFailed, 3),
+        Duration.zero);
+    expect(marketplaceGpsRejectionDelay(MarketplaceGpsIssue.invalidTime, 0),
+        const Duration(seconds: 15));
+    expect(marketplaceGpsRejectionDelay(MarketplaceGpsIssue.shiftRejected, 90),
+        const Duration(minutes: 3));
+  });
+
   testWidgets(
-    'foreground refresh coalesces pushes and clears stale offers on error',
+    'foreground refresh coalesces pushes and revalidates stale offers before acceptance',
     (tester) async {
       await open(tester);
       expect(service.availableCalls, 1);
@@ -1200,10 +1218,18 @@ void main() {
       expect(service.historyCalls, 3);
       expect(marketplaceJobPushPending.value, isFalse);
       expect(find.text('Aceptar e ir a buscar'), findsNothing);
-      expect(
-        find.textContaining('No pudimos actualizar los trabajos'),
-        findsOneWidget,
-      );
+      final refreshOffer = find.text('Pendiente · Actualizar');
+      expect(refreshOffer, findsOneWidget);
+      service.pending = null;
+      service.failAvailable = false;
+      service.availableJobs = [];
+      await tester.tap(refreshOffer);
+      await pumpJobs(tester);
+      expect(service.atomicAcceptCalls, 0);
+      expect(service.legacyAcceptCalls, 0);
+      expect(service.availableCalls, 4);
+      expect(refreshOffer, findsNothing);
+      expect(find.byKey(const ValueKey('work-map-offers-pager')), findsNothing);
       await tester.pumpWidget(const SizedBox());
       final calls = service.availableCalls;
       notify();
@@ -1211,6 +1237,19 @@ void main() {
       expect(service.availableCalls, calls);
     },
   );
+
+  testWidgets('the first tap after outage refreshes and never accepts', (tester) async {
+    await open(tester);
+    service.failAvailable = true;
+    notify();
+    await pumpJobs(tester);
+    service.failAvailable = false;
+    await tester.tap(find.text('Pendiente · Actualizar'));
+    await pumpJobs(tester);
+    expect(service.atomicAcceptCalls, 0);
+    expect(service.legacyAcceptCalls, 0);
+    expect(find.text('Aceptar e ir a buscar'), findsOneWidget);
+  });
 
   testWidgets(
     'resume rechecks offers and acceptance shows insufficient balance',

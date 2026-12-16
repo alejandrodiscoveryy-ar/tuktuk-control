@@ -3,7 +3,30 @@ import 'runtime_config.dart';
 
 // Contrato GPS independiente de widgets, servicios y datos del conductor.
 // Mantiene los umbrales existentes; no cambia frecuencia, permisos o llamadas.
-enum MarketplaceGpsIssue { locationDisabled, permissionDenied, permissionDeniedForever, deliveryFailed }
+enum MarketplaceGpsIssue { locationDisabled, permissionDenied, permissionDeniedForever, deliveryFailed, invalidTime, shiftRejected, staleFix }
+
+MarketplaceGpsIssue marketplaceGpsDeliveryIssue(Object error) {
+  final detail = error.toString();
+  if (detail.contains('DRIVER_LOCATION_TIMESTAMP_INVALID')) {
+    return MarketplaceGpsIssue.invalidTime;
+  }
+  if (detail.contains('DRIVER_LOCATION_NOT_ALLOWED')) {
+    return MarketplaceGpsIssue.shiftRejected;
+  }
+  if (detail.contains('DRIVER_LOCATION_STALE_FIX_REJECTED')) {
+    return MarketplaceGpsIssue.staleFix;
+  }
+  return MarketplaceGpsIssue.deliveryFailed;
+}
+
+/// Only repeated server rejections require a cooldown. Normal network
+/// failures keep the existing GPS sampling policy.
+Duration marketplaceGpsRejectionDelay(MarketplaceGpsIssue issue, int failures) {
+  if (issue == MarketplaceGpsIssue.deliveryFailed) return Duration.zero;
+  if (issue == MarketplaceGpsIssue.staleFix) return const Duration(seconds: 5);
+  final first = issue == MarketplaceGpsIssue.shiftRejected ? 60 : 15;
+  return Duration(seconds: (first << failures.clamp(0, 3).toInt()).clamp(0, 180).toInt());
+}
 
 bool marketplaceGpsNeedsAttention({
   required bool locationExpected,
@@ -150,6 +173,12 @@ String marketplaceGpsWarningMessage(MarketplaceGpsIssue? issue) => switch (issue
     'TUKTUK no tiene permiso GPS. Autorízalo para compartir tu ubicación.',
   MarketplaceGpsIssue.permissionDeniedForever =>
     'Permiso GPS bloqueado. Toca para abrir los ajustes del teléfono.',
+  MarketplaceGpsIssue.invalidTime =>
+    'Hora GPS inválida. Activa la fecha y hora automáticas y toca para reintentar.',
+  MarketplaceGpsIssue.shiftRejected =>
+    'Ubicación no autorizada. Toca para comprobar tu jornada y vehículo.',
+  MarketplaceGpsIssue.staleFix =>
+    'Ubicación atrasada. Esperando una lectura nueva del GPS.',
   MarketplaceGpsIssue.deliveryFailed =>
     'Ubicación sin confirmar. Comprueba tu conexión y toca para reintentar.',
   null => 'GPS sin confirmar. Toca para comprobar la ubicación.',
