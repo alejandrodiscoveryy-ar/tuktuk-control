@@ -60,6 +60,33 @@ void main() {
       now: now, activeRide: ride,
     );
 
+    test('el servidor puede detener el GPS de una jornada cerrada en segundo plano', () {
+      bool stops({
+        MarketplaceGpsIssue issue = MarketplaceGpsIssue.shiftRejected,
+        bool idle = true,
+        bool background = true,
+        bool ride = false,
+        bool changing = false,
+      }) => marketplaceStopIdleGpsAfterRejection(
+        issue: issue,
+        idleServiceRunning: idle,
+        background: background,
+        activeRide: ride,
+        changingAvailability: changing,
+      );
+
+      expect(stops(), isTrue);
+      expect(stops(ride: true), isFalse);
+      expect(stops(changing: true), isFalse);
+      expect(stops(background: false), isFalse);
+      expect(stops(idle: false), isFalse);
+      for (final issue in MarketplaceGpsIssue.values) {
+        if (issue != MarketplaceGpsIssue.shiftRejected) {
+          expect(stops(issue: issue), isFalse);
+        }
+      }
+    });
+
     test('lectura puntual solo sobre un servicio vivo y tras cinco minutos', () {
       expect(background(299), isFalse);
       expect(background(300), isTrue);

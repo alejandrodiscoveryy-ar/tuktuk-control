@@ -79,6 +79,16 @@ bool marketplaceGpsForegroundRecoveryDue({
   return true;
 }
 
+/// A rejected shift is authoritative. A timeout or an old fix is not.
+bool marketplaceStopIdleGpsAfterRejection({
+  required MarketplaceGpsIssue issue,
+  required bool idleServiceRunning,
+  required bool background,
+  required bool activeRide,
+  required bool changingAvailability,
+}) => issue == MarketplaceGpsIssue.shiftRejected &&
+    idleServiceRunning && background && !activeRide && !changingAvailability;
+
 /// A one-shot read may use an existing foreground service. It must never
 /// create a service, request permissions or turn on a stopped shift.
 bool marketplaceBackgroundReadDue({

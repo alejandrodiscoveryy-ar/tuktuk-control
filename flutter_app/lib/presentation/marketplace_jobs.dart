@@ -530,10 +530,16 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     try {
       final working = await _service.sendDriverPresenceHeartbeat(vehicleId: vehicleId)
           .timeout(const Duration(seconds: 12));
-      if (!working && mounted && widget.store.user?.id == userId &&
-          _selectedVehicleId == vehicleId && !_updatingAvailability) {
+      if (!mounted || widget.store.user?.id != userId ||
+          _selectedVehicleId != vehicleId || _updatingAvailability) {
+        return;
+      }
+      if (!working) {
         // Reload authoritative state rather than writing accepting_jobs=true.
         await _load();
+      } else if (_awaitingGpsShiftConfirmation) {
+        _confirmGpsShift();
+        _syncOperationalLocationSampling(immediate: true);
       }
     } catch (_) {
       // Offline or older backend: preserve local state; retry on next contact.
@@ -721,6 +727,14 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
       _activeOperationalLocationSubscription != null &&
       _operationalLocationStreamActiveService == false;
 
+  bool _awaitingGpsShiftConfirmation = false;
+
+  void _confirmGpsShift() {
+    if (!_awaitingGpsShiftConfirmation) return;
+    _awaitingGpsShiftConfirmation = false;
+    _resetGpsRejections();
+  }
+
   int _gpsRejections = 0;
   DateTime? _gpsRetryAt;
 
@@ -735,6 +749,19 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
   void _gpsDeliveryFailed(Object error) {
     final issue = marketplaceGpsDeliveryIssue(error);
     _setOperationalGpsIssue(issue);
+    if (marketplaceStopIdleGpsAfterRejection(
+      issue: issue,
+      idleServiceRunning: _availableForegroundLocationRunning,
+      background: _operationalLifecycleState != AppLifecycleState.resumed,
+      activeRide: _operationalActiveJob() != null,
+      changingAvailability: _updatingAvailability,
+    )) {
+      // Stop collecting after a server-side rest. A return to the foreground
+      // must first confirm work through the existing heartbeat or onboarding.
+      _awaitingGpsShiftConfirmation = true;
+      _stopOperationalLocationSampling();
+      return;
+    }
     final delay = marketplaceGpsRejectionDelay(issue, _gpsRejections);
     if (delay == Duration.zero) return;
     _gpsRetryAt = DateTime.now().toUtc().add(delay);
@@ -757,6 +784,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     final vehicle = _operationalLocationVehicle();
     final activeJob = _operationalActiveJob();
 
+    if (_awaitingGpsShiftConfirmation && activeJob == null) return false;
     if (_operationalLifecycleState != AppLifecycleState.resumed &&
         activeJob == null &&
         !_availableForegroundLocationRunning) {
@@ -815,6 +843,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
   bool _backgroundReadBusy = false;
 
   void _resetGpsWindow() {
+    _awaitingGpsShiftConfirmation = false;
     _gpsExpectedSince = null;
     _lastBackgroundRead = null;
     _lastOperationalRecoveryAttemptAt = null;
@@ -1504,6 +1533,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
       final workingVehicle = _vehicleById(vehicleId);
       _marketplaceDriverWorking.value = _vehicleReadyForWork(workingVehicle) &&
           workingVehicle?.acceptingJobs == true;
+      if (_marketplaceDriverWorking.value) _confirmGpsShift();
       unawaited(_sendPresenceHeartbeat());
 
       await Future.wait([
