@@ -827,7 +827,9 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
 
   Future<void> _checkGpsPowerSaving() async {
     if (!_androidOperationalLocation ||
-        _operationalLifecycleState != AppLifecycleState.resumed) return;
+        _operationalLifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
     final owner = widget.store.user?.id;
     final vehicleId = _operationalLocationVehicle()?.id;
     try {
@@ -835,7 +837,9 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
           .timeout(const Duration(seconds: 5));
       if (!mounted || widget.store.user?.id != owner ||
           _operationalLocationVehicle()?.id != vehicleId ||
-          !_canPublishOperationalLocation()) return;
+          !_canPublishOperationalLocation()) {
+        return;
+      }
       setState(() => _powerSaving = status?.batterySaver == true);
     } catch (_) {
       // El diagnóstico de batería es opcional y no bloquea una lectura.
@@ -844,7 +848,9 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
 
   void _checkOperationalGps() {
     if (!mounted || _updatingAvailability || _gpsDeliveryPaused ||
-        !_canPublishOperationalLocation()) return;
+        !_canPublishOperationalLocation()) {
+      return;
+    }
     if (_operationalLifecycleState == AppLifecycleState.resumed) {
       _recoverStalledOperationalGpsForeground();
       return;
@@ -852,7 +858,9 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     // Do not start a service from background or synthesize a heartbeat.
     if (!_androidOperationalLocation || _backgroundReadBusy ||
         _activeOperationalLocationPublishInFlight ||
-        _operationalLocationStreamStarting || _operationalLocationInFlight) return;
+        _operationalLocationStreamStarting || _operationalLocationInFlight) {
+      return;
+    }
     final ride = _operationalActiveJob() != null;
     final now = DateTime.now().toUtc();
     if (!marketplaceBackgroundReadDue(
@@ -866,7 +874,9 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
       attempted: _lastBackgroundRead,
       now: now,
       activeRide: ride,
-    )) return;
+    )) {
+      return;
+    }
     _lastBackgroundRead = now;
     unawaited(_readFromRunningService(ride));
   }
