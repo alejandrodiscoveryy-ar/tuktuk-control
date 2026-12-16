@@ -292,6 +292,54 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
   Future<Uint8List>? _workDriverPhotoRequest;
   String? _selectedVehicleId;
   List<MarketplaceAvailableJob> _available = const [];
+  bool _offersPending = false;
+  Timer? _pendingOfferExpiry;
+  int _offerEpoch = 0;
+
+  // Memory only. Never reuse an offer for another account, shift or vehicle.
+  void _forgetOffers() {
+    _offerEpoch++;
+    _pendingOfferExpiry?.cancel();
+    _pendingOfferExpiry = null;
+    _offersPending = false;
+    _available = const [];
+  }
+
+  bool get _sameWorkingDriver {
+    final vehicle = _vehicleById(_selectedVehicleId);
+    return widget.store.user?.id != null &&
+        widget.store.user?.id == _workOnboardingUserId &&
+        _vehicleReadyForWork(vehicle) &&
+        vehicle?.isAvailable == true && vehicle?.acceptingJobs == true &&
+        _active.isEmpty && _scheduled.isEmpty;
+  }
+
+  void _offersUnavailable(Object cause, String message) {
+    final denied = cause is AuthException ||
+        cause is PostgrestException &&
+            const {'42501', 'PGRST301', 'PGRST302', 'PGRST303'}.contains(cause.code);
+    setState(() {
+      _error = message;
+      if (denied || !_sameWorkingDriver || _available.isEmpty) {
+        _forgetOffers();
+        return;
+      }
+      _offersPending = true;
+      // Do not extend the deadline on every failed poll.
+      _pendingOfferExpiry ??= Timer(const Duration(minutes: 2), () {
+        if (!mounted || !_offersPending) return;
+        setState(_forgetOffers);
+        _setMarketplaceAvailableJobCount(0);
+      });
+    });
+    _setMarketplaceAvailableJobCount(_available.length);
+  }
+
+  bool _offerCurrent(MarketplaceAvailableJob job) =>
+      !_offersPending && _sameWorkingDriver && _workAccess != null &&
+      _available.contains(job) && _scopeErrors['active'] == null &&
+      _scopeErrors['scheduled'] == null;
+
   List<MarketplaceJob> _active = const [];
   List<MarketplaceJob> _scheduled = const [];
   List<MarketplaceJob> _history = const [];
@@ -415,6 +463,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     _operationalGpsRecoveryWatchdog?.cancel();
     _presenceHeartbeatTimer?.cancel();
     _availableRecoveryTimer?.cancel();
+    _pendingOfferExpiry?.cancel();
     _workMapRetryTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     marketplaceJobRefreshRequests.removeListener(_refreshAvailability);
@@ -672,8 +721,37 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
       _activeOperationalLocationSubscription != null &&
       _operationalLocationStreamActiveService == false;
 
+  int _gpsRejections = 0;
+  DateTime? _gpsRetryAt;
+
+  void _resetGpsRejections() {
+    _gpsRejections = 0;
+    _gpsRetryAt = null;
+  }
+
+  bool get _gpsDeliveryPaused =>
+      _gpsRetryAt?.isAfter(DateTime.now().toUtc()) ?? false;
+
+  void _gpsDeliveryFailed(Object error) {
+    final issue = marketplaceGpsDeliveryIssue(error);
+    _setOperationalGpsIssue(issue);
+    final delay = marketplaceGpsRejectionDelay(issue, _gpsRejections);
+    if (delay == Duration.zero) return;
+    _gpsRetryAt = DateTime.now().toUtc().add(delay);
+    _gpsRejections = min(_gpsRejections + 1, 4);
+    if (issue == MarketplaceGpsIssue.shiftRejected &&
+        !_updatingAvailability && _loadRequest == null &&
+        _operationalLifecycleState == AppLifecycleState.resumed) {
+      // Consultar la jornada sin reactivarla ni modificar un servicio.
+      unawaited(_load(refreshHistory: false));
+    }
+  }
+
   bool _canPublishOperationalLocation() {
-    if (widget.store.user == null) return false;
+    if (widget.store.user == null ||
+        widget.store.user?.id != _workOnboardingUserId) {
+      return false;
+    }
 
     final onboarding = _onboarding;
     final vehicle = _operationalLocationVehicle();
@@ -712,6 +790,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
       hasFailure: _operationalGpsIssue != null,
       activeService: _operationalActiveJob() != null,
     );
+    _resetGpsRejections();
     _lastOperationalPosition = position;
     _lastOperationalSentAt = nowUtc;
     _operationalGpsIssue = null;
@@ -773,6 +852,11 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
   }
 
   void _retryOperationalGpsCheck() {
+    _resetGpsRejections();
+    if (_operationalGpsIssue == MarketplaceGpsIssue.shiftRejected) {
+      unawaited(_load(refreshHistory: false));
+      return;
+    }
     // Android necesita reiniciar su stream; Web usa una lectura inmediata.
     if (_androidOperationalLocation) _stopOperationalLocationSampling();
     _syncOperationalLocationSampling(immediate: true, requestPermission: true);
@@ -794,6 +878,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
   }) async {
     final currentActiveService = _operationalActiveJob() != null;
     if (_activeOperationalLocationPublishInFlight ||
+        _gpsDeliveryPaused ||
         !_canPublishOperationalLocation() ||
         currentActiveService != activeService ||
         _operationalLocationStreamActiveService != activeService) {
@@ -860,10 +945,11 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
           unawaited(_refreshAfterJobMutation().catchError((_) {}));
         }
       }
-    } catch (_) {
+    } catch (error) {
       if (mounted && widget.store.user?.id == ownerId &&
-          generation == _operationalLocationStreamGeneration) {
-        _setOperationalGpsIssue(MarketplaceGpsIssue.deliveryFailed);
+          generation == _operationalLocationStreamGeneration &&
+          _operationalLocationVehicle()?.id == vehicle.id) {
+        _gpsDeliveryFailed(error);
       }
       // Sin cobertura no se inventa ubicacion; reintentar con la siguiente muestra.
     } finally {
@@ -1069,6 +1155,10 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     _operationalLocationInFlight = true;
 
     try {
+      if (_gpsDeliveryPaused) {
+        retryDelay = _gpsRetryAt!.difference(DateTime.now().toUtc());
+        return;
+      }
       final accessIssue = await _operationalGpsIo.checkAccess(
         requestPermission: requestPermission && widget.isVisible,
       );
@@ -1126,8 +1216,13 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
           }
         }
       }
-    } catch (_) {
-      _setOperationalGpsIssue(MarketplaceGpsIssue.deliveryFailed);
+    } catch (error) {
+      if (!mounted || widget.store.user?.id != ownerId ||
+          _operationalLocationVehicle()?.id != vehicle.id ||
+          !_canPublishOperationalLocation()) {
+        return;
+      }
+      _gpsDeliveryFailed(error);
       // Un fallo transitorio de GPS/red no debe detener el seguimiento.
       // Reintentamos con backoff para no castigar batería ni datos móviles.
       retryDelay = MarketplaceOperationalLocationPolicy.failureRetryDelay(
@@ -1148,6 +1243,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     _lastOperationalPosition = null;
     _lastOperationalSentAt = null;
     _lastOperationalRecoveryAttemptAt = null;
+    _resetGpsRejections();
     _operationalGpsIssue = null;
 
     try {
@@ -1222,6 +1318,8 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
       _setMarketplaceAvailableJobCount(0);
 
       setState(() {
+        _forgetOffers();
+        _resetGpsRejections();
         _onboarding = null;
         _workOnboardingUserId = null;
         _workDrawerVerificationRevision++;
@@ -1235,13 +1333,17 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
       return;
     }
 
+    final userId = widget.store.user?.id;
     setState(() {
       _loading = true;
-      _error = null;
+      if (!_offersPending) _error = null;
+      if (userId != _workOnboardingUserId) {
+        _forgetOffers();
+        _resetGpsRejections();
+      }
     });
 
     try {
-      final userId = widget.store.user?.id;
       final onboarding = await _service.onboarding().timeout(const Duration(seconds: 15));
       if (!mounted || widget.store.user?.id != userId) return;
       _updateMarketplaceDriverProfileNeedsSetup(onboarding);
@@ -1256,11 +1358,17 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
       if (!mounted) return;
 
       setState(() {
+        if (_selectedVehicleId != vehicleId || _workOnboardingUserId != userId) {
+          _workAccess = null;
+          _forgetOffers();
+          _resetGpsRejections();
+        }
         _onboarding = onboarding;
         _workOnboardingUserId = userId;
-        if (_selectedVehicleId != vehicleId) _workAccess = null;
         _selectedVehicleId = vehicleId;
-        _available = const [];
+        if (!_sameWorkingDriver || _marketplaceDriverNeedsSetup(onboarding)) {
+          _forgetOffers();
+        }
       });
 
       if (_marketplaceDriverNeedsSetup(onboarding)) {
@@ -1306,16 +1414,11 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
           requestPermission: widget.isVisible,
         );
       }
-    } catch (_) {
-      if (!mounted) return;
-
-      setState(() {
-        _loading = false;
-        _available = const [];
-        _error =
-            'No pudimos cargar los trabajos. Comprueba tu conexión e inténtalo de nuevo.';
-      });
-      _setMarketplaceAvailableJobCount(0);
+    } catch (error) {
+      if (!mounted || widget.store.user?.id != userId) return;
+      _loading = false;
+      _offersUnavailable(error,
+          'No pudimos cargar los trabajos. Comprueba tu conexión e inténtalo de nuevo.');
     }
   }
 
@@ -1423,7 +1526,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
       if (!mounted) return;
 
       setState(() {
-        _available = const [];
+        _forgetOffers();
         _error = null;
       });
 
@@ -1437,7 +1540,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
       if (!mounted) return;
       configureMarketplaceWebJobAlerts(false);
 
-      setState(() => _available = const []);
+      setState(_forgetOffers);
       _setMarketplaceAvailableJobCount(0);
       return;
     }
@@ -1449,11 +1552,12 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
           vehicle?.acceptingJobs == true,
     );
 
-    if (!_vehicleReadyForWork(vehicle) || vehicle?.isAvailable != true) {
+    if (!_vehicleReadyForWork(vehicle) || vehicle?.isAvailable != true ||
+        vehicle?.acceptingJobs != true) {
       if (!mounted) return;
 
       setState(() {
-        _available = const [];
+        _forgetOffers();
         _error = null;
       });
 
@@ -1462,6 +1566,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     }
 
     final requestUserId = widget.store.user?.id;
+    final epoch = _offerEpoch;
     try {
       final jobs = await _service.available(vehicleId).timeout(const Duration(seconds: 15));
 
@@ -1471,25 +1576,22 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
         return;
       }
 
+      if (epoch != _offerEpoch || !_sameWorkingDriver) return;
       setState(() {
+        _forgetOffers();
         _available = jobs;
         _error = null;
       });
 
       _setMarketplaceAvailableJobCount(jobs.length);
       _alertRecoveredOffers(jobs, requestUserId);
-    } catch (_) {
-      if (!mounted || vehicleId != _selectedVehicleId ||
+    } catch (error) {
+      if (!mounted || epoch != _offerEpoch || vehicleId != _selectedVehicleId ||
           widget.store.user?.id != requestUserId) {
         return;
       }
-
-      setState(() {
-        _available = const [];
-        _error =
-            'No pudimos actualizar los trabajos. Desliza hacia abajo para intentarlo de nuevo.';
-      });
-      _setMarketplaceAvailableJobCount(0);
+      _offersUnavailable(error,
+          'No pudimos actualizar los trabajos. Desliza hacia abajo para intentarlo de nuevo.');
     }
   }
 
@@ -1667,7 +1769,8 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     _operationalGpsIssue = null;
     setState(() {
       _selectedVehicleId = vehicleId;
-      _available = const [];
+      _forgetOffers();
+      _resetGpsRejections();
       _error = null;
       _workAccess = null;
     });
@@ -1918,10 +2021,11 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
 
       setState(() {
         _onboarding = updated;
+        _resetGpsRejections();
         _error = null;
 
         if (!acceptingJobs) {
-          _available = const [];
+          _forgetOffers();
           _webAlertVerified = false;
         }
       });
@@ -1999,6 +2103,10 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     final vehicleId = _selectedVehicleId;
 
     if (vehicleId == null || _acceptingJobId != null) return;
+    if (!_offerCurrent(job)) {
+      if (!_loading) await _load(refreshHistory: false);
+      return;
+    }
     if (job.canAccept == false) {
       final commissionText = (job.commissionAmount ?? 0) > 0
           ? ' Comisión prevista: ${_marketplaceMoneyLabel(job.commissionAmount!, job.currency)}.'
@@ -2060,6 +2168,10 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
         );
         if (approved != true || !mounted) return;
       }
+      if (!_offerCurrent(job) || vehicleId != _selectedVehicleId) {
+        toast(context, 'La oferta cambió. Actualiza y vuelve a comprobarla.');
+        return;
+      }
       if (_marketplaceJobStartsNow(job)) {
         await _service.acceptAndStart(job.id, vehicleId, key);
       } else {
@@ -2071,7 +2183,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
       if (!mounted) return;
 
       setState(() {
-        _available = const [];
+        _forgetOffers();
         _error = null;
       });
 
@@ -4757,6 +4869,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
                         child: _AvailableJobsNavigator(
                           key: const ValueKey('work-map-offers-pager'),
                           jobs: _available,
+                          pending: _offersPending,
                           acceptingJobId: _acceptingJobId,
                           onAccept: _acceptJob,
                         ),
@@ -5134,6 +5247,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
                   job: job,
                   accepting: _acceptingJobId == job.id,
                   acceptanceLocked: _acceptingJobId != null,
+                  pending: _offersPending,
                   onAccept: () => _acceptJob(job),
                   position: 1,
                   total: 1,
@@ -5381,12 +5495,14 @@ class _AvailableJobsNavigator extends StatefulWidget {
   const _AvailableJobsNavigator({
     required this.jobs,
     required this.acceptingJobId,
+    required this.pending,
     required this.onAccept,
     super.key,
   });
 
   final List<MarketplaceAvailableJob> jobs;
   final String? acceptingJobId;
+  final bool pending;
   final ValueChanged<MarketplaceAvailableJob> onAccept;
 
   @override
@@ -5426,6 +5542,7 @@ class _AvailableJobsNavigatorState extends State<_AvailableJobsNavigator> {
         job: job,
         accepting: widget.acceptingJobId == job.id,
         acceptanceLocked: locked,
+        pending: widget.pending,
         onAccept: () => widget.onAccept(job),
         position: index + 1,
         total: widget.jobs.length,
@@ -5443,6 +5560,7 @@ class _AvailableJobCard extends StatefulWidget {
     required this.job,
     required this.accepting,
     required this.acceptanceLocked,
+    required this.pending,
     required this.onAccept,
     required this.position,
     required this.total,
@@ -5454,6 +5572,7 @@ class _AvailableJobCard extends StatefulWidget {
   final MarketplaceAvailableJob job;
   final bool accepting;
   final bool acceptanceLocked;
+  final bool pending;
   final VoidCallback onAccept;
   final int position;
   final int total;
@@ -5670,11 +5789,13 @@ class _AvailableJobCardState extends State<_AvailableJobCard> {
                       height: 18,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(Icons.check_circle_outline),
+                  : Icon(widget.pending ? Icons.refresh : Icons.check_circle_outline),
               label: Text(
                 widget.accepting
                     ? 'Aceptando...'
-                    : _marketplaceJobStartsNow(job)
+                    : widget.pending
+                        ? 'Pendiente · Actualizar'
+                        : _marketplaceJobStartsNow(job)
                         ? 'Aceptar e ir a buscar'
                         : 'Aceptar trabajo',
               ),
