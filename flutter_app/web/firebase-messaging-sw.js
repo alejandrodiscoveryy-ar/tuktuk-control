@@ -36,6 +36,15 @@ messaging.onBackgroundMessage((payload) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const data = event.notification.data || {};
+  if (data.kind === 'marketplace_gps_recovery') {
+    // Only open our own scope. Let the driver review the current shift.
+    event.waitUntil(clients.matchAll({type: 'window', includeUncontrolled: true})
+      .then(windows => {
+        const current = windows.find(w => w.url.startsWith(self.registration.scope));
+        return current ? current.focus() : clients.openWindow(self.registration.scope);
+      }));
+    return;
+  }
   if (data.kind !== 'marketplace_job_available' ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(data.job_id || '')) return;
   const target = new URL(self.registration.scope);

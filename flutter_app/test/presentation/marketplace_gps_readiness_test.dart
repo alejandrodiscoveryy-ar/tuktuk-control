@@ -51,6 +51,47 @@ void main() {
     });
   });
 
+  group('Recuperación de jornada sin inventar posiciones', () {
+    bool background(int age, {bool service = true, bool blocked = false,
+        int? retrySeconds, bool ride = false}) => marketplaceBackgroundReadDue(
+      serviceRunning: service, blocked: blocked,
+      confirmedOrStarted: now.subtract(Duration(seconds: age)),
+      attempted: retrySeconds == null ? null : now.subtract(Duration(seconds: retrySeconds)),
+      now: now, activeRide: ride,
+    );
+
+    test('lectura puntual solo sobre un servicio vivo y tras cinco minutos', () {
+      expect(background(299), isFalse);
+      expect(background(300), isTrue);
+      expect(background(300, service: false), isFalse);
+      expect(background(400, blocked: true), isFalse);
+      expect(background(600, retrySeconds: 299), isFalse);
+      expect(background(600, retrySeconds: 300), isTrue);
+      expect(background(90, ride: true), isTrue);
+      expect(background(90, ride: true, retrySeconds: 45), isFalse);
+    });
+    test('la recuperación visible se habilita a los cinco minutos exactos', () {
+      expect(marketplaceGpsForegroundRecoveryDue(
+        foreground: true, locationExpected: true, activeService: false,
+        permissionOrSensorBlocked: false,
+        lastConfirmedAt: now.subtract(const Duration(minutes: 5)),
+        lastAttemptAt: null, nowUtc: now,
+      ), isTrue);
+    });
+    test('15 minutos cambian el aviso, nunca el turno ni la carrera', () {
+      String message(int minutes, bool ride) => marketplaceGpsStatusText(
+        issue: MarketplaceGpsIssue.invalidTime,
+        confirmedOrStarted: now.subtract(Duration(minutes: minutes)),
+        now: now, activeRide: ride, powerSaving: true,
+      );
+      expect(message(14, false), isNot(contains('Disponibilidad sin confirmar')));
+      expect(message(15, false), contains('Disponibilidad sin confirmar'));
+      expect(message(15, true), isNot(contains('Disponibilidad sin confirmar')));
+      expect(message(15, false), contains('Hora GPS inválida'));
+      expect(message(15, false), contains('Ahorro de batería activo'));
+    });
+  });
+
   group('GPS: Trabajando no equivale a ubicación confirmada', () {
     bool needs(bool expected, DateTime? confirmed, {bool failed = false}) =>
         marketplaceGpsNeedsAttention(
