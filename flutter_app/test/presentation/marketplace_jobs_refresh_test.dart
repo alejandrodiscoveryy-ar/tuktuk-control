@@ -1281,7 +1281,7 @@ void main() {
   );
 
   testWidgets(
-    'unverified active jobs clear offers without querying availability',
+    'unverified active jobs block acceptance without querying availability',
     (tester) async {
       await open(tester);
       service.failActive = true;

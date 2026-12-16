@@ -749,7 +749,9 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
 
   bool _canPublishOperationalLocation() {
     if (widget.store.user == null ||
-        widget.store.user?.id != _workOnboardingUserId) return false;
+        widget.store.user?.id != _workOnboardingUserId) {
+      return false;
+    }
 
     final onboarding = _onboarding;
     final vehicle = _operationalLocationVehicle();
@@ -1217,7 +1219,9 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     } catch (error) {
       if (!mounted || widget.store.user?.id != ownerId ||
           _operationalLocationVehicle()?.id != vehicle.id ||
-          !_canPublishOperationalLocation()) return;
+          !_canPublishOperationalLocation()) {
+        return;
+      }
       _gpsDeliveryFailed(error);
       // Un fallo transitorio de GPS/red no debe detener el seguimiento.
       // Reintentamos con backoff para no castigar batería ni datos móviles.
