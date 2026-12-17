@@ -41,7 +41,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: MarketplaceScheduledAssignmentsScreen(
         loadAssignments: () async => [_reservation('pending')],
-        respond: (_, _) async => throw StateError('connection unavailable'),
+        respond: (_id, _decision) async => throw StateError('connection unavailable'),
       ),
     ));
     await tester.pumpAndSettle();
