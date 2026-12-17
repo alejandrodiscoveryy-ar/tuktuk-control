@@ -102,7 +102,7 @@ jobs:
         run: node --test test/web_startup_icon.test.cjs
       - name: Compile web, without publishing it
         working-directory: flutter_app
-        run: flutter build web --release --base-href /tuktuk/app/ --no-tree-shake-icons
+        run: flutter build web --release --base-href /tuktuk/app/ --no-tree-shake-icons --dart-define=TUKTUK_PRIVATE_RESERVATIONS_ENABLED=true
       - name: Verify compiled branding before review
         run: |
           git restore --worktree -- flutter_app/android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java || true
