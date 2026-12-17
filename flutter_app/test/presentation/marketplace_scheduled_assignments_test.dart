@@ -26,14 +26,14 @@ void main() {
         ),
       ));
       await tester.pumpAndSettle();
-      expect(find.text('2030-01-02 09:30 · hora de Cuba'), findsOneWidget);
+      expect(find.text('Miércoles · 2030-01-02 09:30 · hora de Cuba'), findsOneWidget);
       expect(find.text('3500 CUP'), findsOneWidget);
       expect(find.text('Pendiente de confirmar'), findsOneWidget);
-      await tester.tap(find.text(accept ? 'Confirmar reserva' : 'Rechazar'));
+      await tester.tap(find.text(accept ? 'Aceptar reserva' : 'Rechazar'));
       await tester.pumpAndSettle();
       expect(responses, [('synthetic-reservation', accept)]);
       expect(find.text(accept ? 'Confirmada' : 'Rechazada'), findsOneWidget);
-      expect(find.text('Confirmar reserva'), findsNothing);
+      expect(find.text('Aceptar reserva'), findsNothing);
     });
   }
 
@@ -49,7 +49,7 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    final confirmation = tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Confirmar reserva'));
+    final confirmation = tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Aceptar reserva'));
     expect(confirmation.onPressed, isNull);
     expect(called, isFalse);
   });
@@ -71,7 +71,7 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Confirmar reserva'));
+    await tester.tap(find.text('Aceptar reserva'));
     await tester.pumpAndSettle();
     expect(called, isTrue);
     expect(oldResponse, isFalse);
@@ -86,9 +86,43 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Confirmar reserva'));
+    await tester.tap(find.text('Aceptar reserva'));
     await tester.pumpAndSettle();
     expect(find.text('Pendiente de confirmar'), findsOneWidget);
     expect(find.text('Confirmada'), findsNothing);
+  });
+
+  testWidgets('la notificación abre solo la carrera asignada indicada', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: MarketplaceScheduledAssignmentsScreen(
+        targetId: 'target',
+        loadAssignments: () async => [
+          {..._reservation('pending'), 'id': 'target', 'origin_text': 'Origen objetivo'},
+          {..._reservation('pending'), 'id': 'other', 'origin_text': 'Otro origen'},
+        ],
+        respond: (_, _) async {},
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Recogida: Origen objetivo'), findsOneWidget);
+    expect(find.text('Recogida: Otro origen'), findsNothing);
+    expect(find.text('Aceptar reserva'), findsOneWidget);
+  });
+
+  testWidgets('Programados solo lista las reservas confirmadas', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: MarketplaceScheduledAssignmentsScreen(
+        confirmedOnly: true,
+        loadAssignments: () async => [
+          {..._reservation('pending'), 'origin_text': 'Origen pendiente'},
+          {..._reservation('accepted'), 'id': 'accepted', 'origin_text': 'Origen confirmado'},
+        ],
+        respond: (_, _) async {},
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Recogida: Origen confirmado'), findsOneWidget);
+    expect(find.text('Recogida: Origen pendiente'), findsNothing);
+    expect(find.text('Aceptar reserva'), findsNothing);
   });
 }

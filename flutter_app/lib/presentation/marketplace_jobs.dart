@@ -424,6 +424,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
         WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed;
     WidgetsBinding.instance.addObserver(this);
     marketplaceJobRefreshRequests.addListener(_refreshAvailability);
+    _scheduledAssignmentPushId.addListener(_queueScheduledAssignmentPush);
     _presenceHeartbeatTimer = motionConfig.periodic('presence_heartbeat_seconds', (_) {
       unawaited(_sendPresenceHeartbeat());
     });
@@ -435,7 +436,10 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
       );
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_load());
+      if (mounted) {
+        _queueScheduledAssignmentPush();
+        unawaited(_load());
+      }
     });
   }
 
@@ -444,6 +448,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     super.didUpdateWidget(oldWidget);
 
     if (!oldWidget.isVisible && widget.isVisible) {
+      _queueScheduledAssignmentPush();
       if (_workMapVisual == null) unawaited(_prepareWorkMap());
       unawaited(_load(refreshHistory: false));
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -467,6 +472,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     _workMapRetryTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     marketplaceJobRefreshRequests.removeListener(_refreshAvailability);
+    _scheduledAssignmentPushId.removeListener(_queueScheduledAssignmentPush);
     _tabController.removeListener(_onMarketplaceTabChanged);
     _tabController.dispose();
     super.dispose();
@@ -5179,7 +5185,16 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     if (_workPanelIndex >= 0) {
       return _workNonMapSafeArea(_buildWorkPanel(context));
     }
-    return _buildWorkMapHome(context);
+    if (!_marketplacePrivateReservationsEnabled) return _buildWorkMapHome(context);
+    return Column(children: [
+      ListTile(
+        key: const ValueKey('work-private-scheduled-offers'),
+        leading: const Icon(Icons.event_outlined),
+        title: const Text('Carreras asignadas'),
+        onTap: () => unawaited(_openPrivateReservations()),
+      ),
+      Expanded(child: _buildWorkMapHome(context)),
+    ]);
   }
 
   Future<void> _signInFromJobs() async {
@@ -5416,6 +5431,47 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     );
   }
 
+  bool _privateReservationScreenOpen = false;
+
+  void _queueScheduledAssignmentPush() {
+    if (!_marketplacePrivateReservationsEnabled ||
+        _scheduledAssignmentPushId.value == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !widget.isVisible || widget.store.user == null ||
+          !widget.store.conductorAgencyAccessAllowed || _privateReservationScreenOpen) return;
+      final id = _scheduledAssignmentPushId.value;
+      if (id == null) return;
+      _scheduledAssignmentPushId.value = null;
+      unawaited(_openPrivateReservations(targetId: id));
+    });
+  }
+
+  Future<void> _openPrivateReservations({String? targetId, bool confirmedOnly = false}) async {
+    if (_privateReservationScreenOpen || widget.store.user == null ||
+        !widget.store.conductorAgencyAccessAllowed) return;
+    _privateReservationScreenOpen = true;
+    try {
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => MarketplaceScheduledAssignmentsScreen(
+          targetId: targetId,
+          confirmedOnly: confirmedOnly,
+          pendingOnly: targetId == null && !confirmedOnly,
+          loadAssignments: _service.scheduledAssignments,
+          respond: _service.respondToScheduledAssignment,
+          confirmCommercial: (reservationId) async {
+            final vehicleId = _selectedVehicleId;
+            if (vehicleId == null) throw StateError('Selecciona un vehículo en Trabajos.');
+            await _service.confirmCommercialScheduledAssignment(reservationId, vehicleId);
+            if (mounted) unawaited(_loadScope('scheduled'));
+          },
+        ),
+      ));
+    } finally {
+      _privateReservationScreenOpen = false;
+      if (mounted) _queueScheduledAssignmentPush();
+    }
+  }
+
   Widget _buildAssignedTab(
     BuildContext context, {
     required String scope,
@@ -5440,26 +5496,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
                 leading: const Icon(Icons.event_available_outlined),
                 title: const Text('Reservas asignadas por la agencia'),
                 subtitle: const Text('Revisa o responde tus reservas privadas'),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => MarketplaceScheduledAssignmentsScreen(
-                      loadAssignments: _service.scheduledAssignments,
-                      respond: _service.respondToScheduledAssignment,
-                      confirmCommercial: (reservationId) async {
-                        final vehicleId = _selectedVehicleId;
-                        if (vehicleId == null) {
-                          throw StateError('Selecciona un vehículo en Trabajos.');
-                        }
-                        await _service.confirmCommercialScheduledAssignment(
-                          reservationId,
-                          vehicleId,
-                        );
-                        if (!mounted) return;
-                        unawaited(_loadScope('scheduled'));
-                      },
-                    ),
-                  ),
-                ),
+                onTap: () => unawaited(_openPrivateReservations(confirmedOnly: true)),
               ),
             ),
             const SizedBox(height: 12),

@@ -13,11 +13,17 @@ class MarketplaceScheduledAssignmentsScreen extends StatefulWidget {
     required this.loadAssignments,
     required this.respond,
     this.confirmCommercial,
+    this.targetId,
+    this.confirmedOnly = false,
+    this.pendingOnly = false,
   });
 
   final Future<List<Map<String, dynamic>>> Function() loadAssignments;
   final Future<void> Function(String id, bool accept) respond;
   final Future<void> Function(String id)? confirmCommercial;
+  final String? targetId;
+  final bool confirmedOnly;
+  final bool pendingOnly;
 
   @override
   State<MarketplaceScheduledAssignmentsScreen> createState() =>
@@ -46,7 +52,11 @@ class _MarketplaceScheduledAssignmentsScreenState
     try {
       final records = await widget.loadAssignments();
       if (!mounted) return;
-      setState(() => _assignments = records);
+      setState(() => _assignments = records.where((item) {
+        if (widget.targetId != null) return item['id'] == widget.targetId;
+        if (widget.confirmedOnly) return item['status'] == 'accepted';
+        return !widget.pendingOnly || item['status'] == 'pending';
+      }).toList());
     } catch (_) {
       if (!mounted) return;
       setState(() => _loadFailed = true);
@@ -67,16 +77,8 @@ class _MarketplaceScheduledAssignmentsScreenState
         await widget.respond(id, accept);
       }
       if (!mounted) return;
-      setState(() {
-        _assignments = [
-          for (final item in _assignments)
-            if (item['id'] == id)
-              {...item, 'status': accept ? 'accepted' : 'rejected'}
-            else
-              item,
-        ];
-      });
-      unawaited(_refresh());
+      // Solo una lectura confirmada por el servidor cambia el estado visible.
+      await _refresh();
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -90,10 +92,12 @@ class _MarketplaceScheduledAssignmentsScreenState
 
   String _pickupLabel(Map<String, dynamic> item) {
     final cuba = _marketText(item['pickup_local']);
-    if (cuba != null) return '$cuba · hora de Cuba';
-    final utc = _marketDate(item['pickup_at']);
-    if (utc == null) return 'Hora no disponible';
-    return '${DateFormat('dd/MM/yyyy HH:mm').format(utc.toLocal())} · hora de este dispositivo';
+    if (cuba != null) {
+      final parsed = DateTime.tryParse(cuba);
+      const days = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+      return parsed == null ? '$cuba · hora de Cuba' : '${days[parsed.weekday - 1]} · $cuba · hora de Cuba';
+    }
+    return 'Hora de Cuba no disponible. Actualiza los datos de la reserva.';
   }
 
   Widget _reservation(Map<String, dynamic> item) {
@@ -137,7 +141,7 @@ class _MarketplaceScheduledAssignmentsScreenState
                     onPressed: _responding || _loading || _loadFailed || !canAccept
                         ? null
                         : () => unawaited(_respond(id, true, commercial: commercial)),
-                    child: const Text('Confirmar reserva'),
+                    child: const Text('Aceptar reserva'),
                   ),
                   TextButton(
                     key: ValueKey('scheduled-reject-$id'),
@@ -157,7 +161,7 @@ class _MarketplaceScheduledAssignmentsScreenState
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('Reservas asignadas'),
+      title: Text(widget.confirmedOnly ? 'Programados' : 'Carreras asignadas'),
       actions: [
         IconButton(
           tooltip: 'Actualizar reservas',

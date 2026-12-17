@@ -740,7 +740,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 }
 
 class _AppShellState extends State<AppShell> {
-  int index = _marketplacePushJobId.value == null ? 0 : 2;
+  int index = _marketplacePushJobId.value == null && _scheduledAssignmentPushId.value == null ? 0 : 2;
   String? _lastAuthenticatedUserId;
   MarketplaceRegistrationReceipt? _registrationReceipt;
 
@@ -823,6 +823,7 @@ class _AppShellState extends State<AppShell> {
     super.initState();
     _setMarketplaceJobsVisible(index == 2);
     _marketplacePushJobId.addListener(_openMarketplacePush);
+    _scheduledAssignmentPushId.addListener(_openScheduledAssignmentPush);
     _marketplaceDriverWorking.addListener(_refreshFloatingShortcut);
     _marketplaceAvailableJobCount.addListener(_refreshFloatingShortcut);
     _marketplaceJobsNeedAttention.addListener(_refreshFloatingShortcut);
@@ -859,6 +860,10 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
+  void _openScheduledAssignmentPush() {
+    if (_scheduledAssignmentPushId.value != null && mounted) _openFloatingJobs();
+  }
+
   void _openMarketplacePush() {
     if (_marketplacePushJobId.value == null || !mounted) return;
 
@@ -870,6 +875,7 @@ class _AppShellState extends State<AppShell> {
   @override
   void dispose() {
     _marketplacePushJobId.removeListener(_openMarketplacePush);
+    _scheduledAssignmentPushId.removeListener(_openScheduledAssignmentPush);
     _marketplaceDriverWorking.removeListener(_refreshFloatingShortcut);
     _marketplaceAvailableJobCount.removeListener(_refreshFloatingShortcut);
     _marketplaceJobsNeedAttention.removeListener(_refreshFloatingShortcut);
@@ -903,7 +909,7 @@ class _AppShellState extends State<AppShell> {
           index = appShellIndexAfterAuthentication(
             currentIndex: index,
             marketplaceJobId: _marketplacePushJobId.value,
-            returnToJobs: store.consumeJobsLoginIntent(),
+            returnToJobs: store.consumeJobsLoginIntent() || _scheduledAssignmentPushId.value != null,
           );
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted) _setMarketplaceJobsVisible(index == 2);

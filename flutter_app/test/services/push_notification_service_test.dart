@@ -3,6 +3,20 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('valida y separa oferta programada y recordatorio de oferta pública', () {
+    const id = '1b5f840c-4a37-4c91-86d8-c24a535fc17d';
+    for (final kind in ['marketplace_scheduled_assignment_offer', 'marketplace_scheduled_assignment_reminder']) {
+      final data = {'kind': kind, 'scheduled_assignment_id': id};
+      expect(scheduledAssignmentIdFromPush(data), id);
+      expect(marketplaceJobIdFromPush(data), isNull);
+      expect(scheduledAssignmentIdFromUrl(Uri.parse(
+        'https://example.invalid/?scheduled_assignment_kind=$kind&scheduled_assignment_id=$id',
+      )), id);
+    }
+    expect(scheduledAssignmentIdFromPush({'kind': 'unknown', 'scheduled_assignment_id': id}), isNull);
+    expect(scheduledAssignmentIdFromPush({'kind': 'marketplace_scheduled_assignment_offer', 'scheduled_assignment_id': '../unsafe'}), isNull);
+  });
+
   test('recovered notification IDs are stable and case insensitive', () {
     const jobId = '12345678-1234-4123-8123-123456789012';
     final id = marketplaceNativeOfferNotificationId(jobId);

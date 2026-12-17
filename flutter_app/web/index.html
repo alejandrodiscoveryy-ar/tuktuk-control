@@ -286,7 +286,9 @@
         } catch (_) {}
       }
 
-      window.tuktukShowForegroundNotification = function (title, body, marketplaceJobId) {
+      window.tuktukShowForegroundNotification = function (title, body, marketplaceJobId, scheduledAssignmentId, scheduledAssignmentKind) {
+        var reservation = jobIdPattern.test(scheduledAssignmentId || '') &&
+          ['marketplace_scheduled_assignment_offer', 'marketplace_scheduled_assignment_reminder'].includes(scheduledAssignmentKind);
         var job = jobIdPattern.test(marketplaceJobId || '');
         if (job && !jobAlertEnabled) return;
         if (job) {
@@ -309,7 +311,8 @@
                 tag: job ? 'tuktuk-job-' + marketplaceJobId : undefined,
                 renotify: job, requireInteraction: job,
                 vibrate: job ? [250, 100, 250] : undefined,
-                data: job ? {kind: 'marketplace_job_available', job_id: marketplaceJobId} : {}
+                data: job ? {kind: 'marketplace_job_available', job_id: marketplaceJobId} :
+                  reservation ? {kind: scheduledAssignmentKind, scheduled_assignment_id: scheduledAssignmentId} : {}
               });
             }).catch(function () {});
           } else {
