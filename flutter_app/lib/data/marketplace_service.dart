@@ -1117,6 +1117,19 @@ class MarketplaceService {
         : const [];
   }
 
+  Future<bool> scheduledAssignmentsReady() async {
+    final user = _client.auth.currentUser?.id;
+    if (user == null) return false;
+    try {
+      final ready = await _client
+          .rpc('driver_marketplace_scheduled_assignments_ready')
+          .timeout(const Duration(seconds: 8));
+      return ready == true && _client.auth.currentUser?.id == user;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<List<Map<String, dynamic>>> scheduledAssignments() async {
     final user = _client.auth.currentUser?.id;
     if (user == null) return const [];
