@@ -1,0 +1,53 @@
+import 'package:control_tuk_tuk/main.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+Map<String, dynamic> _reservation(String status) => {
+  'id': 'synthetic-reservation',
+  'status': status,
+  'origin_text': 'Punto de prueba A',
+  'destination_text': 'Punto de prueba B',
+  'pickup_local': '2030-01-02 09:30',
+  'price_cup': 3500,
+};
+
+void main() {
+  for (final accept in [true, false]) {
+    testWidgets('muestra y registra la respuesta privada: $accept', (tester) async {
+      var status = 'pending';
+      final responses = <(String, bool)>[];
+      await tester.pumpWidget(MaterialApp(
+        home: MarketplaceScheduledAssignmentsScreen(
+          loadAssignments: () async => [_reservation(status)],
+          respond: (id, answer) async {
+            responses.add((id, answer));
+            status = answer ? 'accepted' : 'rejected';
+          },
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('2030-01-02 09:30 · hora de Cuba'), findsOneWidget);
+      expect(find.text('3500 CUP'), findsOneWidget);
+      expect(find.text('Pendiente de confirmar'), findsOneWidget);
+      await tester.tap(find.text(accept ? 'Confirmar reserva' : 'Rechazar'));
+      await tester.pumpAndSettle();
+      expect(responses, [('synthetic-reservation', accept)]);
+      expect(find.text(accept ? 'Confirmada' : 'Rechazada'), findsOneWidget);
+      expect(find.text('Confirmar reserva'), findsNothing);
+    });
+  }
+
+  testWidgets('un fallo de red no confirma la reserva localmente', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: MarketplaceScheduledAssignmentsScreen(
+        loadAssignments: () async => [_reservation('pending')],
+        respond: (_, _) async => throw StateError('connection unavailable'),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirmar reserva'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pendiente de confirmar'), findsOneWidget);
+    expect(find.text('Confirmada'), findsNothing);
+  });
+}

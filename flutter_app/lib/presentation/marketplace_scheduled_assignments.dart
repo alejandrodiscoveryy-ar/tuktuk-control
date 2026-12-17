@@ -1,0 +1,175 @@
+part of '../main.dart';
+
+/// This screen reads only the signed-in driver's private reservations. It is
+/// loaded on demand, separate from the live jobs poller and the GPS lifecycle.
+class MarketplaceScheduledAssignmentsScreen extends StatefulWidget {
+  const MarketplaceScheduledAssignmentsScreen({
+    super.key,
+    required this.loadAssignments,
+    required this.respond,
+  });
+
+  final Future<List<Map<String, dynamic>>> Function() loadAssignments;
+  final Future<void> Function(String id, bool accept) respond;
+
+  @override
+  State<MarketplaceScheduledAssignmentsScreen> createState() =>
+      _MarketplaceScheduledAssignmentsScreenState();
+}
+
+class _MarketplaceScheduledAssignmentsScreenState
+    extends State<MarketplaceScheduledAssignmentsScreen> {
+  List<Map<String, dynamic>> _assignments = const [];
+  bool _loading = false;
+  bool _loadFailed = false;
+  bool _responding = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_refresh());
+  }
+
+  Future<void> _refresh() async {
+    if (_loading) return;
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
+    try {
+      final records = await widget.loadAssignments();
+      if (!mounted) return;
+      setState(() => _assignments = records);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loadFailed = true);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _respond(String id, bool accept) async {
+    if (_responding || _loading || _loadFailed) return;
+    setState(() => _responding = true);
+    try {
+      await widget.respond(id, accept);
+      if (!mounted) return;
+      setState(() {
+        _assignments = [
+          for (final item in _assignments)
+            if (item['id'] == id)
+              {...item, 'status': accept ? 'accepted' : 'rejected'}
+            else
+              item,
+        ];
+      });
+      unawaited(_refresh());
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('No se pudo confirmar tu respuesta. Actualiza y vuelve a intentarlo.'),
+      ));
+      unawaited(_refresh());
+    } finally {
+      if (mounted) setState(() => _responding = false);
+    }
+  }
+
+  String _pickupLabel(Map<String, dynamic> item) {
+    final cuba = _marketText(item['pickup_local']);
+    if (cuba != null) return '$cuba · hora de Cuba';
+    final utc = _marketDate(item['pickup_at']);
+    if (utc == null) return 'Hora no disponible';
+    return '${DateFormat('dd/MM/yyyy HH:mm').format(utc.toLocal())} · hora de este dispositivo';
+  }
+
+  Widget _reservation(Map<String, dynamic> item) {
+    final id = _marketText(item['id']);
+    final status = _marketText(item['status']);
+    final statusLabel = switch (status) {
+      'pending' => 'Pendiente de confirmar',
+      'accepted' => 'Confirmada',
+      'rejected' => 'Rechazada',
+      'expired' => 'Vencida',
+      'cancelled' => 'Cancelada',
+      _ => 'Estado no disponible',
+    };
+    final price = _marketInt(item['price_cup']);
+    final notes = _marketText(item['notes']);
+    return GlassCard(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(statusLabel, style: const TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 6),
+            Text('Recogida: ${_marketText(item['origin_text']) ?? 'Sin dirección'}'),
+            Text('Destino: ${_marketText(item['destination_text']) ?? 'Sin dirección'}'),
+            Text(_pickupLabel(item)),
+            if (price > 0) Text('$price CUP'),
+            if (notes != null) Text(notes),
+            if (id != null && status == 'pending')
+              Wrap(
+                spacing: 12,
+                children: [
+                  FilledButton(
+                    key: ValueKey('scheduled-accept-$id'),
+                    onPressed: _responding || _loading || _loadFailed
+                        ? null
+                        : () => unawaited(_respond(id, true)),
+                    child: const Text('Confirmar reserva'),
+                  ),
+                  TextButton(
+                    key: ValueKey('scheduled-reject-$id'),
+                    onPressed: _responding || _loading || _loadFailed
+                        ? null
+                        : () => unawaited(_respond(id, false)),
+                    child: const Text('Rechazar'),
+                  ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('Reservas asignadas'),
+      actions: [
+        IconButton(
+          tooltip: 'Actualizar reservas',
+          onPressed: _loading || _responding ? null : () => unawaited(_refresh()),
+          icon: const Icon(Icons.refresh_rounded),
+        ),
+      ],
+    ),
+    body: RefreshIndicator(
+      onRefresh: _refresh,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(16),
+        children: [
+          if (_loading) const LinearProgressIndicator(),
+          if (_loadFailed)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: Text('No se pudieron cargar tus reservas. Actualiza para reintentar.'),
+            ),
+          if (!_loading && !_loadFailed && _assignments.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: Text('No tienes reservas asignadas por la agencia.'),
+            ),
+          for (final item in _assignments) ...[
+            _reservation(item),
+            const SizedBox(height: 12),
+          ],
+        ],
+      ),
+    ),
+  );
+}

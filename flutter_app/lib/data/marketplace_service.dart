@@ -1117,6 +1117,24 @@ class MarketplaceService {
         : const [];
   }
 
+  Future<List<Map<String, dynamic>>> scheduledAssignments() async {
+    final user = _client.auth.currentUser?.id;
+    if (user == null) return const [];
+    final rows = await _list('driver_list_marketplace_scheduled_assignments');
+    return _client.auth.currentUser?.id == user ? rows : const [];
+  }
+
+  Future<void> respondToScheduledAssignment(String id, bool accept) async {
+    final value = await _one(
+      'driver_respond_marketplace_scheduled_assignment',
+      {'p_assignment_id': id, 'p_accept': accept},
+    );
+    final expected = accept ? 'accepted' : 'rejected';
+    if (value['id'] != id || value['status'] != expected) {
+      throw StateError('No se confirmó la respuesta de la reserva.');
+    }
+  }
+
   Future<MarketplaceOnboarding> onboarding() => _one(
         'get_my_marketplace_onboarding_v2',
       ).then(MarketplaceOnboarding.fromMap);

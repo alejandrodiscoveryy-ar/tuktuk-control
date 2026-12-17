@@ -5433,6 +5433,25 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(16),
         children: [
+          if (scope == 'scheduled') ...[
+            GlassCard(
+              child: ListTile(
+                key: const ValueKey('work-private-scheduled-assignments'),
+                leading: const Icon(Icons.event_available_outlined),
+                title: const Text('Reservas asignadas por la agencia'),
+                subtitle: const Text('Revisa o responde tus reservas privadas'),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => MarketplaceScheduledAssignmentsScreen(
+                      loadAssignments: _service.scheduledAssignments,
+                      respond: _service.respondToScheduledAssignment,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           if (loading && jobs.isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 36),
