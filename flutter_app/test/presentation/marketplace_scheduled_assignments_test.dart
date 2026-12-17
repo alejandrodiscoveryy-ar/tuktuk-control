@@ -100,7 +100,7 @@ void main() {
           {..._reservation('pending'), 'id': 'target', 'origin_text': 'Origen objetivo'},
           {..._reservation('pending'), 'id': 'other', 'origin_text': 'Otro origen'},
         ],
-        respond: (_, _) async {},
+        respond: (id, decision) async {},
       ),
     ));
     await tester.pumpAndSettle();
@@ -117,7 +117,7 @@ void main() {
           {..._reservation('pending'), 'origin_text': 'Origen pendiente'},
           {..._reservation('accepted'), 'id': 'accepted', 'origin_text': 'Origen confirmado'},
         ],
-        respond: (_, _) async {},
+        respond: (id, decision) async {},
       ),
     ));
     await tester.pumpAndSettle();
