@@ -1,0 +1,128 @@
+import 'package:control_tuk_tuk/main.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+Map<String, dynamic> _reservation(String status) => {
+  'id': 'synthetic-reservation',
+  'status': status,
+  'origin_text': 'Punto de prueba A',
+  'destination_text': 'Punto de prueba B',
+  'pickup_local': '2030-01-02 09:30',
+  'price_cup': 3500,
+};
+
+void main() {
+  for (final accept in [true, false]) {
+    testWidgets('muestra y registra la respuesta privada: $accept', (tester) async {
+      var status = 'pending';
+      final responses = <(String, bool)>[];
+      await tester.pumpWidget(MaterialApp(
+        home: MarketplaceScheduledAssignmentsScreen(
+          loadAssignments: () async => [_reservation(status)],
+          respond: (id, answer) async {
+            responses.add((id, answer));
+            status = answer ? 'accepted' : 'rejected';
+          },
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('Miércoles · 2030-01-02 09:30 · hora de Cuba'), findsOneWidget);
+      expect(find.text('3500 CUP'), findsOneWidget);
+      expect(find.text('Pendiente de confirmar'), findsOneWidget);
+      await tester.tap(find.text(accept ? 'Aceptar reserva' : 'Rechazar'));
+      await tester.pumpAndSettle();
+      expect(responses, [('synthetic-reservation', accept)]);
+      expect(find.text(accept ? 'Confirmada' : 'Rechazada'), findsOneWidget);
+      expect(find.text('Aceptar reserva'), findsNothing);
+    });
+  }
+
+  testWidgets('sin evidencias no usa la confirmación comercial ni la de pruebas', (tester) async {
+    var called = false;
+    await tester.pumpWidget(MaterialApp(
+      home: MarketplaceScheduledAssignmentsScreen(
+        loadAssignments: () async => [{
+          ..._reservation('pending'), 'commercial_mode': true, 'commercial_ready': false,
+        }],
+        respond: (id, accept) async { called = true; },
+        confirmCommercial: (id) async { called = true; },
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final confirmation = tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Aceptar reserva'));
+    expect(confirmation.onPressed, isNull);
+    expect(called, isFalse);
+  });
+
+  testWidgets('una reserva comercial usa solo el puente real', (tester) async {
+    var called = false;
+    var oldResponse = false;
+    await tester.pumpWidget(MaterialApp(
+      home: MarketplaceScheduledAssignmentsScreen(
+        loadAssignments: () async => [{
+          ..._reservation(called ? 'accepted' : 'pending'),
+          'commercial_mode': true, 'commercial_ready': true,
+        }],
+        respond: (id, accept) async { oldResponse = true; },
+        confirmCommercial: (id) async {
+          expect(id, 'synthetic-reservation');
+          called = true;
+        },
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Aceptar reserva'));
+    await tester.pumpAndSettle();
+    expect(called, isTrue);
+    expect(oldResponse, isFalse);
+    expect(find.text('Confirmada'), findsOneWidget);
+  });
+
+  testWidgets('un fallo de red no confirma la reserva localmente', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: MarketplaceScheduledAssignmentsScreen(
+        loadAssignments: () async => [_reservation('pending')],
+        respond: (id, decision) async => throw StateError('No connection for $id ($decision)'),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Aceptar reserva'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pendiente de confirmar'), findsOneWidget);
+    expect(find.text('Confirmada'), findsNothing);
+  });
+
+  testWidgets('la notificación abre solo la carrera asignada indicada', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: MarketplaceScheduledAssignmentsScreen(
+        targetId: 'target',
+        loadAssignments: () async => [
+          {..._reservation('pending'), 'id': 'target', 'origin_text': 'Origen objetivo'},
+          {..._reservation('pending'), 'id': 'other', 'origin_text': 'Otro origen'},
+        ],
+        respond: (id, decision) async {},
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Recogida: Origen objetivo'), findsOneWidget);
+    expect(find.text('Recogida: Otro origen'), findsNothing);
+    expect(find.text('Aceptar reserva'), findsOneWidget);
+  });
+
+  testWidgets('Programados solo lista las reservas confirmadas', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: MarketplaceScheduledAssignmentsScreen(
+        confirmedOnly: true,
+        loadAssignments: () async => [
+          {..._reservation('pending'), 'origin_text': 'Origen pendiente'},
+          {..._reservation('accepted'), 'id': 'accepted', 'origin_text': 'Origen confirmado'},
+        ],
+        respond: (id, decision) async {},
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Recogida: Origen confirmado'), findsOneWidget);
+    expect(find.text('Recogida: Origen pendiente'), findsNothing);
+    expect(find.text('Aceptar reserva'), findsNothing);
+  });
+}

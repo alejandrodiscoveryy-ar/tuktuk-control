@@ -100,6 +100,23 @@ void handleForegroundPushData(Map<String, dynamic> data) {
   marketplaceJobRefreshRequests.value++;
 }
 
+bool isScheduledAssignmentPushKind(Object? kind) =>
+    kind == 'marketplace_scheduled_assignment_offer' ||
+    kind == 'marketplace_scheduled_assignment_reminder';
+
+String? scheduledAssignmentIdFromPush(Map<String, dynamic> data) {
+  if (!isScheduledAssignmentPushKind(data['kind'])) return null;
+  return marketplaceJobIdFromPush({
+    'kind': 'marketplace_job_available',
+    'job_id': data['scheduled_assignment_id'],
+  });
+}
+
+String? scheduledAssignmentIdFromUrl(Uri uri) => scheduledAssignmentIdFromPush({
+  'kind': uri.queryParameters['scheduled_assignment_kind'],
+  'scheduled_assignment_id': uri.queryParameters['scheduled_assignment_id'],
+});
+
 String? marketplaceJobIdFromPush(Map<String, dynamic> data) {
   if (data['kind']?.toString() != 'marketplace_job_available') return null;
   final jobId = data['job_id']?.toString();
@@ -494,6 +511,8 @@ class PushNotificationService {
         title: title ?? tuktukNotificationChannelName,
         body: body ?? '',
         marketplaceJobId: marketplaceJobIdFromPush(message.data),
+        scheduledAssignmentId: scheduledAssignmentIdFromPush(message.data),
+        scheduledAssignmentKind: message.data['kind']?.toString(),
       );
       return;
     }

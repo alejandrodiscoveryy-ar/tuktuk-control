@@ -70,6 +70,7 @@ part 'presentation/marketplace_driver_promotion.dart';
 part 'presentation/marketplace_driver_business_card.dart';
 part 'presentation/marketplace_onboarding.dart';
 part 'presentation/marketplace_jobs.dart';
+part 'presentation/marketplace_scheduled_assignments.dart';
 part 'presentation/marketplace_assigned_job_card.dart';
 part 'presentation/marketplace_work_map_primitives.dart';
 part 'presentation/marketplace_android_alert_setup.dart';
@@ -107,6 +108,7 @@ const _projectId = String.fromEnvironment(
   'PROJECT_ID',
   defaultValue: 'dfb41cea-a812-46f2-b511-7a60bd3d78af',
 );
+final _scheduledAssignmentPushId = ValueNotifier<String?>(null);
 final _marketplacePushJobId = ValueNotifier<String?>(null);
 
 const kBg = Color(0xFF080D14);
@@ -212,6 +214,9 @@ void main() async {
   );
 
   final pushNotifications = PushNotificationService();
+  if (kIsWeb && _marketplacePrivateReservationsEnabled) {
+    _scheduledAssignmentPushId.value = scheduledAssignmentIdFromUrl(Uri.base);
+  }
   final webPushJobId = kIsWeb ? marketplaceJobIdFromUrl(Uri.base) : null;
   if (webPushJobId != null) _marketplacePushJobId.value = webPushJobId;
   final pushTokenCoordinator = PushTokenRegistrationCoordinator.supabase(
@@ -233,6 +238,10 @@ void main() async {
     unawaited(() async {
       await pushNotifications.initialize(
         onMessageOpened: (data) async {
+          if (_marketplacePrivateReservationsEnabled) {
+            final assignmentId = scheduledAssignmentIdFromPush(data);
+            if (assignmentId != null) _scheduledAssignmentPushId.value = assignmentId;
+          }
           final jobId = marketplaceJobIdFromPush(data);
           if (jobId != null) _marketplacePushJobId.value = jobId;
           // La confirmación significa ABRIÓ la notificación, nunca que FCM

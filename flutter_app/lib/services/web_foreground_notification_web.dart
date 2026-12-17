@@ -5,6 +5,8 @@ external void _showForegroundNotification(
   JSString title,
   JSString body,
   JSString? marketplaceJobId,
+  JSString? scheduledAssignmentId,
+  JSString? scheduledAssignmentKind,
 );
 
 @JS('tuktukSetJobAlertEnabled')
@@ -40,9 +42,12 @@ void showWebForegroundNotification({
   required String title,
   required String body,
   String? marketplaceJobId,
+  String? scheduledAssignmentId,
+  String? scheduledAssignmentKind,
 }) {
   try {
-    _showForegroundNotification(title.toJS, body.toJS, marketplaceJobId?.toJS);
+    _showForegroundNotification(title.toJS, body.toJS, marketplaceJobId?.toJS,
+        scheduledAssignmentId?.toJS, scheduledAssignmentKind?.toJS);
   } catch (_) {
     // Browser notification support is optional and cannot block the WebApp.
   }

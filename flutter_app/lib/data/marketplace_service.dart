@@ -1117,6 +1117,56 @@ class MarketplaceService {
         : const [];
   }
 
+  Future<bool> scheduledAssignmentsReady() async {
+    final user = _client.auth.currentUser?.id;
+    if (user == null) return false;
+    try {
+      final ready = await _client
+          .rpc('driver_marketplace_scheduled_assignments_ready')
+          .timeout(const Duration(seconds: 8));
+      return ready == true && _client.auth.currentUser?.id == user;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> scheduledAssignments() async {
+    final user = _client.auth.currentUser?.id;
+    if (user == null) return const [];
+    final rows = await _list('driver_list_marketplace_scheduled_assignments');
+    return _client.auth.currentUser?.id == user ? rows : const [];
+  }
+
+  Future<void> confirmCommercialScheduledAssignment(
+    String id,
+    String vehicleId,
+  ) async {
+    // The key is stable across attempts and restarts for the same reservation.
+    final digest = sha256.convert(utf8.encode('scheduled-accept-v1:$id')).toString();
+    final operationKey = '${digest.substring(0, 8)}-${digest.substring(8, 12)}-'
+        '8${digest.substring(13, 16)}-8${digest.substring(17, 20)}-'
+        '${digest.substring(20, 32)}';
+    final value = await _one('driver_confirm_marketplace_scheduled_commercial', {
+      'p_assignment_id': id,
+      'p_vehicle_id': vehicleId,
+      'p_idempotency_key': operationKey,
+    });
+    if (value['status'] != 'accepted' || _marketText(value['job_id']) == null) {
+      throw StateError('No se confirmó la carrera programada.');
+    }
+  }
+
+  Future<void> respondToScheduledAssignment(String id, bool accept) async {
+    final value = await _one(
+      'driver_respond_marketplace_scheduled_assignment',
+      {'p_assignment_id': id, 'p_accept': accept},
+    );
+    final expected = accept ? 'accepted' : 'rejected';
+    if (value['id'] != id || value['status'] != expected) {
+      throw StateError('No se confirmó la respuesta de la reserva.');
+    }
+  }
+
   Future<MarketplaceOnboarding> onboarding() => _one(
         'get_my_marketplace_onboarding_v2',
       ).then(MarketplaceOnboarding.fromMap);

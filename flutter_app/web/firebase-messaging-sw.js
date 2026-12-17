@@ -45,6 +45,14 @@ self.addEventListener('notificationclick', (event) => {
       }));
     return;
   }
+  if (['marketplace_scheduled_assignment_offer', 'marketplace_scheduled_assignment_reminder'].includes(data.kind) &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(data.scheduled_assignment_id || '')) {
+    const target = new URL(self.registration.scope);
+    target.searchParams.set('scheduled_assignment_kind', data.kind);
+    target.searchParams.set('scheduled_assignment_id', data.scheduled_assignment_id);
+    event.waitUntil(clients.openWindow(target.toString()));
+    return;
+  }
   if (data.kind !== 'marketplace_job_available' ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(data.job_id || '')) return;
   const target = new URL(self.registration.scope);
