@@ -5435,10 +5435,14 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
 
   void _queueScheduledAssignmentPush() {
     if (!_marketplacePrivateReservationsEnabled ||
-        _scheduledAssignmentPushId.value == null) return;
+        _scheduledAssignmentPushId.value == null) {
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !widget.isVisible || widget.store.user == null ||
-          !widget.store.conductorAgencyAccessAllowed || _privateReservationScreenOpen) return;
+          !widget.store.conductorAgencyAccessAllowed || _privateReservationScreenOpen) {
+        return;
+      }
       final id = _scheduledAssignmentPushId.value;
       if (id == null) return;
       _scheduledAssignmentPushId.value = null;
@@ -5448,7 +5452,9 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
 
   Future<void> _openPrivateReservations({String? targetId, bool confirmedOnly = false}) async {
     if (_privateReservationScreenOpen || widget.store.user == null ||
-        !widget.store.conductorAgencyAccessAllowed) return;
+        !widget.store.conductorAgencyAccessAllowed) {
+      return;
+    }
     _privateReservationScreenOpen = true;
     try {
       await Navigator.of(context).push(MaterialPageRoute<void>(
