@@ -12,10 +12,12 @@ class MarketplaceScheduledAssignmentsScreen extends StatefulWidget {
     super.key,
     required this.loadAssignments,
     required this.respond,
+    this.confirmCommercial,
   });
 
   final Future<List<Map<String, dynamic>>> Function() loadAssignments;
   final Future<void> Function(String id, bool accept) respond;
+  final Future<void> Function(String id)? confirmCommercial;
 
   @override
   State<MarketplaceScheduledAssignmentsScreen> createState() =>
@@ -53,11 +55,17 @@ class _MarketplaceScheduledAssignmentsScreenState
     }
   }
 
-  Future<void> _respond(String id, bool accept) async {
+  Future<void> _respond(String id, bool accept, {bool commercial = false}) async {
     if (_responding || _loading || _loadFailed) return;
     setState(() => _responding = true);
     try {
-      await widget.respond(id, accept);
+      if (accept && commercial) {
+        final confirm = widget.confirmCommercial;
+        if (confirm == null) throw StateError('Confirmación comercial no disponible.');
+        await confirm(id);
+      } else {
+        await widget.respond(id, accept);
+      }
       if (!mounted) return;
       setState(() {
         _assignments = [
@@ -101,6 +109,10 @@ class _MarketplaceScheduledAssignmentsScreenState
     };
     final price = _marketInt(item['price_cup']);
     final notes = _marketText(item['notes']);
+    final commercial = item['commercial_mode'] == true;
+    final commercialReady = item['commercial_ready'] == true;
+    final canAccept = !commercial ||
+        (commercialReady && widget.confirmCommercial != null);
     return GlassCard(
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -114,15 +126,17 @@ class _MarketplaceScheduledAssignmentsScreenState
             Text(_pickupLabel(item)),
             if (price > 0) Text('$price CUP'),
             if (notes != null) Text(notes),
+            if (id != null && status == 'pending' && commercial && !commercialReady)
+              const Text('La agencia todavía debe confirmar los datos del viaje.'),
             if (id != null && status == 'pending')
               Wrap(
                 spacing: 12,
                 children: [
                   FilledButton(
                     key: ValueKey('scheduled-accept-$id'),
-                    onPressed: _responding || _loading || _loadFailed
+                    onPressed: _responding || _loading || _loadFailed || !canAccept
                         ? null
-                        : () => unawaited(_respond(id, true)),
+                        : () => unawaited(_respond(id, true, commercial: commercial)),
                     child: const Text('Confirmar reserva'),
                   ),
                   TextButton(

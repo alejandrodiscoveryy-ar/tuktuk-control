@@ -5445,6 +5445,18 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
                     builder: (_) => MarketplaceScheduledAssignmentsScreen(
                       loadAssignments: _service.scheduledAssignments,
                       respond: _service.respondToScheduledAssignment,
+                      confirmCommercial: (reservationId) async {
+                        final vehicleId = _selectedVehicleId;
+                        if (vehicleId == null) {
+                          throw StateError('Selecciona un vehículo en Trabajos.');
+                        }
+                        await _service.confirmCommercialScheduledAssignment(
+                          reservationId,
+                          vehicleId,
+                        );
+                        if (!mounted) return;
+                        unawaited(_loadScope('scheduled'));
+                      },
                     ),
                   ),
                 ),

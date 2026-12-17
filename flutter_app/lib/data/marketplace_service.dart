@@ -1124,6 +1124,25 @@ class MarketplaceService {
     return _client.auth.currentUser?.id == user ? rows : const [];
   }
 
+  Future<void> confirmCommercialScheduledAssignment(
+    String id,
+    String vehicleId,
+  ) async {
+    // The key is stable across attempts and restarts for the same reservation.
+    final digest = sha256.convert(utf8.encode('scheduled-accept-v1:$id')).toString();
+    final operationKey = '${digest.substring(0, 8)}-${digest.substring(8, 12)}-'
+        '8${digest.substring(13, 16)}-8${digest.substring(17, 20)}-'
+        '${digest.substring(20, 32)}';
+    final value = await _one('driver_confirm_marketplace_scheduled_commercial', {
+      'p_assignment_id': id,
+      'p_vehicle_id': vehicleId,
+      'p_idempotency_key': operationKey,
+    });
+    if (value['status'] != 'accepted' || _marketText(value['job_id']) == null) {
+      throw StateError('No se confirmó la carrera programada.');
+    }
+  }
+
   Future<void> respondToScheduledAssignment(String id, bool accept) async {
     final value = await _one(
       'driver_respond_marketplace_scheduled_assignment',

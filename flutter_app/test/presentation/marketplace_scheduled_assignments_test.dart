@@ -37,6 +37,47 @@ void main() {
     });
   }
 
+  testWidgets('sin evidencias no usa la confirmación comercial ni la de pruebas', (tester) async {
+    var called = false;
+    await tester.pumpWidget(MaterialApp(
+      home: MarketplaceScheduledAssignmentsScreen(
+        loadAssignments: () async => [{
+          ..._reservation('pending'), 'commercial_mode': true, 'commercial_ready': false,
+        }],
+        respond: (id, accept) async { called = true; },
+        confirmCommercial: (id) async { called = true; },
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final confirmation = tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Confirmar reserva'));
+    expect(confirmation.onPressed, isNull);
+    expect(called, isFalse);
+  });
+
+  testWidgets('una reserva comercial usa solo el puente real', (tester) async {
+    var called = false;
+    var oldResponse = false;
+    await tester.pumpWidget(MaterialApp(
+      home: MarketplaceScheduledAssignmentsScreen(
+        loadAssignments: () async => [{
+          ..._reservation(called ? 'accepted' : 'pending'),
+          'commercial_mode': true, 'commercial_ready': true,
+        }],
+        respond: (id, accept) async { oldResponse = true; },
+        confirmCommercial: (id) async {
+          expect(id, 'synthetic-reservation');
+          called = true;
+        },
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirmar reserva'));
+    await tester.pumpAndSettle();
+    expect(called, isTrue);
+    expect(oldResponse, isFalse);
+    expect(find.text('Confirmada'), findsOneWidget);
+  });
+
   testWidgets('un fallo de red no confirma la reserva localmente', (tester) async {
     await tester.pumpWidget(MaterialApp(
       home: MarketplaceScheduledAssignmentsScreen(
