@@ -740,7 +740,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 }
 
 class _AppShellState extends State<AppShell> {
-  int index = _marketplacePushJobId.value == null && _scheduledAssignmentPushId.value == null ? 0 : 2;
+  int index = _marketplacePushJobId.value == null ? 0 : 2;
   String? _lastAuthenticatedUserId;
   MarketplaceRegistrationReceipt? _registrationReceipt;
 
@@ -824,6 +824,7 @@ class _AppShellState extends State<AppShell> {
     _setMarketplaceJobsVisible(index == 2);
     _marketplacePushJobId.addListener(_openMarketplacePush);
     _scheduledAssignmentPushId.addListener(_openScheduledAssignmentPush);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _openScheduledAssignmentPush());
     _marketplaceDriverWorking.addListener(_refreshFloatingShortcut);
     _marketplaceAvailableJobCount.addListener(_refreshFloatingShortcut);
     _marketplaceJobsNeedAttention.addListener(_refreshFloatingShortcut);
@@ -861,7 +862,24 @@ class _AppShellState extends State<AppShell> {
   }
 
   void _openScheduledAssignmentPush() {
-    if (_scheduledAssignmentPushId.value != null && mounted) _openFloatingJobs();
+    if (_marketplacePrivateReservationsEnabled &&
+        mounted &&
+        _scheduledAssignmentPushId.value != null) {
+      unawaited(_routeAuthenticatedScheduledAssignmentPush());
+    }
+  }
+
+  Future<void> _routeAuthenticatedScheduledAssignmentPush() async {
+    final client = Supabase.instance.client;
+    final user = client.auth.currentUser?.id;
+    final pending = _scheduledAssignmentPushId.value;
+    if (user == null || pending == null) return;
+    if (!await MarketplaceService(client).scheduledAssignmentsReady()) return;
+    if (mounted &&
+        client.auth.currentUser?.id == user &&
+        _scheduledAssignmentPushId.value == pending) {
+      _openFloatingJobs();
+    }
   }
 
   void _openMarketplacePush() {
@@ -909,10 +927,13 @@ class _AppShellState extends State<AppShell> {
           index = appShellIndexAfterAuthentication(
             currentIndex: index,
             marketplaceJobId: _marketplacePushJobId.value,
-            returnToJobs: store.consumeJobsLoginIntent() || _scheduledAssignmentPushId.value != null,
+            returnToJobs: store.consumeJobsLoginIntent(),
           );
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) _setMarketplaceJobsVisible(index == 2);
+            if (mounted) {
+              _setMarketplaceJobsVisible(index == 2);
+              _openScheduledAssignmentPush();
+            }
           });
         }
         if (_registrationReceipt?.userId != authenticatedUserId) _registrationReceipt = null;
