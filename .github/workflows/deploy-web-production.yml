@@ -134,6 +134,7 @@ jobs:
           flutter build web \
             --release \
             --base-href "/tuktuk/app/" \
+            --dart-define=TUKTUK_PRIVATE_RESERVATIONS_ENABLED=true \
             --output "$BUILD_DIR" \
             --no-tree-shake-icons
 
