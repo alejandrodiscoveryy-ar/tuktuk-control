@@ -5433,7 +5433,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(16),
         children: [
-          if (scope == 'scheduled') ...[
+          if (scope == 'scheduled' && _marketplacePrivateReservationsEnabled) ...[
             GlassCard(
               child: ListTile(
                 key: const ValueKey('work-private-scheduled-assignments'),

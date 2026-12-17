@@ -1,5 +1,10 @@
 part of '../main.dart';
 
+// Preview only: do not surface reservations before the financial bridge is validated.
+const _marketplacePrivateReservationsEnabled = bool.fromEnvironment(
+  'TUKTUK_PRIVATE_RESERVATIONS_ENABLED',
+);
+
 /// This screen reads only the signed-in driver's private reservations. It is
 /// loaded on demand, separate from the live jobs poller and the GPS lifecycle.
 class MarketplaceScheduledAssignmentsScreen extends StatefulWidget {
