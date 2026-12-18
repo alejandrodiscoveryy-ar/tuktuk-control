@@ -77,17 +77,22 @@ void main() {
     );
   });
 
-  test('la ruta de reserva mantiene contraste nocturno sin borde grueso', () {
-    expect(MarketplaceReservationRouteStyle.color.toARGB32(), 0xFFFFD54A);
-    expect(MarketplaceReservationRouteStyle.emissiveStrength, 1.0);
-    expect(MarketplaceReservationRouteStyle.strokeWidth, 3.5);
-    expect(MarketplaceReservationRouteStyle.outlineWidth -
-        MarketplaceReservationRouteStyle.strokeWidth, lessThanOrEqualTo(1.0));
+  test('todos los recorridos mantienen contraste nocturno sin borde grueso', () {
+    expect(MarketplaceRouteVisualStyle.color.toARGB32(), 0xFFFFD54A);
+    expect(MarketplaceRouteVisualStyle.emissiveStrength, 1.0);
+    expect(MarketplaceRouteVisualStyle.strokeWidth, 3.5);
+    expect(MarketplaceRouteVisualStyle.pickupColor.toARGB32(), 0xFF28C7FF);
+    expect(MarketplaceRouteVisualStyle.inactiveWidth, 2.5);
+    final picker = File('lib/presentation/marketplace_location_picker.dart')
+        .readAsStringSync();
+    expect(picker, contains('strokeWidth: MarketplaceRouteVisualStyle.strokeWidth'));
+    expect(MarketplaceRouteVisualStyle.outlineWidth -
+        MarketplaceRouteVisualStyle.strokeWidth, lessThanOrEqualTo(1.0));
     final renderer = File('lib/presentation/marketplace_driver_vector_map.dart')
         .readAsStringSync();
     expect(renderer, contains("'line-emissive-strength'"));
-    expect(renderer, contains('lineEmissiveStrength: widget.reservationPreview'));
-    expect(renderer, contains('borderStrokeWidth: widget.frameRoute ? .5 : 2'));
+    expect(renderer, contains('lineEmissiveStrength: MarketplaceRouteVisualStyle.emissiveStrength'));
+    expect(renderer, contains('borderStrokeWidth: MarketplaceRouteVisualStyle.borderWidth'));
   });
 
   test('la polilinea solo se publica con al menos dos puntos', () {
