@@ -5569,7 +5569,9 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     }
     return () {
       if (!mounted || !_privateReservationsReady ||
-          driverId != widget.store.user?.id) return;
+          driverId != widget.store.user?.id) {
+        return;
+      }
       unawaited(Navigator.of(context).push<void>(MaterialPageRoute<void>(
         builder: (_) => _BookingRouteScreen(
           pickup: pickup,
