@@ -483,11 +483,31 @@ MarketplaceMapPoint? _bookingPoint(Map<String, dynamic> row, String prefix) {
   final lat = double.tryParse(row['${prefix}_lat']?.toString() ?? '');
   final lon = double.tryParse(row['${prefix}_lng']?.toString() ?? '');
   if (lat == null || lon == null || !lat.isFinite || !lon.isFinite ||
-      lat < 18 || lat > 24.5 || lon < -85.5 || lon > -73) return null;
+      lat < 18 || lat > 24.5 || lon < -85.5 || lon > -73) {
+    return null;
+  }
   return MarketplaceMapPoint(
     label: _marketText(row['${prefix}_text']) ?? 'Sin dirección',
     lat: lat,
     lon: lon,
+  );
+}
+
+/// A route preview only supplies road geometry and estimated travel time.
+/// The fixed fare and commercial confirmation always come from the reservation.
+@visibleForTesting
+MarketplaceRoutePath? marketplaceReservationPath(MarketplaceRouteQuote result) {
+  if (result.routePoints.length < 2 ||
+      result.routePoints.any((p) => !p.lat.isFinite || !p.lon.isFinite ||
+          p.lat.abs() > 90 || p.lon.abs() > 180) ||
+      !result.distanceKm.isFinite || result.distanceKm <= 0 ||
+      result.durationSeconds <= 0) {
+    return null;
+  }
+  return MarketplaceRoutePath(
+    points: result.routePoints,
+    distanceKm: result.distanceKm,
+    durationSeconds: result.durationSeconds,
   );
 }
 
@@ -539,16 +559,8 @@ class _BookingRouteScreenState extends State<_BookingRouteScreen> {
           'vehicle_category_code': widget.vehicle,
         },
       ).timeout(const Duration(seconds: 15));
-      if (!active() || result.routePoints.length < 2 ||
-          result.routePoints.any((p) => !p.lat.isFinite || !p.lon.isFinite ||
-              p.lat.abs() > 90 || p.lon.abs() > 180) ||
-          !result.distanceKm.isFinite || result.distanceKm <= 0 ||
-          result.durationSeconds < 0) return;
-      setState(() => _path = MarketplaceRoutePath(
-        points: result.routePoints,
-        distanceKm: result.distanceKm,
-        durationSeconds: result.durationSeconds,
-      ));
+      if (!active()) return;
+      setState(() => _path = marketplaceReservationPath(result));
     } catch (_) {
       // Keep the two real pins. A straight line would imply a valid route.
     } finally {

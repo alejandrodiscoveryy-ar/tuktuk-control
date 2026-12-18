@@ -22,6 +22,25 @@ Map<String, dynamic> _mapped(String status) => {
 };
 
 void main() {
+  test('conserva los vértices de la ruta vial y descarta trazados inválidos', () {
+    const points = [
+      MarketplaceMapPoint(label: 'A', lat: 23.1372, lon: -82.3585),
+      MarketplaceMapPoint(label: 'Curva', lat: 23.1360, lon: -82.3584),
+      MarketplaceMapPoint(label: 'B', lat: 23.1352, lon: -82.3591),
+    ];
+    MarketplaceRouteQuote preview(List<MarketplaceMapPoint> geometry) =>
+        MarketplaceRouteQuote(distanceKm: .34, durationSeconds: 95,
+          routePoints: geometry, routeToken: 'test', prices: const {'passenger': 9999});
+    final path = marketplaceReservationPath(preview(points))!;
+    expect(path.points, orderedEquals(points));
+    expect(path.distanceKm, .34);
+    expect(path.durationSeconds, 95);
+    expect(marketplaceReservationPath(preview([points.first])), isNull);
+    expect(marketplaceReservationPath(preview([
+      points.first, const MarketplaceMapPoint(label: 'Error', lat: double.nan, lon: 0),
+    ])), isNull);
+  });
+
   for (final status in ['pending', 'accepted']) {
     testWidgets('mapa de reserva $status sin aceptar ni iniciar GPS', (tester) async {
       var answers = 0;
