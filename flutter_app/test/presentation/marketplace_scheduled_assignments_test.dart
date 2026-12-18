@@ -26,7 +26,10 @@ void main() {
         ),
       ));
       await tester.pumpAndSettle();
-      expect(find.bySemanticsLabel('Miércoles · 2030-01-02 09:30 · hora de Cuba'), findsOneWidget);
+      expect(find.text('Miércoles 2/1/2030'), findsOneWidget);
+      expect(find.text('09:30 · Cuba'), findsOneWidget);
+      expect(find.byWidgetPredicate((widget) => widget is Semantics &&
+          widget.properties.label == 'Miércoles · 2030-01-02 09:30 · hora de Cuba'), findsOneWidget);
       expect(find.text('3500 CUP'), findsOneWidget);
       expect(find.text('Pendiente de confirmar'), findsOneWidget);
       await tester.tap(find.text(accept ? 'Aceptar reserva' : 'Rechazar'));

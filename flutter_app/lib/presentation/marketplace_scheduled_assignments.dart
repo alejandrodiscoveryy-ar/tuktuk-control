@@ -156,7 +156,7 @@ class _MarketplaceScheduledAssignmentsScreenState
           if (date == null)
             Text(_pickupLabel(item))
           else
-            Semantics(label: _pickupLabel(item), excludeSemantics: true,
+            Semantics(container: true, label: _pickupLabel(item), excludeSemantics: true,
               child: Wrap(spacing: 6, runSpacing: 6, children: [
                 stamp(Icons.calendar_today_rounded,
                   '${_pickupLabel(item).split(" · ").first} ${date.day}/${date.month}/${date.year}'),
