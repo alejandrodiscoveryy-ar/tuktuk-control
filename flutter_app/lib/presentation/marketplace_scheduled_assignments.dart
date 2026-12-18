@@ -288,6 +288,23 @@ class _MarketplaceScheduledAssignmentsScreenState
   );
 }
 
+/// The accepted reservation is linked to its real job by the server.
+@visibleForTesting
+String? marketplaceScheduledJobHavanaLabel(
+  String jobId, List<Map<String, dynamic>>? rows,
+) {
+  if (rows == null) return null;
+  for (final row in rows) {
+    if (row['market_job_id'] != jobId || row['status'] != 'accepted') continue;
+    final local = _marketText(row['pickup_local']);
+    if (local == null) return null;
+    final date = DateTime.tryParse(local);
+    if (date == null || date.isUtc) return null;
+    return '${DateFormat('dd/MM/yyyy · HH:mm').format(date)} · Cuba';
+  }
+  return null;
+}
+
 // Use the server's instant for elapsed time and pickup_local for display.
 DateTime? _reservationInstant(Map<String, dynamic> row) {
   final value = DateTime.tryParse(row['pickup_at']?.toString() ?? '');
@@ -550,6 +567,9 @@ class _BookingRouteScreenState extends State<_BookingRouteScreen> {
       final maps = MarketplaceMapService(client);
       final config = _config ?? await maps.runtimeVisualConfiguration();
       if (!active() || config == null || !config.token.startsWith('pk.')) return;
+      // Web uses the same vector renderer as the normal driver map.
+      // Android retains the lightweight raster preview for GPU compatibility.
+      if (kIsWeb) mbx.MapboxOptions.setAccessToken(config.token);
       setState(() => _config = config);
       final result = await maps.route(
         origin: widget.pickup,
@@ -592,7 +612,19 @@ class _BookingRouteScreenState extends State<_BookingRouteScreen> {
                 ? Center(child: _loading
                     ? const CircularProgressIndicator()
                     : const Text('Mapa no disponible'))
-                : MarketplaceDriverRasterMap(
+                : kIsWeb
+                    ? MarketplaceDriverVectorMap(
+                        pickup: widget.pickup,
+                        destination: widget.destination,
+                        driver: null,
+                        toPickup: null,
+                        toDestination: path,
+                        goingToPickup: false,
+                        stylePath: config.stylePath,
+                        idleCenter: widget.pickup.latLng,
+                        idleZoom: 14,
+                      )
+                    : MarketplaceDriverRasterMap(
                     key: ValueKey(path != null),
                     frameRoute: true,
                     pickup: widget.pickup,
