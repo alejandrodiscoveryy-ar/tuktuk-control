@@ -77,6 +77,19 @@ void main() {
     );
   });
 
+  test('la ruta de reserva mantiene contraste nocturno sin borde grueso', () {
+    expect(MarketplaceReservationRouteStyle.color.toARGB32(), 0xFFFFD54A);
+    expect(MarketplaceReservationRouteStyle.emissiveStrength, 1.0);
+    expect(MarketplaceReservationRouteStyle.strokeWidth, 3.5);
+    expect(MarketplaceReservationRouteStyle.outlineWidth -
+        MarketplaceReservationRouteStyle.strokeWidth, lessThanOrEqualTo(1.0));
+    final renderer = File('lib/presentation/marketplace_driver_vector_map.dart')
+        .readAsStringSync();
+    expect(renderer, contains("'line-emissive-strength'"));
+    expect(renderer, contains('lineEmissiveStrength: widget.reservationPreview'));
+    expect(renderer, contains('borderStrokeWidth: widget.frameRoute ? .5 : 2'));
+  });
+
   test('la polilinea solo se publica con al menos dos puntos', () {
     expect(
       (jsonDecode(marketplaceDriverLineGeoJson([pickup])) as Map)['features'],
