@@ -1,5 +1,20 @@
 part of '../main.dart';
 
+/// Only server-confirmed, current reservations belonging to this driver can
+/// advertise the private agency feature. A null/failed read is not an offer.
+@visibleForTesting
+int marketplaceAgencyReservationCount(
+  List<Map<String, dynamic>>? rows,
+  String? driverId, {
+  bool pendingOnly = true,
+}) {
+  if (rows == null || driverId == null || driverId.isEmpty) return 0;
+  return rows.where((row) =>
+      row['driver_id'] == driverId &&
+      (row['status'] == 'pending' ||
+          (!pendingOnly && row['status'] == 'accepted'))).length;
+}
+
 String marketplaceAcceptErrorMessage(Object error) {
   final code = error.toString().toUpperCase();
   if (code.contains('MARKETPLACE_DEBT_PENDING')) {
@@ -4659,10 +4674,14 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     final bottomNavInset = MediaQuery.paddingOf(context).bottom;
     final compactBooking = onRide || _available.isNotEmpty || _scheduled.isNotEmpty ||
         _error != null || MediaQuery.sizeOf(context).height < 520;
+    final pendingAgencyCount = marketplaceAgencyReservationCount(
+      _privateAgenda, widget.store.user?.id,
+    );
+    final showAgencyShortcut = _privateReservationsReady && pendingAgencyCount > 0;
     Widget booking() => _BookingShortcut(
       key: const ValueKey('work-private-scheduled-offers'),
       compact: compactBooking,
-      count: _privateAgenda?.where((r) => r['status'] == 'pending').length,
+      count: pendingAgencyCount,
       onTap: () => unawaited(_openPrivateReservations()),
     );
     return Stack(
@@ -4670,7 +4689,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
       fit: StackFit.expand,
       children: [
         _workMapSurface(context),
-        if (_privateReservationsReady && !compactBooking)
+        if (showAgencyShortcut && !compactBooking)
           Positioned(left: 12, right: 84, bottom: bottomNavInset + 16,
             child: Align(alignment: Alignment.centerLeft, child: booking())),
         Positioned(
@@ -4680,7 +4699,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
           child: Row(
             children: [
               _workPremiumAvatar(photo),
-              if (_privateReservationsReady && compactBooking) ...[
+              if (showAgencyShortcut && compactBooking) ...[
                 const SizedBox(width: 6),
                 booking(),
               ],
@@ -5482,7 +5501,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
       final rows = await _service.scheduledAssignments();
       if (!current()) return;
       setState(() {
-        _privateAgenda = rows;
+        _privateAgenda = rows.where((row) => row['driver_id'] == actor).toList();
         _agendaFailed = false;
       });
     } catch (_) {
@@ -5630,6 +5649,9 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     final error = _scopeErrors[scope];
 
     final showAgenda = scope == 'scheduled' && _privateReservationsReady;
+    final agencyCount = marketplaceAgencyReservationCount(
+      _privateAgenda, widget.store.user?.id, pendingOnly: false,
+    );
     return RefreshIndicator(
       onRefresh: () async {
         if (showAgenda) unawaited(_reloadPrivateAgenda());
@@ -5639,7 +5661,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(16),
         children: [
-          if (showAgenda) ...[
+          if (showAgenda && agencyCount > 0) ...[
             _BookingAgenda(
               key: const ValueKey('work-private-scheduled-assignments'),
               rows: _privateAgenda,
@@ -5668,8 +5690,8 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
               ),
               const SizedBox(height: 12),
             ],
-            if (jobs.isEmpty && (!showAgenda || (_privateAgenda != null &&
-                !_privateAgenda!.any((r) => r['status'] == 'pending' || r['status'] == 'accepted'))))
+            if (jobs.isEmpty && (!showAgenda || _agendaFailed ||
+                (_privateAgenda != null && agencyCount == 0)))
               GlassCard(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 22),
