@@ -5663,6 +5663,9 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
                   child: _AssignedJobCard(
                     job: job,
                     scope: scope,
+                    scheduledCubaLabel: showAgenda
+                        ? marketplaceScheduledJobHavanaLabel(job.id, _privateAgenda)
+                        : null,
                     cancellationDetail: _cancellationDetails[job.id],
                     busy: _busyJobId == job.id ||
                         _autoEnRouteInFlight.contains(job.id),
