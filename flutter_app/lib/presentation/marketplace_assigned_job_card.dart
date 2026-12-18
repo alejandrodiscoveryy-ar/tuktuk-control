@@ -7,6 +7,7 @@ class _AssignedJobCard extends StatelessWidget {
     required this.busy,
     required this.showMap,
     this.cancellationDetail,
+    this.scheduledCubaLabel,
     this.onContact,
     this.onAdvance,
     this.onCancel,
@@ -18,6 +19,7 @@ class _AssignedJobCard extends StatelessWidget {
   final bool busy;
   final bool showMap;
   final MarketplaceJobCancellationDetail? cancellationDetail;
+  final String? scheduledCubaLabel;
   final VoidCallback? onContact;
   final VoidCallback? onAdvance;
   final VoidCallback? onCancel;
@@ -270,7 +272,7 @@ class _AssignedJobCard extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Programado: ${_marketplaceJobDateLabel(job.scheduledFor)}',
+                    'Programado: ${scheduledCubaLabel ?? '${_marketplaceJobDateLabel(job.scheduledFor)} · hora local'}',
                   ),
                 ),
               ],
