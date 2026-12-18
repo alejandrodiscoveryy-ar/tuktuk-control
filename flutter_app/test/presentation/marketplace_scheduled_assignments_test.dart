@@ -26,7 +26,7 @@ void main() {
         ),
       ));
       await tester.pumpAndSettle();
-      expect(find.text('Miércoles · 2030-01-02 09:30 · hora de Cuba'), findsOneWidget);
+      expect(find.bySemanticsLabel('Miércoles · 2030-01-02 09:30 · hora de Cuba'), findsOneWidget);
       expect(find.text('3500 CUP'), findsOneWidget);
       expect(find.text('Pendiente de confirmar'), findsOneWidget);
       await tester.tap(find.text(accept ? 'Aceptar reserva' : 'Rechazar'));
@@ -124,5 +124,47 @@ void main() {
     expect(find.text('Recogida: Origen confirmado'), findsOneWidget);
     expect(find.text('Recogida: Origen pendiente'), findsNothing);
     expect(find.text('Aceptar reserva'), findsNothing);
+  });
+
+  for (final width in [320, 360, 390, 412]) {
+    testWidgets('reserva privada a $width con texto ampliado', (tester) async {
+      await tester.binding.setSurfaceSize(Size(width.toDouble(), 680));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(MaterialApp(
+        home: MediaQuery(
+          data: MediaQueryData(textScaler: TextScaler.linear(1.4)),
+          child: MarketplaceScheduledAssignmentsScreen(
+            loadAssignments: () async => [
+              {..._reservation('pending'), 'notes': 'Entrada lateral del edificio. Llamar al llegar.',
+                'commercial_mode': true, 'commercial_ready': false},
+            ],
+            respond: (_, _) async {},
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('Indicaciones de la agencia'), findsOneWidget);
+      await tester.ensureVisible(find.text('Rechazar'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed, isNull);
+    });
+  }
+
+  testWidgets('recogida confirmada próxima con hora absoluta', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: MarketplaceScheduledAssignmentsScreen(
+        confirmedOnly: true,
+        loadAssignments: () async => [
+          {..._reservation('accepted'), 'pickup_at':
+            DateTime.now().toUtc().add(const Duration(minutes: 20)).toIso8601String()},
+        ],
+        respond: (_, _) async {},
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Próxima · en'), findsOneWidget);
+    expect(find.text('Aceptar reserva'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }

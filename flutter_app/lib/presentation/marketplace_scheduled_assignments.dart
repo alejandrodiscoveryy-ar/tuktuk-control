@@ -117,43 +117,94 @@ class _MarketplaceScheduledAssignmentsScreenState
     final commercialReady = item['commercial_ready'] == true;
     final canAccept = !commercial ||
         (commercialReady && widget.confirmCommercial != null);
-    return GlassCard(
+    final tone = switch (status) {
+      'accepted' => _bookingMint,
+      'pending' => _bookingGold,
+      'rejected' || 'cancelled' => _bookingCoral,
+      _ => Colors.white70,
+    };
+    final instant = _reservationInstant(item);
+    final local = _marketText(item['pickup_local']);
+    final date = local == null ? null : DateTime.tryParse(local);
+    final locked = _responding || _loading || _loadFailed;
+    Widget stop(String label, String field, Color color) => Row(children: [
+      Icon(Icons.radio_button_checked, size: 16, color: color),
+      const SizedBox(width: 10),
+      Expanded(child: Text('$label: ${_marketText(item[field]) ?? "Sin dirección"}',
+        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16))),
+    ]);
+    Widget stamp(IconData icon, String value) => DecoratedBox(
+      decoration: BoxDecoration(color: Colors.black26, borderRadius: BorderRadius.circular(10)),
+      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, color: _bookingGold, size: 18),
+          const SizedBox(width: 6),
+          Flexible(child: Text(value, style: const TextStyle(fontWeight: FontWeight.w700))),
+        ])),
+    );
+    return _BookingSurface(
       child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(statusLabel, style: const TextStyle(fontWeight: FontWeight.w700)),
-            const SizedBox(height: 6),
-            Text('Recogida: ${_marketText(item['origin_text']) ?? 'Sin dirección'}'),
-            Text('Destino: ${_marketText(item['destination_text']) ?? 'Sin dirección'}'),
-            Text(_pickupLabel(item)),
-            if (price > 0) Text('$price CUP'),
-            if (notes != null) Text(notes),
-            if (id != null && status == 'pending' && commercial && !commercialReady)
-              const Text('La agencia todavía debe confirmar los datos del viaje.'),
-            if (id != null && status == 'pending')
-              Wrap(
-                spacing: 12,
-                children: [
-                  FilledButton(
-                    key: ValueKey('scheduled-accept-$id'),
-                    onPressed: _responding || _loading || _loadFailed || !canAccept
-                        ? null
-                        : () => unawaited(_respond(id, true, commercial: commercial)),
-                    child: const Text('Aceptar reserva'),
-                  ),
-                  TextButton(
-                    key: ValueKey('scheduled-reject-$id'),
-                    onPressed: _responding || _loading || _loadFailed
-                        ? null
-                        : () => unawaited(_respond(id, false)),
-                    child: const Text('Rechazar'),
-                  ),
-                ],
-              ),
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Wrap(spacing: 10, runSpacing: 6, alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center, children: [
+              Text(statusLabel, style: TextStyle(color: tone, fontWeight: FontWeight.w800)),
+              if (price > 0) Text('$price CUP', style: const TextStyle(color: _bookingMint,
+                fontSize: 24, fontWeight: FontWeight.w900)),
+            ]),
+          const SizedBox(height: 12),
+          if (date == null)
+            Text(_pickupLabel(item))
+          else
+            Semantics(label: _pickupLabel(item), excludeSemantics: true,
+              child: Wrap(spacing: 6, runSpacing: 6, children: [
+                stamp(Icons.calendar_today_rounded,
+                  '${_pickupLabel(item).split(" · ").first} ${date.day}/${date.month}/${date.year}'),
+                stamp(Icons.access_time_rounded,
+                  '${date.hour.toString().padLeft(2, "0")}:${date.minute.toString().padLeft(2, "0")} · Cuba'),
+              ])),
+          if (status == 'accepted' && instant != null) ...[
+            const SizedBox(height: 8),
+            _BookingClock(instant),
           ],
-        ),
+          const SizedBox(height: 18),
+          stop('Recogida', 'origin_text', _bookingMint),
+          Padding(padding: const EdgeInsets.only(left: 7, top: 2, bottom: 2),
+            child: Align(alignment: Alignment.centerLeft,
+              child: Container(width: 2, height: 18, color: Colors.white38))),
+          stop('Destino', 'destination_text', _bookingGold),
+          if (notes != null) ...[
+            const Divider(height: 26, color: Colors.white24),
+            const Text('Indicaciones de la agencia',
+              style: TextStyle(color: _bookingGold, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 4),
+            Text(notes),
+          ],
+          if (id != null && status == 'pending') ...[
+            const SizedBox(height: 16),
+            if (commercial && !commercialReady)
+              const Padding(padding: EdgeInsets.only(bottom: 10),
+                child: Text('La agencia todavía debe confirmar los datos del viaje.',
+                  style: TextStyle(color: _bookingGold))),
+            FilledButton(
+              key: ValueKey('scheduled-accept-$id'),
+              style: FilledButton.styleFrom(minimumSize: const Size(0, 50),
+                backgroundColor: _bookingMint, foregroundColor: const Color(0xFF092722),
+                disabledForegroundColor: Colors.white70, disabledBackgroundColor: Colors.white12),
+              onPressed: locked || !canAccept ? null
+                  : () => unawaited(_respond(id, true, commercial: commercial)),
+              child: const Text('Aceptar reserva', textAlign: TextAlign.center),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton(
+              key: ValueKey('scheduled-reject-$id'),
+              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48),
+                foregroundColor: _bookingCoral, side: const BorderSide(color: _bookingCoral)),
+              onPressed: locked ? null : () => unawaited(_respond(id, false)),
+              child: const Text('Rechazar'),
+            ),
+          ],
+        ]),
       ),
     );
   }
@@ -195,4 +246,193 @@ class _MarketplaceScheduledAssignmentsScreenState
       ),
     ),
   );
+}
+
+// Use the server's instant for elapsed time and pickup_local for display.
+DateTime? _reservationInstant(Map<String, dynamic> row) {
+  final value = DateTime.tryParse(row['pickup_at']?.toString() ?? '');
+  return value != null && value.isUtc ? value : null;
+}
+
+const _bookingGold = Color(0xFFFFCF79);
+const _bookingMint = Color(0xFF51E6BD);
+const _bookingBlue = Color(0xFF8BCCFF);
+const _bookingCoral = Color(0xFFFFA69D);
+
+class _BookingSurface extends StatelessWidget {
+  const _BookingSurface({required this.child, this.onTap});
+  final Widget child;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(20);
+    return Material(
+      color: const Color(0xFF10232F),
+      borderRadius: radius,
+      clipBehavior: Clip.antiAlias,
+      elevation: 5,
+      shadowColor: Colors.black54,
+      child: Ink(
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft, end: Alignment.bottomRight,
+            colors: [Color(0xFF193643), Color(0xFF101C29)],
+          ),
+          borderRadius: radius,
+          border: Border.all(color: _bookingGold.withValues(alpha: .32)),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          child: Stack(children: [
+            const Positioned(right: -14, top: -16, child: IgnorePointer(
+              child: ExcludeSemantics(child: Icon(Icons.calendar_month_rounded,
+                size: 106, color: Color(0x0EFFFFFF))),
+            )),
+            DefaultTextStyle.merge(style: const TextStyle(color: Colors.white), child: child),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _BookingClock extends StatefulWidget {
+  const _BookingClock(this.at);
+  final DateTime at;
+  @override
+  State<_BookingClock> createState() => _BookingClockState();
+}
+
+class _BookingClockState extends State<_BookingClock> {
+  Timer? _timer;
+  @override
+  void initState() {
+    super.initState();
+    _schedule();
+  }
+
+  @override
+  void didUpdateWidget(_BookingClock oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.at != widget.at) _schedule();
+  }
+
+  void _schedule() {
+    _timer?.cancel();
+    final ms = widget.at.difference(DateTime.now()).inMilliseconds;
+    if (ms <= 0) return;
+    _timer = Timer(Duration(milliseconds: (ms - 1) % 60000 + 1), () {
+      if (!mounted) return;
+      setState(() {});
+      _schedule();
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final mins = (widget.at.difference(DateTime.now()).inMilliseconds / 60000).ceil();
+    if (mins <= 0) return const SizedBox.shrink();
+    final soon = mins <= 30;
+    final label = mins < 60 ? '$mins min' : '${mins ~/ 60} h ${mins % 60} min';
+    return Text('${soon ? "Próxima" : "Recogida"} · en $label',
+      style: TextStyle(color: soon ? _bookingBlue : _bookingMint,
+        fontWeight: FontWeight.w700));
+  }
+}
+
+class _BookingShortcut extends StatelessWidget {
+  const _BookingShortcut({super.key, required this.count, required this.onTap, this.compact = false});
+  final int? count;
+  final VoidCallback onTap;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final pending = count ?? 0;
+    return Semantics(
+      label: compact ? 'Carreras asignadas' : null,
+      child: _BookingSurface(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            AnimatedSwitcher(
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero : const Duration(milliseconds: 280),
+              transitionBuilder: (child, animation) => ScaleTransition(
+                scale: CurvedAnimation(parent: animation, curve: Curves.easeOutBack),
+                child: child),
+              child: Badge(
+                key: ValueKey(pending),
+                isLabelVisible: pending > 0,
+                backgroundColor: const Color(0xFFC72E43),
+                textColor: Colors.white,
+                label: Text(pending > 99 ? '99+' : '$pending'),
+                child: const Icon(Icons.event_available_rounded, color: _bookingGold, size: 26),
+              ),
+            ),
+            if (!compact) ...[
+              const SizedBox(width: 13),
+              const Flexible(child: Text('Carreras asignadas', maxLines: 2,
+                overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w800))),
+              const Icon(Icons.chevron_right_rounded, color: _bookingGold, size: 20),
+            ],
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _BookingAgenda extends StatelessWidget {
+  const _BookingAgenda({super.key, required this.rows, required this.failed,
+    required this.open, required this.retry});
+  final List<Map<String, dynamic>>? rows;
+  final bool failed;
+  final void Function(bool confirmed) open;
+  final VoidCallback retry;
+
+  @override
+  Widget build(BuildContext context) {
+    final pending = rows?.where((r) => r['status'] == 'pending').length;
+    final accepted = rows?.where((r) => r['status'] == 'accepted').toList() ?? [];
+    final now = DateTime.now();
+    final upcoming = accepted.map(_reservationInstant).whereType<DateTime>()
+        .where((at) => at.isAfter(now)).toList()..sort();
+    Widget line(String label, int count, Color color, IconData icon, bool confirmed) =>
+      ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+        leading: Icon(icon, color: color),
+        minLeadingWidth: 24,
+        horizontalTitleGap: 10,
+        title: Text('$label · $count', style: TextStyle(color: color, fontWeight: FontWeight.w800)),
+        subtitle: confirmed && upcoming.isNotEmpty ? _BookingClock(upcoming.first) : null,
+        trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white70),
+        onTap: () => open(confirmed),
+      );
+    return _BookingSurface(child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Padding(padding: EdgeInsets.fromLTRB(16, 16, 16, 6),
+          child: Text('Reservas de la agencia', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
+        if (failed)
+          TextButton(onPressed: retry, child: const Text('Sin conexión con la agenda · Reintentar',
+            style: TextStyle(color: _bookingGold)))
+        else if (pending == null)
+          const Padding(padding: EdgeInsets.all(16), child: LinearProgressIndicator())
+        else ...[
+          line('Pendientes', pending, _bookingGold, Icons.schedule_rounded, false),
+          const Divider(height: 1, color: Colors.white12),
+          line('Confirmadas', accepted.length, _bookingMint, Icons.check_circle_outline, true),
+        ],
+      ],
+    ));
+  }
 }
