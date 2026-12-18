@@ -5066,13 +5066,28 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
                         ),
                       )
                     : _scheduled.isNotEmpty
-                        ? GlassCard(
-                            child: ListTile(
-                              leading:
-                                  const Icon(Icons.event_available_outlined),
-                              title: const Text('Tienes trabajos programados'),
-                              subtitle: const Text('Consulta tu agenda'),
-                              onTap: () => _openWorkPanel(1),
+                        ? _BookingSurface(
+                            onTap: () => _openWorkPanel(1),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 10,
+                              ),
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.event_available_rounded,
+                                    color: _bookingGold, size: 24),
+                                  const SizedBox(width: 10),
+                                  Expanded(child: Text(
+                                    _scheduled.length == 1
+                                        ? '1 trabajo programado'
+                                        : '${_scheduled.length} trabajos programados',
+                                    style: const TextStyle(fontSize: 15,
+                                      fontWeight: FontWeight.w800),
+                                  )),
+                                  const Icon(Icons.chevron_right_rounded,
+                                    color: _bookingGold),
+                                ],
+                              ),
                             ),
                           )
                         : GlassCard(
@@ -5542,6 +5557,31 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     });
   }
 
+  VoidCallback? _confirmedReservationMap(Map<String, dynamic>? row) {
+    if (!_privateReservationsReady || row == null) return null;
+    final driverId = _marketText(row['driver_id']);
+    final pickup = _bookingPoint(row, 'origin');
+    final destination = _bookingPoint(row, 'destination');
+    if (driverId == null || driverId != widget.store.user?.id ||
+        pickup == null || destination == null ||
+        (pickup.lat == destination.lat && pickup.lon == destination.lon)) {
+      return null;
+    }
+    return () {
+      if (!mounted || !_privateReservationsReady ||
+          driverId != widget.store.user?.id) return;
+      unawaited(Navigator.of(context).push<void>(MaterialPageRoute<void>(
+        builder: (_) => _BookingRouteScreen(
+          pickup: pickup,
+          destination: destination,
+          driverId: driverId,
+          price: _marketInt(row['price_cup']),
+          vehicle: _marketText(row['vehicle_code']),
+        ),
+      )));
+    };
+  }
+
   Future<void> _openPrivateReservations({String? targetId, bool confirmedOnly = false}) async {
     if (_privateReservationScreenOpen || !_privateReservationsReady) return;
     _privateReservationScreenOpen = true;
@@ -5658,9 +5698,15 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
               )
             else
               ...jobs.map(
-                (job) => Padding(
+                (job) {
+                  final reservation = showAgenda && _privateReservationsReady
+                      ? marketplaceAcceptedReservationForJob(job.id, _privateAgenda)
+                      : null;
+                  return Padding(
                   padding: const EdgeInsets.only(bottom: 12),
                   child: _AssignedJobCard(
+                    agencyReservation: reservation != null,
+                    onPreview: _confirmedReservationMap(reservation),
                     job: job,
                     scope: scope,
                     scheduledCubaLabel: showAgenda
@@ -5693,7 +5739,8 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
                         ? () => _rateHistoryJob(job)
                         : null,
                   ),
-                ),
+                );
+                },
               ),
             if (scope == 'history' && _historyMoreError != null)
               Text(_historyMoreError!),
@@ -5715,6 +5762,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
 // Customer requirements must stay visible before acceptance and during the ride.
 class _CustomerServiceSpecifications extends StatelessWidget {
   const _CustomerServiceSpecifications({
+    this.compact = false,
     this.notes,
     this.passengers,
     this.weight,
@@ -5729,6 +5777,7 @@ class _CustomerServiceSpecifications extends StatelessWidget {
     this.stopCount,
   });
 
+  final bool compact;
   final String? notes;
   final int? passengers;
   final double? weight, volume, length, width, height;
@@ -5758,6 +5807,22 @@ class _CustomerServiceSpecifications extends StatelessWidget {
     ];
     final comment = notes?.trim() ?? '';
     if (lines.isEmpty && comment.isEmpty) return const SizedBox.shrink();
+    if (compact) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (lines.isNotEmpty)
+            Text(lines.join(' · '), style: const TextStyle(fontSize: 13)),
+          if (comment.isNotEmpty) ...[
+            const SizedBox(height: 5),
+            const Text('Notas del cliente', style: TextStyle(
+              color: _bookingGold, fontSize: 12, fontWeight: FontWeight.w800)),
+            Text(comment, key: const ValueKey('work-customer-notes'),
+              style: const TextStyle(fontSize: 13), softWrap: true),
+          ],
+        ]),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Container(
