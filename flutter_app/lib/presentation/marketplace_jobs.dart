@@ -583,6 +583,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     }
 
     if (state == AppLifecycleState.resumed) {
+      if (!_privateReservationScreenOpen) unawaited(_reloadPrivateAgenda());
       if (widget.isVisible && _workMapVisual == null) unawaited(_prepareWorkMap());
       _refreshAvailability();
       unawaited(_sendPresenceHeartbeat());
@@ -3839,6 +3840,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
       _workDrawerOpen = false;
       _workPanelIndex = panel;
     });
+    if (panel == 1) unawaited(_reloadPrivateAgenda());
     if (panel == 3) unawaited(_loadRatings(force: true));
   }
 
@@ -4644,11 +4646,22 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
       powerSaving: _powerSaving,
     );
     final bottomNavInset = MediaQuery.paddingOf(context).bottom;
+    final compactBooking = onRide || _available.isNotEmpty || _scheduled.isNotEmpty ||
+        _error != null || MediaQuery.sizeOf(context).height < 520;
+    Widget booking() => _BookingShortcut(
+      key: const ValueKey('work-private-scheduled-offers'),
+      compact: compactBooking,
+      count: _privateAgenda?.where((r) => r['status'] == 'pending').length,
+      onTap: () => unawaited(_openPrivateReservations()),
+    );
     return Stack(
       key: const ValueKey('tuktuk-work-map-home'),
       fit: StackFit.expand,
       children: [
         _workMapSurface(context),
+        if (_privateReservationsReady && !compactBooking)
+          Positioned(left: 12, right: 84, bottom: bottomNavInset + 16,
+            child: Align(alignment: Alignment.centerLeft, child: booking())),
         Positioned(
           left: 12,
           right: 12,
@@ -4656,6 +4669,10 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
           child: Row(
             children: [
               _workPremiumAvatar(photo),
+              if (_privateReservationsReady && compactBooking) ...[
+                const SizedBox(width: 6),
+                booking(),
+              ],
               const SizedBox(width: 10),
               Expanded(
                 child: Align(
@@ -5101,7 +5118,10 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
               ),
               IconButton(
                 tooltip: 'Actualizar',
-                onPressed: () => unawaited(_load()),
+                onPressed: () {
+                  if (panel == 1) unawaited(_reloadPrivateAgenda());
+                  unawaited(_load());
+                },
                 icon: const Icon(Icons.refresh_rounded),
               ),
             ],
@@ -5185,16 +5205,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     if (_workPanelIndex >= 0) {
       return _workNonMapSafeArea(_buildWorkPanel(context));
     }
-    if (!_privateReservationsReady) return _buildWorkMapHome(context);
-    return Column(children: [
-      ListTile(
-        key: const ValueKey('work-private-scheduled-offers'),
-        leading: const Icon(Icons.event_outlined),
-        title: const Text('Carreras asignadas'),
-        onTap: () => unawaited(_openPrivateReservations()),
-      ),
-      Expanded(child: _buildWorkMapHome(context)),
-    ]);
+    return _buildWorkMapHome(context);
   }
 
   Future<void> _signInFromJobs() async {
@@ -5431,6 +5442,32 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     );
   }
 
+  List<Map<String, dynamic>>? _privateAgenda;
+  bool _agendaFailed = false;
+  int _agendaRevision = 0;
+
+  Future<void> _reloadPrivateAgenda() async {
+    if (!mounted || !_privateReservationsReady || !widget.isVisible) return;
+    final actor = _privateReservationsApprovedUser;
+    final revision = ++_agendaRevision;
+    bool current() => mounted && revision == _agendaRevision &&
+        _privateReservationsReady && actor == widget.store.user?.id;
+    try {
+      final rows = await _service.scheduledAssignments();
+      if (!current()) return;
+      setState(() {
+        _privateAgenda = rows;
+        _agendaFailed = false;
+      });
+    } catch (_) {
+      if (!current()) return;
+      setState(() {
+        _privateAgenda = null;
+        _agendaFailed = true;
+      });
+    }
+  }
+
   bool _privateReservationScreenOpen = false;
   String? _privateReservationsApprovedUser;
   int _privateReservationAccessRequest = 0;
@@ -5448,9 +5485,14 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
 
   Future<bool> _verifyPrivateReservationAccess({bool openPending = true}) async {
     final request = ++_privateReservationAccessRequest;
+    ++_agendaRevision;
     final user = widget.store.user?.id;
     if (_privateReservationsApprovedUser != null && mounted) {
-      setState(() => _privateReservationsApprovedUser = null);
+      setState(() {
+        _privateReservationsApprovedUser = null;
+        _privateAgenda = null;
+        _agendaFailed = false;
+      });
     }
     if (!_marketplacePrivateReservationsEnabled ||
         !widget.isVisible ||
@@ -5467,7 +5509,10 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
       return false;
     }
     setState(() => _privateReservationsApprovedUser = user);
-    if (openPending) _queueScheduledAssignmentPush();
+    if (openPending) {
+      if (_scheduledAssignmentPushId.value == null) unawaited(_reloadPrivateAgenda());
+      _queueScheduledAssignmentPush();
+    }
     return true;
   }
 
@@ -5513,7 +5558,10 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
       ));
     } finally {
       _privateReservationScreenOpen = false;
-      if (mounted) _queueScheduledAssignmentPush();
+      if (mounted) {
+        unawaited(_reloadPrivateAgenda());
+        _queueScheduledAssignmentPush();
+      }
     }
   }
 
@@ -5528,21 +5576,23 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     final loading = _loadingScopes.contains(scope);
     final error = _scopeErrors[scope];
 
+    final showAgenda = scope == 'scheduled' && _privateReservationsReady;
     return RefreshIndicator(
-      onRefresh: () => _loadScope(scope),
+      onRefresh: () async {
+        if (showAgenda) unawaited(_reloadPrivateAgenda());
+        await _loadScope(scope);
+      },
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(16),
         children: [
-          if (scope == 'scheduled' && _privateReservationsReady) ...[
-            GlassCard(
-              child: ListTile(
-                key: const ValueKey('work-private-scheduled-assignments'),
-                leading: const Icon(Icons.event_available_outlined),
-                title: const Text('Reservas asignadas por la agencia'),
-                subtitle: const Text('Revisa o responde tus reservas privadas'),
-                onTap: () => unawaited(_openPrivateReservations(confirmedOnly: true)),
-              ),
+          if (showAgenda) ...[
+            _BookingAgenda(
+              key: const ValueKey('work-private-scheduled-assignments'),
+              rows: _privateAgenda,
+              failed: _agendaFailed,
+              retry: () => unawaited(_reloadPrivateAgenda()),
+              open: (confirmed) => unawaited(_openPrivateReservations(confirmedOnly: confirmed)),
             ),
             const SizedBox(height: 12),
           ],
@@ -5565,7 +5615,8 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
               ),
               const SizedBox(height: 12),
             ],
-            if (jobs.isEmpty)
+            if (jobs.isEmpty && (!showAgenda || (_privateAgenda != null &&
+                !_privateAgenda!.any((r) => r['status'] == 'pending' || r['status'] == 'accepted'))))
               GlassCard(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 22),
