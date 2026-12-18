@@ -22,6 +22,20 @@ Map<String, dynamic> _mapped(String status) => {
 };
 
 void main() {
+  test('la agenda conserva la hora cubana de la reserva vinculada', () {
+    final rows = [
+      {..._reservation('accepted'), 'market_job_id': 'job-1',
+        'pickup_local': '2026-12-19 10:00',
+        'pickup_at': '2026-12-19T14:00:00Z'},
+      {..._reservation('cancelled'), 'market_job_id': 'job-2'},
+    ];
+    expect(marketplaceScheduledJobHavanaLabel('job-1', rows),
+      '19/12/2026 · 10:00 · Cuba');
+    expect(marketplaceScheduledJobHavanaLabel('job-2', rows), isNull);
+    expect(marketplaceScheduledJobHavanaLabel('other', rows), isNull);
+    expect(marketplaceScheduledJobHavanaLabel('job-1', null), isNull);
+  });
+
   test('conserva los vértices de la ruta vial y descarta trazados inválidos', () {
     const points = [
       MarketplaceMapPoint(label: 'A', lat: 23.1372, lon: -82.3585),
