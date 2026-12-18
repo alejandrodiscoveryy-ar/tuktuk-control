@@ -256,8 +256,12 @@ class MarketplaceRouteMap extends StatelessWidget {
               points: route!.routePoints
                   .map((point) => point.latLng)
                   .toList(growable: false),
-              color: Colors.tealAccent,
-              strokeWidth: 5,
+              color: MarketplaceRouteVisualStyle.color,
+              strokeWidth: MarketplaceRouteVisualStyle.strokeWidth,
+              borderColor: MarketplaceRouteVisualStyle.outline.withValues(
+                alpha: MarketplaceRouteVisualStyle.outlineOpacity,
+              ),
+              borderStrokeWidth: MarketplaceRouteVisualStyle.borderWidth,
             )
           ]),
         MarkerLayer(markers: [
