@@ -213,6 +213,8 @@ class RecordStore extends ChangeNotifier {
   final Box _box = Hive.box(_recordsBox);
   final Box _maintenanceBox = Hive.box(_maintenanceRecordsBox);
   final Box _meta = Hive.box(_metaBox);
+  late final MarketplaceOwnPhotoCache marketplaceOwnPhotoCache =
+      MarketplaceOwnPhotoCache(_meta);
   final SyncQueueStore _syncQueue = SyncQueueStore();
   final SupabaseClient _supabase = Supabase.instance.client;
   late final SupabaseSyncGateway _supabaseGateway;
@@ -2438,6 +2440,8 @@ class RecordStore extends ChangeNotifier {
     }
     // A delayed push-token cleanup must not sign out a newly opened account.
     if (_disposed || _supabase.auth.currentUser?.id != currentUser?.id) return;
+    await marketplaceOwnPhotoCache.purge();
+    if (_disposed || _supabase.auth.currentUser?.id != currentUser?.id) return;
     await _supabase.auth.signOut();
     if (currentUser != null) {
       await MarketplacePromoArtworkCache(_meta).clear(currentUser.id);
@@ -2629,6 +2633,7 @@ class RecordStore extends ChangeNotifier {
         // An access decision is valid only for the account that requested it.
         if (_disposed || _supabase.auth.currentUser?.id != target.id) return false;
         conductorAppAccessState = ConductorAppAccessState.suspended;
+        unawaited(marketplaceOwnPhotoCache.purge());
         _stopAutomaticSync();
         notifyListeners();
         // El cierre local corta la sesión de esta APK/WebApp sin revocar
@@ -2687,6 +2692,7 @@ class RecordStore extends ChangeNotifier {
         _supabase.auth.currentUser?.id != authenticatedUser?.id) {
       return;
     }
+    marketplaceOwnPhotoCache.retainOwner(authenticatedUser?.id);
     if (authenticatedUser == null) {
       _resetConductorAccessRetry();
       _syncFailed = false;

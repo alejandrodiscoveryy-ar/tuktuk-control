@@ -1677,9 +1677,6 @@ class _MarketplaceOnboardingScreenState
     _googleAvatarAdoptionKey = null;
     final draft = _driverDraft..remove('driver_photo_id');
     _registrationDrafts['driver'] = draft;
-    if (_data?.driverPhotoAssetId != confirmed.driverPhotoAssetId) {
-      _savedPhotoFutures.remove(_data?.driverPhotoAssetId);
-    }
     _data = confirmed;
   }
 
@@ -1700,15 +1697,43 @@ class _MarketplaceOnboardingScreenState
 
     for (final asset in data.assets) {
       if (asset.id != assetId) continue;
-      if (!asset.isAvailable ||
-          asset.storageBucket == null ||
-          asset.storagePath == null) {
+      final owner = widget.store.user?.id;
+      final kind = data.driverPhotoAssetId == assetId
+          ? 'driver_photo'
+          : data.vehicles.any((v) => v.mainPhotoAssetId == assetId)
+              ? 'vehicle_photo'
+              : null;
+      if (owner == null || !asset.isAvailable ||
+          asset.storageBucket != 'marketplace-media' ||
+          asset.storagePath == null ||
+          !asset.storagePath!.startsWith('$owner/') ||
+          !widget.store.conductorAgencyAccessAllowed) {
         return null;
       }
-      return _savedPhotoFutures.putIfAbsent(
-        asset.id,
-        () => Supabase.instance.client.storage
-            .from(asset.storageBucket!)
+      // Preserve draft previews without persisting unconfirmed photographs.
+      if (kind == null) {
+        if (assetId != _draftDriverPhotoId && assetId != _draftVehiclePhotoId) {
+          return null;
+        }
+        if (!const ['driver_photo', 'vehicle_photo'].contains(asset.assetKind)) {
+          return null;
+        }
+        return _savedPhotoFutures.putIfAbsent(
+          'draft:$owner:$assetId:${asset.storagePath}',
+          () => Supabase.instance.client.storage
+              .from('marketplace-media')
+              .download(asset.storagePath!),
+        );
+      }
+      return widget.store.marketplaceOwnPhotoCache.load(
+        owner: owner,
+        assetId: asset.id,
+        path: asset.storagePath!,
+        kind: kind,
+        authorized: () => widget.store.conductorAgencyAccessAllowed &&
+            widget.store.user?.id == owner,
+        download: () => Supabase.instance.client.storage
+            .from('marketplace-media')
             .download(asset.storagePath!),
       );
     }
@@ -1739,6 +1764,7 @@ class _MarketplaceOnboardingScreenState
     final savedPhoto = _savedMarketplacePhoto(savedAssetId);
     if (savedPhoto != null) {
       return FutureBuilder<Uint8List>(
+        key: ObjectKey(savedPhoto),
         future: savedPhoto,
         builder: (context, snapshot) {
           if (snapshot.hasData) return image(snapshot.data!);
