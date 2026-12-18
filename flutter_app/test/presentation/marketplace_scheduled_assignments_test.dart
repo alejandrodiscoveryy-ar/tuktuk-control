@@ -22,6 +22,27 @@ Map<String, dynamic> _mapped(String status) => {
 };
 
 void main() {
+  test('el aviso privado solo cuenta pendientes del conductor conectado', () {
+    final rows = [
+      {'driver_id': 'me', 'status': 'pending'},
+      {'driver_id': 'other', 'status': 'pending'},
+      {'driver_id': 'me', 'status': 'accepted'},
+      {'driver_id': 'me', 'status': 'cancelled'},
+      {'driver_id': 'me', 'status': 'expired'},
+      {'driver_id': 'me', 'status': 'rejected'},
+      {'status': 'pending'},
+    ];
+    expect(marketplaceAgencyReservationCount(rows, 'me'), 1);
+    expect(marketplaceAgencyReservationCount(rows, 'me', pendingOnly: false), 2);
+    expect(marketplaceAgencyReservationCount(rows, 'unassigned'), 0);
+    expect(marketplaceAgencyReservationCount(rows, null), 0);
+    expect(marketplaceAgencyReservationCount(null, 'me'), 0);
+    expect(marketplaceAgencyReservationCount([], 'me'), 0);
+    expect(marketplaceAgencyReservationCount([
+      {'driver_id': 'me', 'status': 'accepted'},
+    ], 'me'), 0);
+  });
+
   for (final width in [320.0, 390.0, 600.0]) {
     testWidgets('confirmada de agencia compacta a $width con acceso a mapa y cliente', (tester) async {
       await tester.binding.setSurfaceSize(Size(width, 700));
