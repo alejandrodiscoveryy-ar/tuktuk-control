@@ -1,5 +1,17 @@
 part of '../main.dart';
 
+// Consistent reservation-only appearance across vector and raster renderers.
+// Mapbox Standard night lighting otherwise darkens even opaque yellow layers.
+class MarketplaceReservationRouteStyle {
+  const MarketplaceReservationRouteStyle._();
+  static const color = Color(0xFFFFD54A);
+  static const outline = Color(0xFF324250);
+  static const strokeWidth = 3.5;
+  static const outlineWidth = 4.5;
+  static const outlineOpacity = .75;
+  static const emissiveStrength = 1.0;
+}
+
 // Vector map used exclusively by the driver for an assigned active job.
 // Coordinates and route geometries come from the existing protected gateway.
 @visibleForTesting
@@ -224,9 +236,16 @@ class _MarketplaceDriverVectorMapState
           mbx.LineLayer(
             id: '$source-outline',
             sourceId: source,
-            lineColor: 0xFF07131A,
-            lineWidth: 9,
-            lineOpacity: source == _pickupRouteSource
+            lineColor: widget.reservationPreview
+                ? MarketplaceReservationRouteStyle.outline.toARGB32()
+                : 0xFF07131A,
+            lineWidth: widget.reservationPreview
+                ? MarketplaceReservationRouteStyle.outlineWidth : 9,
+            lineCap: widget.reservationPreview ? mbx.LineCap.ROUND : null,
+            lineJoin: widget.reservationPreview ? mbx.LineJoin.ROUND : null,
+            lineOpacity: widget.reservationPreview
+                ? MarketplaceReservationRouteStyle.outlineOpacity
+                : source == _pickupRouteSource
                 ? (widget.goingToPickup ? 1.0 : 0.25)
                 : (widget.goingToPickup ? 0.25 : 1.0),
             slot: 'top',
@@ -236,8 +255,16 @@ class _MarketplaceDriverVectorMapState
           mbx.LineLayer(
             id: '$source-line',
             sourceId: source,
-            lineColor: source == _pickupRouteSource ? 0xFF28C7FF : 0xFFFFC400,
-            lineWidth: source == _pickupRouteSource
+            lineColor: widget.reservationPreview
+                ? MarketplaceReservationRouteStyle.color.toARGB32()
+                : source == _pickupRouteSource ? 0xFF28C7FF : 0xFFFFC400,
+            lineCap: widget.reservationPreview ? mbx.LineCap.ROUND : null,
+            lineJoin: widget.reservationPreview ? mbx.LineJoin.ROUND : null,
+            lineEmissiveStrength: widget.reservationPreview
+                ? MarketplaceReservationRouteStyle.emissiveStrength : null,
+            lineWidth: widget.reservationPreview
+                ? MarketplaceReservationRouteStyle.strokeWidth
+                : source == _pickupRouteSource
                 ? (widget.goingToPickup ? 6.0 : 3.0)
                 : (widget.goingToPickup ? 3.0 : 6.0),
             lineOpacity: source == _pickupRouteSource
@@ -249,10 +276,14 @@ class _MarketplaceDriverVectorMapState
       }
 
       if (widget.reservationPreview) {
-        // Explicit CSS colour on the web renderer; leave the operational
-        // map unchanged. The outline maintains contrast over light streets.
+        // Enforce the style on the WebGL layer as well as its typed Dart
+        // declaration. A bright colour alone is insufficient at night.
         await map.setStyleLayerProperty(
-          '$_destinationRouteSource-line', 'line-color', '#FFC400',
+          '$_destinationRouteSource-line', 'line-color', '#FFD54A',
+        );
+        await map.setStyleLayerProperty(
+          '$_destinationRouteSource-line', 'line-emissive-strength',
+          MarketplaceReservationRouteStyle.emissiveStrength,
         );
       }
 
@@ -359,7 +390,9 @@ class _MarketplaceDriverVectorMapState
         await map.setStyleLayerProperty(
           '$source-outline',
           'line-opacity',
-          highlighted ? 1.0 : 0.25,
+          widget.reservationPreview
+              ? MarketplaceReservationRouteStyle.outlineOpacity
+              : highlighted ? 1.0 : 0.25,
         );
         await map.setStyleLayerProperty(
           '$source-line',
@@ -369,7 +402,9 @@ class _MarketplaceDriverVectorMapState
         await map.setStyleLayerProperty(
           '$source-line',
           'line-width',
-          highlighted ? 6.0 : 3.0,
+          widget.reservationPreview
+              ? MarketplaceReservationRouteStyle.strokeWidth
+              : highlighted ? 6.0 : 3.0,
         );
       }
       final pickup = widget.pickup;
@@ -546,10 +581,16 @@ class _MarketplaceDriverRasterMapState extends State<MarketplaceDriverRasterMap>
   Polyline _line(MarketplaceRoutePath route, Color color, bool active) =>
       Polyline(
         points: route.points.map((point) => point.latLng).toList(growable: false),
-        color: color.withValues(alpha: active ? 1 : .45),
-        strokeWidth: active ? 6 : 3,
-        borderColor: const Color(0xFF07131A),
-        borderStrokeWidth: 2,
+        color: (widget.frameRoute
+            ? MarketplaceReservationRouteStyle.color : color)
+            .withValues(alpha: active ? 1 : .45),
+        strokeWidth: widget.frameRoute
+            ? MarketplaceReservationRouteStyle.strokeWidth : active ? 6 : 3,
+        borderColor: widget.frameRoute
+            ? MarketplaceReservationRouteStyle.outline.withValues(
+                alpha: MarketplaceReservationRouteStyle.outlineOpacity)
+            : const Color(0xFF07131A),
+        borderStrokeWidth: widget.frameRoute ? .5 : 2,
       );
 
   Marker _pin(MarketplaceMapPoint point, bool pickup) => Marker(
