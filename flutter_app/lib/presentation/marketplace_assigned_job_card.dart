@@ -8,6 +8,8 @@ class _AssignedJobCard extends StatelessWidget {
     required this.showMap,
     this.cancellationDetail,
     this.scheduledCubaLabel,
+    this.agencyReservation = false,
+    this.onPreview,
     this.onContact,
     this.onAdvance,
     this.onCancel,
@@ -20,6 +22,8 @@ class _AssignedJobCard extends StatelessWidget {
   final bool showMap;
   final MarketplaceJobCancellationDetail? cancellationDetail;
   final String? scheduledCubaLabel;
+  final bool agencyReservation;
+  final VoidCallback? onPreview;
   final VoidCallback? onContact;
   final VoidCallback? onAdvance;
   final VoidCallback? onCancel;
@@ -27,6 +31,16 @@ class _AssignedJobCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (scope == 'scheduled' && agencyReservation) {
+      return MarketplaceConfirmedReservationCard(
+        job: job,
+        scheduledCubaLabel: scheduledCubaLabel,
+        busy: busy,
+        onPreview: onPreview,
+        onContact: onContact,
+        onCancel: onCancel,
+      );
+    }
     final origin =
         job.originText?.trim().isNotEmpty == true ? job.originText! : 'Origen';
 
@@ -365,3 +379,145 @@ class _AssignedJobCard extends StatelessWidget {
   }
 }
 
+
+
+/// The agency's confirmed reservation keeps the same visual language as its
+/// pending card. Actions remain delegated to the assigned job screen.
+class MarketplaceConfirmedReservationCard extends StatelessWidget {
+  const MarketplaceConfirmedReservationCard({
+    super.key,
+    required this.job,
+    required this.busy,
+    this.scheduledCubaLabel,
+    this.onPreview,
+    this.onContact,
+    this.onCancel,
+  });
+
+  final MarketplaceJob job;
+  final bool busy;
+  final String? scheduledCubaLabel;
+  final VoidCallback? onPreview, onContact, onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget stop(String label, String? address, Color color, IconData icon) =>
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(icon, color: color, size: 18),
+          const SizedBox(width: 8),
+          Expanded(child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: TextStyle(fontSize: 11, color: color,
+                fontWeight: FontWeight.w700)),
+              Text(address?.trim().isNotEmpty == true ? address! : 'Sin dirección',
+                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+            ],
+          )),
+        ]);
+
+    return _BookingSurface(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Expanded(child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Reserva de agencia', style: TextStyle(
+                  color: _bookingGold, fontWeight: FontWeight.w800, fontSize: 12)),
+                SizedBox(height: 3),
+                Text('Confirmada', style: TextStyle(
+                  color: _bookingMint, fontWeight: FontWeight.w900, fontSize: 18)),
+              ],
+            )),
+            const SizedBox(width: 8),
+            Flexible(child: Text(
+              _marketplaceMoneyLabel(job.finalPrice, job.currency),
+              textAlign: TextAlign.end,
+              style: const TextStyle(color: _bookingMint, fontSize: 22,
+                fontWeight: FontWeight.w900),
+            )),
+          ]),
+          const SizedBox(height: 10),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: const Color(0xFF0C202A),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: _bookingGold.withValues(alpha: .25)),
+            ),
+            child: Padding(padding: const EdgeInsets.all(10),
+              child: Row(children: [
+                const Icon(Icons.event_available_rounded, color: _bookingGold, size: 22),
+                const SizedBox(width: 8),
+                Expanded(child: Text(
+                  scheduledCubaLabel ??
+                    (job.scheduledFor == null ? 'Horario no disponible'
+                      : '${_marketplaceJobDateLabel(job.scheduledFor)} · hora local'),
+                  style: const TextStyle(color: _bookingGold, fontSize: 15,
+                    fontWeight: FontWeight.w800),
+                )),
+              ]),
+            ),
+          ),
+          const SizedBox(height: 12),
+          stop('Recogida', job.originText, _bookingMint, Icons.trip_origin_rounded),
+          Padding(padding: const EdgeInsets.only(left: 8, top: 2, bottom: 2),
+            child: Align(alignment: Alignment.centerLeft,
+              child: Container(width: 2, height: 12, color: Colors.white30))),
+          stop('Destino', job.destinationText, _bookingCoral, Icons.location_on_outlined),
+          const SizedBox(height: 8),
+          if (onPreview != null)
+            OutlinedButton.icon(
+              key: ValueKey('confirmed-reservation-map-${job.id}'),
+              onPressed: busy ? null : onPreview,
+              icon: const Icon(Icons.route_rounded),
+              label: const Text('Ver recorrido en el mapa'),
+              style: OutlinedButton.styleFrom(foregroundColor: _bookingGold,
+                minimumSize: const Size(0, 46),
+                side: BorderSide(color: _bookingGold.withValues(alpha: .65))),
+            ),
+          if (onContact != null)
+            FilledButton.icon(
+              onPressed: busy ? null : onContact,
+              icon: const Icon(Icons.contact_phone_rounded),
+              label: const Text('Contactar cliente'),
+              style: FilledButton.styleFrom(backgroundColor: _bookingMint,
+                foregroundColor: const Color(0xFF092722),
+                minimumSize: const Size(0, 46)),
+            ),
+          const SizedBox(height: 8),
+          Text(_marketplaceJobServiceLabel(job.serviceCode),
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
+          _RidePaymentLabel(
+            key: ValueKey('work-assigned-payment-${job.id}'),
+            method: job.ridePaymentMethod,
+          ),
+          _CustomerServiceSpecifications(
+            compact: true,
+            notes: job.customerNotes, passengers: job.passengerCount,
+            weight: job.cargoWeightKg, volume: job.cargoVolumeM3,
+            length: job.cargoLengthCm, width: job.cargoWidthCm,
+            height: job.cargoHeightCm, bodyType: job.requiredBodyType,
+            loadHelp: job.loadHelp, unloadHelp: job.unloadHelp,
+            urgent: job.urgent, stopCount: job.stopCount,
+          ),
+          const Divider(height: 20, color: Colors.white12),
+          Text(_marketplaceJobBillingLabel(job), style: const TextStyle(
+            color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w700)),
+          if (job.updatedAt != null)
+            Text('Actualizado: ${_marketplaceJobDateLabel(job.updatedAt)}',
+              style: const TextStyle(color: Colors.white60, fontSize: 11)),
+          if (onCancel != null)
+            Align(alignment: Alignment.centerRight, child: TextButton.icon(
+              onPressed: busy ? null : onCancel,
+              icon: const Icon(Icons.cancel_outlined, size: 18),
+              label: const Text('Cancelar'),
+              style: TextButton.styleFrom(foregroundColor: _bookingCoral,
+                minimumSize: const Size(0, 44)),
+            )),
+        ]),
+      ),
+    );
+  }
+}
