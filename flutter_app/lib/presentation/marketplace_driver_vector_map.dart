@@ -458,12 +458,12 @@ class MarketplaceDriverRasterMap extends StatefulWidget {
     required this.toPickup, required this.toDestination,
     required this.goingToPickup, required this.configuration,
     required this.stylePath, required this.idleCenter, required this.idleZoom,
-    this.fullBleed = false, super.key,
+    this.fullBleed = false, this.frameRoute = false, super.key,
   });
 
   final MarketplaceMapPoint? pickup, destination, driver;
   final MarketplaceRoutePath? toPickup, toDestination;
-  final bool goingToPickup, fullBleed;
+  final bool goingToPickup, fullBleed, frameRoute;
   final MarketplaceMapVisualConfiguration configuration;
   final String stylePath;
   final LatLng idleCenter;
@@ -546,6 +546,17 @@ class _MarketplaceDriverRasterMapState extends State<MarketplaceDriverRasterMap>
       mapController: _controller,
       options: MapOptions(
         initialCenter: _center, initialZoom: _zoom,
+        initialCameraFit: widget.frameRoute && widget.pickup != null && widget.destination != null
+            ? CameraFit.coordinates(
+                coordinates: [
+                  widget.pickup!.latLng,
+                  widget.destination!.latLng,
+                  ..._activeRoute.map((point) => point.latLng),
+                ],
+                padding: const EdgeInsets.fromLTRB(36, 60, 36, 50),
+                maxZoom: 17,
+              )
+            : null,
         minZoom: 3, maxZoom: 20,
         backgroundColor: const Color(0xFF13232C),
         onMapReady: () => _ready = true,
