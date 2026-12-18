@@ -22,6 +22,46 @@ Map<String, dynamic> _mapped(String status) => {
 };
 
 void main() {
+  for (final width in [320.0, 390.0, 600.0]) {
+    testWidgets('confirmada de agencia compacta a $width con acceso a mapa y cliente', (tester) async {
+      await tester.binding.setSurfaceSize(Size(width, 700));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      var map = 0;
+      var contact = 0;
+      var cancel = 0;
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: ListView(children: [
+        MarketplaceConfirmedReservationCard(
+          job: MarketplaceJob.fromMap({
+            'job_id': 'synthetic-job', 'status': 'accepted',
+            'final_price': 3500, 'currency': 'CUP', 'service_code': 'passenger',
+            'origin_text': 'Parque Central', 'destination_text': 'Hotel Nacional',
+            'customer_notes': 'Prueba de interfaz, sin viaje real',
+            'passenger_count': 1,
+          }),
+          scheduledCubaLabel: '19/12/2026 · 11:00 · Cuba',
+          busy: false,
+          onPreview: () => map++,
+          onContact: () => contact++,
+          onCancel: () => cancel++,
+        ),
+      ]))));
+      await tester.pumpAndSettle();
+      expect(find.text('Reserva de agencia'), findsOneWidget);
+      expect(find.text('Confirmada'), findsOneWidget);
+      expect(find.text('19/12/2026 · 11:00 · Cuba'), findsOneWidget);
+      expect(find.text('Parque Central'), findsOneWidget);
+      expect(find.text('Hotel Nacional'), findsOneWidget);
+      await tester.ensureVisible(find.text('Ver recorrido en el mapa'));
+      await tester.tap(find.text('Ver recorrido en el mapa'));
+      await tester.ensureVisible(find.text('Contactar cliente'));
+      await tester.tap(find.text('Contactar cliente'));
+      await tester.ensureVisible(find.text('Cancelar'));
+      await tester.tap(find.text('Cancelar'));
+      expect([map, contact, cancel], [1, 1, 1]);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   test('la agenda conserva la hora cubana de la reserva vinculada', () {
     final rows = [
       {..._reservation('accepted'), 'market_job_id': 'job-1',
@@ -34,6 +74,8 @@ void main() {
     expect(marketplaceScheduledJobHavanaLabel('job-2', rows), isNull);
     expect(marketplaceScheduledJobHavanaLabel('other', rows), isNull);
     expect(marketplaceScheduledJobHavanaLabel('job-1', null), isNull);
+    expect(marketplaceAcceptedReservationForJob('job-1', rows), same(rows.first));
+    expect(marketplaceAcceptedReservationForJob('job-2', rows), isNull);
   });
 
   test('conserva los vértices de la ruta vial y descarta trazados inválidos', () {

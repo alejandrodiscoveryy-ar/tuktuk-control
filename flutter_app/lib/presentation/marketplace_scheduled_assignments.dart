@@ -168,6 +168,9 @@ class _MarketplaceScheduledAssignmentsScreenState
             excludeFromSemantics: true,
             onTap: canPreview && !locked ? openMap : null,
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const Text('Reserva de agencia', style: TextStyle(
+                color: _bookingGold, fontSize: 12, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 4),
               Wrap(spacing: 10, runSpacing: 6, alignment: WrapAlignment.spaceBetween,
                 crossAxisAlignment: WrapCrossAlignment.center, children: [
                   Text(statusLabel, style: TextStyle(color: tone, fontWeight: FontWeight.w800)),
@@ -189,7 +192,7 @@ class _MarketplaceScheduledAssignmentsScreenState
                 const SizedBox(height: 8),
                 _BookingClock(instant),
               ],
-              const SizedBox(height: 18),
+              const SizedBox(height: 12),
               stop('Recogida', 'origin_text', _bookingMint),
               Padding(padding: const EdgeInsets.only(left: 7, top: 2, bottom: 2),
                 child: Align(alignment: Alignment.centerLeft,
@@ -293,14 +296,23 @@ class _MarketplaceScheduledAssignmentsScreenState
 String? marketplaceScheduledJobHavanaLabel(
   String jobId, List<Map<String, dynamic>>? rows,
 ) {
+  final row = marketplaceAcceptedReservationForJob(jobId, rows);
+  final local = _marketText(row?['pickup_local']);
+  if (local == null) return null;
+  final date = DateTime.tryParse(local);
+  if (date == null || date.isUtc) return null;
+  return '${DateFormat('dd/MM/yyyy · HH:mm').format(date)} · Cuba';
+}
+
+@visibleForTesting
+Map<String, dynamic>? marketplaceAcceptedReservationForJob(
+  String jobId, List<Map<String, dynamic>>? rows,
+) {
   if (rows == null) return null;
   for (final row in rows) {
-    if (row['market_job_id'] != jobId || row['status'] != 'accepted') continue;
-    final local = _marketText(row['pickup_local']);
-    if (local == null) return null;
-    final date = DateTime.tryParse(local);
-    if (date == null || date.isUtc) return null;
-    return '${DateFormat('dd/MM/yyyy · HH:mm').format(date)} · Cuba';
+    if (row['market_job_id'] == jobId && row['status'] == 'accepted') {
+      return row;
+    }
   }
   return null;
 }
@@ -429,8 +441,8 @@ class _BookingShortcut extends StatelessWidget {
               child: Badge(
                 key: ValueKey(pending),
                 isLabelVisible: pending > 0,
-                backgroundColor: const Color(0xFFC72E43),
-                textColor: Colors.white,
+                backgroundColor: _bookingGold,
+                textColor: const Color(0xFF10232F),
                 label: Text(pending > 99 ? '99+' : '$pending'),
                 child: const Icon(Icons.event_available_rounded, color: _bookingGold, size: 26),
               ),
@@ -620,6 +632,7 @@ class _BookingRouteScreenState extends State<_BookingRouteScreen> {
                         toPickup: null,
                         toDestination: path,
                         goingToPickup: false,
+                        reservationPreview: true,
                         stylePath: config.stylePath,
                         idleCenter: widget.pickup.latLng,
                         idleZoom: 14,
