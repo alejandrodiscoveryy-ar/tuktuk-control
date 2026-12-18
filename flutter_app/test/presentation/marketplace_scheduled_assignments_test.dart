@@ -132,7 +132,7 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(MaterialApp(
         home: MediaQuery(
-          data: MediaQueryData(textScaler: TextScaler.linear(1.4)),
+          data: const MediaQueryData(textScaler: TextScaler.linear(1.4)),
           child: MarketplaceScheduledAssignmentsScreen(
             loadAssignments: () async => [
               {..._reservation('pending'), 'notes': 'Entrada lateral del edificio. Llamar al llegar.',
