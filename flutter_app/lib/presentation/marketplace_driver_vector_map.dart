@@ -99,6 +99,7 @@ class MarketplaceDriverVectorMap extends StatefulWidget {
     required this.goingToPickup,
     required this.stylePath,
     this.fullBleed = false,
+    this.reservationPreview = false,
     required this.idleCenter,
     required this.idleZoom,
     super.key,
@@ -111,6 +112,7 @@ class MarketplaceDriverVectorMap extends StatefulWidget {
   final MarketplaceRoutePath? toDestination;
   final bool goingToPickup;
   final bool fullBleed;
+  final bool reservationPreview;
   final String stylePath;
   final LatLng idleCenter;
   final double idleZoom;
@@ -135,6 +137,28 @@ class _MarketplaceDriverVectorMapState
   List<MarketplaceMapPoint> get _activeRoute =>
       (widget.goingToPickup ? widget.toPickup : widget.toDestination)?.points ??
       const <MarketplaceMapPoint>[];
+
+  double _routeZoom(MarketplaceMapPoint pickup, MarketplaceMapPoint destination) {
+    if (!widget.reservationPreview) {
+      return marketplaceDriverMapZoom(
+        pickup: pickup, destination: destination,
+        driver: widget.driver, activeRoute: _activeRoute,
+      );
+    }
+    final points = [pickup, destination, ..._activeRoute];
+    final latitude = points.map((p) => p.lat).toList();
+    final longitude = points.map((p) => p.lon).toList();
+    final latSpan = max(latitude.reduce(max) - latitude.reduce(min), .0001);
+    final lonSpan = max(longitude.reduce(max) - longitude.reduce(min), .0001);
+    final size = MediaQuery.sizeOf(context);
+    // Leave space for the route panel, map markers and safe areas.
+    final width = max(120.0, size.width - 100);
+    final height = max(160.0, size.height * .58 - 90);
+    final latScale = cos((latitude.reduce(max) + latitude.reduce(min)) * pi / 360);
+    final scale = min(width * 360 / (512 * lonSpan),
+        height * 360 * latScale / (512 * latSpan));
+    return (log(scale) / log(2)).clamp(8.0, 16.0).toDouble();
+  }
 
   @override
   void didUpdateWidget(covariant MarketplaceDriverVectorMap oldWidget) {
@@ -221,6 +245,14 @@ class _MarketplaceDriverVectorMapState
                 : (widget.goingToPickup ? 0.45 : 1.0),
             slot: 'top',
           ),
+        );
+      }
+
+      if (widget.reservationPreview) {
+        // Explicit CSS colour on the web renderer; leave the operational
+        // map unchanged. The outline maintains contrast over light streets.
+        await map.setStyleLayerProperty(
+          '$_destinationRouteSource-line', 'line-color', '#FFC400',
         );
       }
 
@@ -350,11 +382,7 @@ class _MarketplaceDriverVectorMapState
               activeRoute: _activeRoute)
           : widget.idleCenter;
       final zoom = pickup != null && destination != null
-          ? marketplaceDriverMapZoom(
-              pickup: pickup,
-              destination: destination,
-              driver: widget.driver,
-              activeRoute: _activeRoute)
+          ? _routeZoom(pickup, destination)
           : widget.idleZoom;
       await map.setCamera(mbx.CameraOptions(
         center: mbx.Point(
@@ -380,11 +408,7 @@ class _MarketplaceDriverVectorMapState
             activeRoute: _activeRoute)
         : widget.idleCenter;
     final zoom = pickup != null && destination != null
-        ? marketplaceDriverMapZoom(
-            pickup: pickup,
-            destination: destination,
-            driver: widget.driver,
-            activeRoute: _activeRoute)
+        ? _routeZoom(pickup, destination)
         : widget.idleZoom;
     return Stack(
       fit: StackFit.expand,
