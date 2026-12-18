@@ -11,7 +11,80 @@ Map<String, dynamic> _reservation(String status) => {
   'price_cup': 3500,
 };
 
+Map<String, dynamic> _mapped(String status) => {
+  ..._reservation(status),
+  'driver_id': 'synthetic-driver',
+  'vehicle_code': 'tricycle',
+  'origin_lat': '23.1372',
+  'origin_lng': -82.3585,
+  'destination_lat': 23.1352,
+  'destination_lng': '-82.3591',
+};
+
 void main() {
+  test('conserva los vértices de la ruta vial y descarta trazados inválidos', () {
+    const points = [
+      MarketplaceMapPoint(label: 'A', lat: 23.1372, lon: -82.3585),
+      MarketplaceMapPoint(label: 'Curva', lat: 23.1360, lon: -82.3584),
+      MarketplaceMapPoint(label: 'B', lat: 23.1352, lon: -82.3591),
+    ];
+    MarketplaceRouteQuote preview(List<MarketplaceMapPoint> geometry) =>
+        MarketplaceRouteQuote(distanceKm: .34, durationSeconds: 95,
+          routePoints: geometry, routeToken: 'test', prices: const {'passenger': 9999});
+    final path = marketplaceReservationPath(preview(points))!;
+    expect(path.points, orderedEquals(points));
+    expect(path.distanceKm, .34);
+    expect(path.durationSeconds, 95);
+    expect(marketplaceReservationPath(preview([points.first])), isNull);
+    expect(marketplaceReservationPath(preview([
+      points.first, const MarketplaceMapPoint(label: 'Error', lat: double.nan, lon: 0),
+    ])), isNull);
+  });
+
+  for (final status in ['pending', 'accepted']) {
+    testWidgets('mapa de reserva $status sin aceptar ni iniciar GPS', (tester) async {
+      var answers = 0;
+      await tester.pumpWidget(MaterialApp(
+        home: MarketplaceScheduledAssignmentsScreen(
+          loadAssignments: () async => [_mapped(status)],
+          respond: (id, accept) async { answers++; },
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('Ver recorrido en el mapa'), findsOneWidget);
+      await tester.tap(find.text(status == 'pending'
+          ? 'Recogida: Punto de prueba A' : 'Ver recorrido en el mapa'));
+      await tester.pumpAndSettle();
+      expect(find.text('Recorrido de la reserva'), findsOneWidget);
+      expect(find.text('Destino: Punto de prueba B'), findsOneWidget);
+      expect(find.text('3500 CUP'), findsOneWidget);
+      // Without an authenticated map service, never invent a route.
+      expect(find.text('Reintentar recorrido'), findsOneWidget);
+      await tester.tap(find.text('Reintentar recorrido'));
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(answers, 0);
+      expect(find.text('Ver recorrido en el mapa'), findsOneWidget);
+    });
+  }
+
+  testWidgets('sin puntos válidos o reserva cancelada no hay mapa', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: MarketplaceScheduledAssignmentsScreen(
+        loadAssignments: () async => [
+          {..._mapped('pending'), 'origin_lat': 'NaN'},
+          {..._mapped('accepted'), 'destination_lng': null},
+          {..._mapped('accepted'), 'destination_lng': -82.3585, 'destination_lat': 23.1372},
+          _mapped('cancelled'),
+        ],
+        respond: (id, accept) async {},
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Ver recorrido en el mapa'), findsNothing);
+  });
+
   for (final accept in [true, false]) {
     testWidgets('muestra y registra la respuesta privada: $accept', (tester) async {
       var status = 'pending';

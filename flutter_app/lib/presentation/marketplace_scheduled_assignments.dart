@@ -127,6 +127,24 @@ class _MarketplaceScheduledAssignmentsScreenState
     final local = _marketText(item['pickup_local']);
     final date = local == null ? null : DateTime.tryParse(local);
     final locked = _responding || _loading || _loadFailed;
+    final pickup = _bookingPoint(item, 'origin');
+    final destination = _bookingPoint(item, 'destination');
+    final driverId = _marketText(item['driver_id']);
+    final current = status == 'pending' || status == 'accepted';
+    final canPreview = current && pickup != null && destination != null &&
+        driverId != null && (pickup.lat != destination.lat || pickup.lon != destination.lon);
+    void openMap() {
+      if (!canPreview || locked) return;
+      unawaited(Navigator.of(context).push<void>(MaterialPageRoute<void>(
+        builder: (_) => _BookingRouteScreen(
+          pickup: pickup,
+          destination: destination,
+          driverId: driverId,
+          price: price,
+          vehicle: _marketText(item['vehicle_code']),
+        ),
+      )));
+    }
     Widget stop(String label, String field, Color color) => Row(children: [
       Icon(Icons.radio_button_checked, size: 16, color: color),
       const SizedBox(width: 10),
@@ -146,33 +164,55 @@ class _MarketplaceScheduledAssignmentsScreenState
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Wrap(spacing: 10, runSpacing: 6, alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center, children: [
-              Text(statusLabel, style: TextStyle(color: tone, fontWeight: FontWeight.w800)),
-              if (price > 0) Text('$price CUP', style: const TextStyle(color: _bookingMint,
-                fontSize: 24, fontWeight: FontWeight.w900)),
+          InkWell(
+            excludeFromSemantics: true,
+            onTap: canPreview && !locked ? openMap : null,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Wrap(spacing: 10, runSpacing: 6, alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  Text(statusLabel, style: TextStyle(color: tone, fontWeight: FontWeight.w800)),
+                  if (price > 0) Text('$price CUP', style: const TextStyle(color: _bookingMint,
+                    fontSize: 24, fontWeight: FontWeight.w900)),
+                ]),
+              const SizedBox(height: 12),
+              if (date == null)
+                Text(_pickupLabel(item))
+              else
+                Semantics(container: true, label: _pickupLabel(item), excludeSemantics: true,
+                  child: Wrap(spacing: 6, runSpacing: 6, children: [
+                    stamp(Icons.calendar_today_rounded,
+                      '${_pickupLabel(item).split(" · ").first} ${date.day}/${date.month}/${date.year}'),
+                    stamp(Icons.access_time_rounded,
+                      '${date.hour.toString().padLeft(2, "0")}:${date.minute.toString().padLeft(2, "0")} · Cuba'),
+                  ])),
+              if (status == 'accepted' && instant != null) ...[
+                const SizedBox(height: 8),
+                _BookingClock(instant),
+              ],
+              const SizedBox(height: 18),
+              stop('Recogida', 'origin_text', _bookingMint),
+              Padding(padding: const EdgeInsets.only(left: 7, top: 2, bottom: 2),
+                child: Align(alignment: Alignment.centerLeft,
+                  child: Container(width: 2, height: 18, color: Colors.white38))),
+              stop('Destino', 'destination_text', _bookingCoral),
             ]),
-          const SizedBox(height: 12),
-          if (date == null)
-            Text(_pickupLabel(item))
-          else
-            Semantics(container: true, label: _pickupLabel(item), excludeSemantics: true,
-              child: Wrap(spacing: 6, runSpacing: 6, children: [
-                stamp(Icons.calendar_today_rounded,
-                  '${_pickupLabel(item).split(" · ").first} ${date.day}/${date.month}/${date.year}'),
-                stamp(Icons.access_time_rounded,
-                  '${date.hour.toString().padLeft(2, "0")}:${date.minute.toString().padLeft(2, "0")} · Cuba'),
-              ])),
-          if (status == 'accepted' && instant != null) ...[
-            const SizedBox(height: 8),
-            _BookingClock(instant),
-          ],
-          const SizedBox(height: 18),
-          stop('Recogida', 'origin_text', _bookingMint),
-          Padding(padding: const EdgeInsets.only(left: 7, top: 2, bottom: 2),
-            child: Align(alignment: Alignment.centerLeft,
-              child: Container(width: 2, height: 18, color: Colors.white38))),
-          stop('Destino', 'destination_text', _bookingGold),
+          ),
+          if (canPreview)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                key: ValueKey('scheduled-map-$id'),
+                onPressed: locked ? null : openMap,
+                icon: const Icon(Icons.route_rounded),
+                label: const Text('Ver recorrido en el mapa'),
+                style: TextButton.styleFrom(foregroundColor: _bookingGold,
+                  minimumSize: const Size(0, 48)),
+              ),
+            )
+          else if (current)
+            const Padding(padding: EdgeInsets.only(top: 8),
+              child: Text('Faltan puntos válidos para mostrar el recorrido.',
+                style: TextStyle(color: Colors.white70))),
           if (notes != null) ...[
             const Divider(height: 26, color: Colors.white24),
             const Text('Indicaciones de la agencia',
@@ -434,5 +474,176 @@ class _BookingAgenda extends StatelessWidget {
         ],
       ],
     ));
+  }
+}
+
+// Private offers do not have a live job yet. Only ask for geometry on tap.
+// Never use the preview price, start location tracking or create a ride.
+MarketplaceMapPoint? _bookingPoint(Map<String, dynamic> row, String prefix) {
+  final lat = double.tryParse(row['${prefix}_lat']?.toString() ?? '');
+  final lon = double.tryParse(row['${prefix}_lng']?.toString() ?? '');
+  if (lat == null || lon == null || !lat.isFinite || !lon.isFinite ||
+      lat < 18 || lat > 24.5 || lon < -85.5 || lon > -73) {
+    return null;
+  }
+  return MarketplaceMapPoint(
+    label: _marketText(row['${prefix}_text']) ?? 'Sin dirección',
+    lat: lat,
+    lon: lon,
+  );
+}
+
+/// A route preview only supplies road geometry and estimated travel time.
+/// The fixed fare and commercial confirmation always come from the reservation.
+@visibleForTesting
+MarketplaceRoutePath? marketplaceReservationPath(MarketplaceRouteQuote result) {
+  if (result.routePoints.length < 2 ||
+      result.routePoints.any((p) => !p.lat.isFinite || !p.lon.isFinite ||
+          p.lat.abs() > 90 || p.lon.abs() > 180) ||
+      !result.distanceKm.isFinite || result.distanceKm <= 0 ||
+      result.durationSeconds <= 0) {
+    return null;
+  }
+  return MarketplaceRoutePath(
+    points: result.routePoints,
+    distanceKm: result.distanceKm,
+    durationSeconds: result.durationSeconds,
+  );
+}
+
+class _BookingRouteScreen extends StatefulWidget {
+  const _BookingRouteScreen({
+    required this.pickup,
+    required this.destination,
+    required this.driverId,
+    required this.price,
+    required this.vehicle,
+  });
+
+  final MarketplaceMapPoint pickup;
+  final MarketplaceMapPoint destination;
+  final String driverId;
+  final int price;
+  final String? vehicle;
+
+  @override
+  State<_BookingRouteScreen> createState() => _BookingRouteScreenState();
+}
+
+class _BookingRouteScreenState extends State<_BookingRouteScreen> {
+  MarketplaceMapVisualConfiguration? _config;
+  MarketplaceRoutePath? _path;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    if (!_loading) setState(() => _loading = true);
+    try {
+      final client = Supabase.instance.client;
+      bool active() => mounted && client.auth.currentUser?.id == widget.driverId;
+      if (!active()) return;
+      final maps = MarketplaceMapService(client);
+      final config = _config ?? await maps.runtimeVisualConfiguration();
+      if (!active() || config == null || !config.token.startsWith('pk.')) return;
+      setState(() => _config = config);
+      final result = await maps.route(
+        origin: widget.pickup,
+        destination: widget.destination,
+        pricing: {
+          'service_code': 'passenger',
+          'vehicle_category_code': widget.vehicle,
+        },
+      ).timeout(const Duration(seconds: 15));
+      if (!active()) return;
+      setState(() => _path = marketplaceReservationPath(result));
+    } catch (_) {
+      // Keep the two real pins. A straight line would imply a valid route.
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final config = _config;
+    final path = _path;
+    final height = MediaQuery.sizeOf(context).height;
+    Widget address(String label, MarketplaceMapPoint point, Color color) =>
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(Icons.location_on_rounded, color: color, size: 22),
+            const SizedBox(width: 8),
+            Expanded(child: Text('$label: ${point.label}',
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
+          ]),
+        );
+    return Scaffold(
+      appBar: AppBar(title: const Text('Recorrido de la reserva')),
+      body: SafeArea(
+        child: Column(children: [
+          Expanded(
+            child: config == null
+                ? Center(child: _loading
+                    ? const CircularProgressIndicator()
+                    : const Text('Mapa no disponible'))
+                : MarketplaceDriverRasterMap(
+                    key: ValueKey(path != null),
+                    frameRoute: true,
+                    pickup: widget.pickup,
+                    destination: widget.destination,
+                    driver: null,
+                    toPickup: null,
+                    toDestination: path,
+                    goingToPickup: false,
+                    configuration: config,
+                    stylePath: config.stylePath,
+                    idleCenter: widget.pickup.latLng,
+                    idleZoom: 14,
+                  ),
+          ),
+          if (_loading) const LinearProgressIndicator(),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: height * .4),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(14),
+              child: _BookingSurface(child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Wrap(spacing: 12, runSpacing: 6, alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center, children: [
+                    if (path != null)
+                      Text('${path.distanceKm.toStringAsFixed(2).replaceAll(".", ",")} km · '
+                          '${max(1, (path.durationSeconds / 60).ceil())} min aprox.',
+                        style: const TextStyle(color: _bookingGold, fontSize: 17, fontWeight: FontWeight.w800))
+                    else if (_loading)
+                      const Text('Buscando recorrido…')
+                    else
+                      TextButton.icon(
+                        onPressed: _load,
+                        icon: const Icon(Icons.refresh_rounded),
+                        label: const Text('Reintentar recorrido'),
+                        style: TextButton.styleFrom(foregroundColor: _bookingGold),
+                      ),
+                    if (widget.price > 0)
+                      Text('${widget.price} CUP', style: const TextStyle(
+                        color: _bookingMint, fontSize: 20, fontWeight: FontWeight.w900)),
+                  ]),
+                  if (!_loading && path == null && config != null)
+                    const Text('No se pudo calcular la ruta. Se muestran los dos puntos.'),
+                  address('Recogida', widget.pickup, _bookingMint),
+                  address('Destino', widget.destination, _bookingCoral),
+                ]),
+              )),
+            ),
+          ),
+        ]),
+      ),
+    );
   }
 }
