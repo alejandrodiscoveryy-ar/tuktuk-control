@@ -138,7 +138,7 @@ void main() {
               {..._reservation('pending'), 'notes': 'Entrada lateral del edificio. Llamar al llegar.',
                 'commercial_mode': true, 'commercial_ready': false},
             ],
-            respond: (_, _) async {},
+            respond: (id, accept) async {},
           ),
         ),
       ));
@@ -159,7 +159,7 @@ void main() {
           {..._reservation('accepted'), 'pickup_at':
             DateTime.now().toUtc().add(const Duration(minutes: 20)).toIso8601String()},
         ],
-        respond: (_, _) async {},
+        respond: (id, accept) async {},
       ),
     ));
     await tester.pumpAndSettle();
