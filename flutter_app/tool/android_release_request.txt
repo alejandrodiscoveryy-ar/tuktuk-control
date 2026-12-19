@@ -1,2 +1,2 @@
-29
-# Release 1.1.4 (29): approved compilation after stable WebApp, welcome credit, sync recovery and GPS validation. Signed AAB only after successful web production of the exact main commit. No automatic Google Play publication.
+30
+# Release 1.1.5 (30): approved signed Android compilation after WebApp validation; private reservations, route previews, unified luminous route styling and previous stability fixes. Signed AAB only after successful web production of the exact main commit. No automatic Google Play publication.
