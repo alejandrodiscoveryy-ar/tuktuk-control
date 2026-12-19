@@ -371,6 +371,27 @@ class _AppUpdateGateState extends State<AppUpdateGate>
 
 enum _PlayUpdateState { checking, available, current, unavailable }
 
+Future<String?> _readConductorWebBuildNumber() async {
+  const embedded = String.fromEnvironment('TUKTUK_WEB_BUILD_NUMBER');
+  final digits = RegExp(r'^[1-9][0-9]*$');
+  if (digits.hasMatch(embedded)) return embedded;
+
+  // Flutter generates this fallback for manual/preview builds as well.
+  try {
+    final response = await http
+        .get(Uri.base.resolve('version.json'),
+            headers: const {'Cache-Control': 'no-cache'})
+        .timeout(const Duration(seconds: 5));
+    if (response.statusCode != 200) return null;
+    final metadata = jsonDecode(response.body);
+    if (metadata is! Map) return null;
+    final number = metadata['build_number']?.toString() ?? '';
+    return digits.hasMatch(number) ? number : null;
+  } catch (_) {
+    return null;
+  }
+}
+
 /// Uses Google Play's availability for this install, not a public version number.
 class ConductorPlayUpdateCard extends StatefulWidget {
   const ConductorPlayUpdateCard({
@@ -378,10 +399,12 @@ class ConductorPlayUpdateCard extends StatefulWidget {
     this.isWeb = kIsWeb,
     this.platform,
     this.launch = launchUrl,
+    this.readWebBuild = _readConductorWebBuildNumber,
   });
 
   final bool isWeb;
   final TargetPlatform? platform;
+  final Future<String?> Function() readWebBuild;
   final Future<bool> Function(
     Uri, {
     LaunchMode mode,
@@ -397,6 +420,7 @@ class _ConductorPlayUpdateCardState extends State<ConductorPlayUpdateCard>
   static const _package = 'com.alejandrocruz.tuktukcontrol';
   static const _accent = Color(0xFF2DD4A3);
   late final Future<_InstalledAppVersion?> _version;
+  late final Future<String?> _webBuild;
   _PlayUpdateState _status = _PlayUpdateState.checking;
   int _checkGeneration = 0;
   bool get _androidDevice =>
@@ -410,6 +434,8 @@ class _ConductorPlayUpdateCardState extends State<ConductorPlayUpdateCard>
       WidgetsBinding.instance.addObserver(this);
       _version = _readInstalledAppVersion();
       unawaited(_check());
+    } else {
+      _webBuild = widget.readWebBuild();
     }
   }
 
@@ -486,18 +512,29 @@ class _ConductorPlayUpdateCardState extends State<ConductorPlayUpdateCard>
     final available = _android && _status == _PlayUpdateState.available;
     final installAndroid = widget.isWeb && _androidDevice;
     final canOpenPlay = available || installAndroid;
-    final statusText = !_android
-        ? installAndroid ? 'Versión web' : 'Versión web · Google Play solo en Android'
-        : switch (_status) {
-            _PlayUpdateState.checking => 'Comprobando en Google Play…',
-            _PlayUpdateState.available => 'Actualización disponible',
-            _PlayUpdateState.current => 'Estás al día',
-            _PlayUpdateState.unavailable => 'No se pudo comprobar en Google Play',
-          };
+    final statusText = switch (_status) {
+      _PlayUpdateState.checking => 'Comprobando en Google Play…',
+      _PlayUpdateState.available => 'Actualización disponible',
+      _PlayUpdateState.current => 'Al día',
+      _PlayUpdateState.unavailable => 'No se pudo comprobar en Google Play',
+    };
+    final actionColor = Theme.of(context).brightness == Brightness.dark
+        ? const Color(0xFF63E6BE)
+        : const Color(0xFF0A6149);
     final action = canOpenPlay
-        ? TextButton(
-            onPressed: _openPlayStore,
-            child: Text(installAndroid ? 'Instalar en Android' : 'Actualizar'),
+        ? Tooltip(
+            message: installAndroid ? 'Instalar en Android' : 'Actualizar en Google Play',
+            child: TextButton(
+              onPressed: _openPlayStore,
+              style: TextButton.styleFrom(
+                foregroundColor: actionColor,
+                backgroundColor: actionColor.withValues(alpha: 0.14),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                minimumSize: const Size(64, 40),
+                tapTargetSize: MaterialTapTargetSize.padded,
+              ),
+              child: Text(installAndroid ? 'Instalar' : 'Actualizar'),
+            ),
           )
         : _android && _status == _PlayUpdateState.unavailable
             ? IconButton(
@@ -532,7 +569,20 @@ class _ConductorPlayUpdateCardState extends State<ConductorPlayUpdateCard>
             ),
             title: const Text('Actualización'),
             subtitle: !_android
-                ? Text(statusText)
+                ? FutureBuilder<String?>(
+                    future: _webBuild,
+                    builder: (context, snapshot) {
+                      final build = snapshot.data;
+                      return Text(
+                        build != null
+                            ? 'Compilación web $build'
+                            : snapshot.connectionState == ConnectionState.done
+                                ? 'Compilación web no disponible'
+                                : 'Consultando compilación web…',
+                        style: const TextStyle(fontSize: 13),
+                      );
+                    },
+                  )
                 : FutureBuilder<_InstalledAppVersion?>(
                     future: _version,
                     builder: (context, snapshot) {
