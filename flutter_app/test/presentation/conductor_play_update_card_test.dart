@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('com.alejandrocruz.tuktukcontrol/version');
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
