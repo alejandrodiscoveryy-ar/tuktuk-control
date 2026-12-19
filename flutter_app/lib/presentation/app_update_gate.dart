@@ -49,6 +49,22 @@ class _InstalledAppVersion {
   final int build;
 }
 
+Future<_InstalledAppVersion?> _readInstalledAppVersion() async {
+  try {
+    final raw = await _appUpdateNativeChannel
+        .invokeMapMethod<String, dynamic>('getInstalledVersion');
+    if (raw == null) return null;
+    final version = '${raw['name'] ?? ''}';
+    final build = raw['build'];
+    if (version.isNotEmpty && build is num && build > 0) {
+      return _InstalledAppVersion(name: version, build: build.toInt());
+    }
+  } catch (_) {
+    // Missing platform channel: do not show false update warnings.
+  }
+  return null;
+}
+
 class _AppUpdateRelease {
   const _AppUpdateRelease({
     required this.latestVersion,
@@ -155,22 +171,6 @@ class _AppUpdateGateState extends State<AppUpdateGate>
     return until != null && DateTime.now().isBefore(until);
   }
 
-  Future<_InstalledAppVersion?> _installedVersion() async {
-    try {
-      final raw = await _appUpdateNativeChannel
-          .invokeMapMethod<String, dynamic>('getInstalledVersion');
-      if (raw == null) return null;
-      final version = '${raw['name'] ?? ''}';
-      final build = raw['build'];
-      if (build is num && build > 0) {
-        return _InstalledAppVersion(name: version, build: build.toInt());
-      }
-    } catch (_) {
-      // Missing platform channel: do not show false update warnings.
-    }
-    return null;
-  }
-
   // Telemetría de la APK instalada, independiente de FCM y del aviso de actualización.
   // Solo registra conductores autenticados; nunca bloquea la aplicación si falla.
   Future<void> _reportInstalledVersion([_InstalledAppVersion? detected]) async {
@@ -191,7 +191,7 @@ class _AppUpdateGateState extends State<AppUpdateGate>
     _lastReportAttempt = _reportClock.elapsed;
     _lastReportSucceeded = false;
     try {
-      final installed = detected ?? await _installedVersion();
+      final installed = detected ?? await _readInstalledAppVersion();
       if (!mounted || Supabase.instance.client.auth.currentUser?.id != actor ||
           installed == null || !RegExp(r'^\d+(?:\.\d+){1,3}$').hasMatch(installed.name)) {
         return;
@@ -243,7 +243,7 @@ class _AppUpdateGateState extends State<AppUpdateGate>
     _checking = true;
     _lastCheck = now;
     try {
-      final installed = await _installedVersion();
+      final installed = await _readInstalledAppVersion();
       if (installed == null || !mounted) return;
       unawaited(_reportInstalledVersion(installed));
       try {
