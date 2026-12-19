@@ -549,8 +549,16 @@ class _ConductorPlayUpdateCardState extends State<ConductorPlayUpdateCard>
       child: LayoutBuilder(
         builder: (context, constraints) {
           final scaledTitleSize = MediaQuery.textScalerOf(context).scale(16);
+          final narrow = constraints.maxWidth < 360;
           final stackAction =
               action != null && constraints.maxWidth < 420 * scaledTitleSize / 16;
+          final hideIcon = narrow && scaledTitleSize >= 28;
+          final smallerIcon = constraints.maxWidth < 285 && scaledTitleSize >= 22;
+          const icon = _MoreSectionIcon(
+            icon: Icons.system_update_rounded,
+            color: _accent,
+          );
+          const title = Text('Actualización', maxLines: 1, softWrap: false);
           final tile = ListTile(
             key: const ValueKey('more-play-update'),
             titleTextStyle: TextStyle(
@@ -563,11 +571,16 @@ class _ConductorPlayUpdateCardState extends State<ConductorPlayUpdateCard>
             horizontalTitleGap: 18,
             minVerticalPadding: 8,
             minTileHeight: 82,
-            leading: const _MoreSectionIcon(
-              icon: Icons.system_update_rounded,
-              color: _accent,
+            leading: hideIcon
+                ? null
+                : smallerIcon
+                    ? const SizedBox.square(dimension: 52, child: FittedBox(child: icon))
+                    : icon,
+            title: const FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: title,
             ),
-            title: const Text('Actualización'),
             subtitle: !_android
                 ? FutureBuilder<String?>(
                     future: _webBuild,
