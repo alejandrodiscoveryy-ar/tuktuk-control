@@ -367,9 +367,18 @@ enum _PlayUpdateState { checking, available, current, unavailable }
 
 /// Uses Google Play's availability for this install, not a public version number.
 class ConductorPlayUpdateCard extends StatefulWidget {
-  const ConductorPlayUpdateCard({super.key, this.isWeb = kIsWeb});
+  const ConductorPlayUpdateCard({
+    super.key,
+    this.isWeb = kIsWeb,
+    this.launch = launchUrl,
+  });
 
   final bool isWeb;
+  final Future<bool> Function(
+    Uri, {
+    LaunchMode mode,
+    String? webOnlyWindowName,
+  }) launch;
 
   @override
   State<ConductorPlayUpdateCard> createState() => _ConductorPlayUpdateCardState();
@@ -430,20 +439,29 @@ class _ConductorPlayUpdateCardState extends State<ConductorPlayUpdateCard>
   }
 
   Future<void> _openPlayStore() async {
-    bool opened = false;
-    try {
-      opened = await launchUrl(
-        Uri(scheme: 'market', host: 'details', queryParameters: {'id': _package}),
-        mode: LaunchMode.externalApplication,
-      );
-    } catch (_) {
-      // Fall back to the same listing in the browser.
+    final listing = Uri.https(
+      'play.google.com',
+      '/store/apps/details',
+      {'id': _package},
+    );
+    var opened = false;
+    if (!widget.isWeb) {
+      try {
+        opened = await widget.launch(
+          Uri(scheme: 'market', host: 'details', queryParameters: {'id': _package}),
+          mode: LaunchMode.externalApplication,
+        );
+      } catch (_) {
+        // Fall back to the same listing in the browser.
+      }
     }
     if (!opened) {
       try {
-        opened = await launchUrl(
-          Uri.https('play.google.com', '/store/apps/details', {'id': _package}),
+        // On web, use HTTPS directly from the tap instead of a market:// try.
+        opened = await widget.launch(
+          listing,
           mode: LaunchMode.externalApplication,
+          webOnlyWindowName: widget.isWeb ? '_self' : null,
         );
       } catch (_) {
         // Show the error without changing the known availability.
