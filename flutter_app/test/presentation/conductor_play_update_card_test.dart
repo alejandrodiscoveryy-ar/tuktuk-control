@@ -135,6 +135,44 @@ void main() {
     expect(find.text('Compilación web 30'), findsNothing);
   });
 
+  for (final width in [360.0, 390.0]) {
+    testWidgets('Android web puts the compact CTA beside the title at $width',
+        (tester) async {
+      await tester.binding.setSurfaceSize(Size(width, 560));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.topCenter,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: ConductorPlayUpdateCard(
+                  isWeb: true,
+                  platform: TargetPlatform.android,
+                  readWebBuild: () async => '30',
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final title = tester.getRect(find.text('Actualización'));
+      final subtitle = tester.getRect(find.text('Compilación web 30'));
+      final cta = tester.getRect(find.widgetWithText(TextButton, 'Instalar'));
+      final card = tester.getRect(find.byType(GlassCard));
+      expect(cta.center.dy, closeTo(title.center.dy, 1));
+      expect(cta.left, greaterThanOrEqualTo(title.right));
+      expect(subtitle.top, greaterThanOrEqualTo(title.bottom));
+      // Default Material line metrics can use a 19px line for 13px text.
+      expect(subtitle.height, lessThanOrEqualTo(20));
+      expect(card.height, lessThanOrEqualTo(108));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final (width, textScale) in [
     (320.0, 1.5),
     (360.0, 1.5),

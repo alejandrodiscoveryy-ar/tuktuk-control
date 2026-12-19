@@ -550,15 +550,27 @@ class _ConductorPlayUpdateCardState extends State<ConductorPlayUpdateCard>
         builder: (context, constraints) {
           final scaledTitleSize = MediaQuery.textScalerOf(context).scale(16);
           final narrow = constraints.maxWidth < 360;
-          final stackAction =
-              action != null && constraints.maxWidth < 420 * scaledTitleSize / 16;
           final hideIcon = narrow && scaledTitleSize >= 28;
           final smallerIcon = constraints.maxWidth < 285 && scaledTitleSize >= 22;
+          final iconWidth = hideIcon ? 0 : smallerIcon ? 52 : 64;
+          final titleArea = constraints.maxWidth - 18 -
+              (hideIcon ? 0 : iconWidth + 18);
+          final actionFont = MediaQuery.textScalerOf(context).scale(14);
+          // Budget for the standard Roboto labels, button padding and row gap.
+          final actionBudget = canOpenPlay
+              ? max(64.0, actionFont * (installAndroid ? 3.5 : 4.5) + 28)
+              : 48.0;
+          final stackAction =
+              action != null && titleArea < scaledTitleSize * 6.375 + actionBudget + 8;
           const icon = _MoreSectionIcon(
             icon: Icons.system_update_rounded,
             color: _accent,
           );
-          const title = Text('Actualización', maxLines: 1, softWrap: false);
+          const heading = FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Text('Actualización', maxLines: 1, softWrap: false),
+          );
           final tile = ListTile(
             key: const ValueKey('more-play-update'),
             titleTextStyle: TextStyle(
@@ -576,16 +588,32 @@ class _ConductorPlayUpdateCardState extends State<ConductorPlayUpdateCard>
                 : smallerIcon
                     ? const SizedBox.square(dimension: 52, child: FittedBox(child: icon))
                     : icon,
-            title: const FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: AlignmentDirectional.centerStart,
-              child: title,
-            ),
+            title: action != null && !stackAction
+                ? Row(
+                    children: [
+                      const Expanded(child: heading),
+                      const SizedBox(width: 8),
+                      action,
+                    ],
+                  )
+                : heading,
             subtitle: !_android
                 ? FutureBuilder<String?>(
                     future: _webBuild,
                     builder: (context, snapshot) {
                       final build = snapshot.data;
+                      if (build != null && action != null && !stackAction) {
+                        return FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Text(
+                            'Compilación web $build',
+                            maxLines: 1,
+                            softWrap: false,
+                            style: const TextStyle(fontSize: 13),
+                          ),
+                        );
+                      }
                       return Text(
                         build != null
                             ? 'Compilación web $build'
@@ -607,8 +635,8 @@ class _ConductorPlayUpdateCardState extends State<ConductorPlayUpdateCard>
                       );
                     },
                   ),
-            onTap: canOpenPlay && !stackAction ? _openPlayStore : null,
-            trailing: stackAction ? null : action,
+            // The button has its own target. The subtitle uses all text width
+            // because neither title nor subtitle has a ListTile trailing widget.
           );
           if (!stackAction) return tile;
 

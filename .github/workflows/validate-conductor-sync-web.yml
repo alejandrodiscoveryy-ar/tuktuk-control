@@ -33,6 +33,8 @@ on:
       - 'flutter_app/test/presentation/statistics_visual_layout_test.dart'
       - 'flutter_app/test/presentation/financial_overview_compact_test.dart'
       - 'flutter_app/lib/presentation/marketplace_shell.dart'
+      - 'flutter_app/lib/presentation/app_update_gate.dart'
+      - 'flutter_app/test/presentation/conductor_play_update_card_test.dart'
       - 'flutter_app/test/presentation/marketplace_more_layout_test.dart'
       - 'flutter_app/lib/presentation/widgets.dart'
       - 'flutter_app/test/presentation/marketplace_records_read_only_test.dart'
