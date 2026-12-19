@@ -494,52 +494,77 @@ class _ConductorPlayUpdateCardState extends State<ConductorPlayUpdateCard>
             _PlayUpdateState.current => 'Estás al día',
             _PlayUpdateState.unavailable => 'No se pudo comprobar en Google Play',
           };
+    final action = canOpenPlay
+        ? TextButton(
+            onPressed: _openPlayStore,
+            child: Text(installAndroid ? 'Instalar en Android' : 'Actualizar'),
+          )
+        : _android && _status == _PlayUpdateState.unavailable
+            ? IconButton(
+                onPressed: _check,
+                tooltip: 'Volver a comprobar',
+                icon: const Icon(Icons.refresh_rounded),
+              )
+            : null;
     return GlassCard(
       accent: _accent,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-      child: ListTile(
-        key: const ValueKey('more-play-update'),
-        titleTextStyle: TextStyle(
-          color: Theme.of(context).colorScheme.onSurface,
-          fontSize: 16,
-          fontWeight: FontWeight.w700,
-          height: 1.25,
-        ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 9),
-        horizontalTitleGap: 18,
-        minVerticalPadding: 8,
-        minTileHeight: 82,
-        leading: const _MoreSectionIcon(
-          icon: Icons.system_update_rounded,
-          color: _accent,
-        ),
-        title: const Text('Actualización'),
-        subtitle: !_android
-            ? Text(statusText)
-            : FutureBuilder<_InstalledAppVersion?>(
-                future: _version,
-                builder: (context, snapshot) {
-                  final installed = snapshot.data;
-                  return Text(
-                    installed == null
-                        ? statusText
-                        : 'Versión ${installed.name} · Compilación ${installed.build}\n$statusText',
-                  );
-                },
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final scaledTitleSize = MediaQuery.textScalerOf(context).scale(16);
+          final stackAction =
+              action != null && constraints.maxWidth < 420 * scaledTitleSize / 16;
+          final tile = ListTile(
+            key: const ValueKey('more-play-update'),
+            titleTextStyle: TextStyle(
+              color: Theme.of(context).colorScheme.onSurface,
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              height: 1.25,
+            ),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 9),
+            horizontalTitleGap: 18,
+            minVerticalPadding: 8,
+            minTileHeight: 82,
+            leading: const _MoreSectionIcon(
+              icon: Icons.system_update_rounded,
+              color: _accent,
+            ),
+            title: const Text('Actualización'),
+            subtitle: !_android
+                ? Text(statusText)
+                : FutureBuilder<_InstalledAppVersion?>(
+                    future: _version,
+                    builder: (context, snapshot) {
+                      final installed = snapshot.data;
+                      return Text(
+                        installed == null
+                            ? statusText
+                            : 'Versión ${installed.name} · Compilación ${installed.build}\n$statusText',
+                      );
+                    },
+                  ),
+            onTap: canOpenPlay && !stackAction ? _openPlayStore : null,
+            trailing: stackAction ? null : action,
+          );
+          if (!stackAction) return tile;
+
+          // Leave the entire line beside the icon for readable title/status.
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              tile,
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 9, bottom: 2),
+                child: Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: action,
+                ),
               ),
-        onTap: canOpenPlay ? _openPlayStore : null,
-        trailing: canOpenPlay
-            ? TextButton(
-                onPressed: _openPlayStore,
-                child: Text(installAndroid ? 'Instalar en Android' : 'Actualizar'),
-              )
-            : _android && _status == _PlayUpdateState.unavailable
-                ? IconButton(
-                    onPressed: _check,
-                    tooltip: 'Volver a comprobar',
-                    icon: const Icon(Icons.refresh_rounded),
-                  )
-                : null,
+            ],
+          );
+        },
       ),
     );
   }
