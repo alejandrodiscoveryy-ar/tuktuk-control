@@ -166,7 +166,8 @@ void main() {
       expect(cta.center.dy, closeTo(title.center.dy, 1));
       expect(cta.left, greaterThanOrEqualTo(title.right));
       expect(subtitle.top, greaterThanOrEqualTo(title.bottom));
-      expect(subtitle.height, lessThanOrEqualTo(18));
+      // Default Material line metrics can use a 19px line for 13px text.
+      expect(subtitle.height, lessThanOrEqualTo(20));
       expect(card.height, lessThanOrEqualTo(108));
       expect(tester.takeException(), isNull);
     });
