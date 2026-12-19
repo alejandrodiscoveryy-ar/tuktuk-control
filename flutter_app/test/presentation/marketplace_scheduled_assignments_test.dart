@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:control_tuk_tuk/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,6 +24,24 @@ Map<String, dynamic> _mapped(String status) => {
 };
 
 void main() {
+  test('el AAB firmado activa las reservas privadas', () {
+    final workflow = [
+      File('../.github/workflows/flutter-android.yml'),
+      File('.github/workflows/flutter-android.yml'),
+    ].firstWhere((file) => file.existsSync());
+    final signedBuild = RegExp(
+      r'^      - name: Build signed release AAB\r?\n'
+      r'((?:[ ]{8}[^\r\n]*\r?\n)+)',
+      multiLine: true,
+    ).firstMatch(workflow.readAsStringSync())?.group(1);
+    expect(signedBuild, isNotNull);
+    expect(signedBuild, contains('flutter build appbundle --release'));
+    expect(
+      signedBuild,
+      contains('--dart-define=TUKTUK_PRIVATE_RESERVATIONS_ENABLED=true'),
+    );
+  });
+
   test('el aviso privado solo cuenta pendientes del conductor conectado', () {
     final rows = [
       {'driver_id': 'me', 'status': 'pending'},
