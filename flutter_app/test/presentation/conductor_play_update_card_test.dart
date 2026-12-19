@@ -59,20 +59,32 @@ void main() {
     expect(find.byTooltip('Volver a comprobar'), findsOneWidget);
   });
 
-  testWidgets('browser-style card never calls the Android channel',
-      (tester) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
-    var calls = 0;
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      calls++;
-      return null;
+  for (final platform in [
+    TargetPlatform.android,
+    TargetPlatform.iOS,
+    TargetPlatform.linux,
+  ]) {
+    testWidgets('web card has the right Play action on $platform',
+        (tester) async {
+      debugDefaultTargetPlatformOverride = platform;
+      var calls = 0;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls++;
+        return null;
+      });
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(body: ConductorPlayUpdateCard(isWeb: true)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Versión web'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'Actualizar'), findsNothing);
+      expect(
+        find.widgetWithText(TextButton, 'Instalar en Android'),
+        platform == TargetPlatform.android ? findsOneWidget : findsNothing,
+      );
+      expect(calls, 0);
     });
-    await tester.pumpWidget(
-      const MaterialApp(home: Scaffold(body: ConductorPlayUpdateCard())),
-    );
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Versión web'), findsOneWidget);
-    expect(find.widgetWithText(TextButton, 'Actualizar'), findsNothing);
-    expect(calls, 0);
-  });
+  }
 }
