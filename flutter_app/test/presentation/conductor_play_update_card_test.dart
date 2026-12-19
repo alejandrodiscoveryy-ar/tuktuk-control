@@ -166,6 +166,7 @@ void main() {
       expect(cta.center.dy, closeTo(title.center.dy, 1));
       expect(cta.left, greaterThanOrEqualTo(title.right));
       expect(subtitle.top, greaterThanOrEqualTo(title.bottom));
+      expect(subtitle.height, lessThanOrEqualTo(18));
       expect(card.height, lessThanOrEqualTo(108));
       expect(tester.takeException(), isNull);
     });
