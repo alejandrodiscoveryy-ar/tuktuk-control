@@ -1,2 +1,2 @@
-30
-# Release 1.1.5 (30): approved signed Android compilation after WebApp validation; private reservations, route previews, unified luminous route styling and previous stability fixes. Signed AAB only after successful web production of the exact main commit. No automatic Google Play publication.
+31
+# Release 1.1.6 (31): compilación Android firmada aprobada después de verificar WebApp. Abre y responde reservas directas del conductor asignado; Más > Actualización muestra la versión instalada y permite ir a Google Play. El AAB requiere despliegue web exitoso del mismo commit de main. No publica automáticamente en Google Play.
