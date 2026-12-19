@@ -131,12 +131,16 @@ jobs:
         run: |
           set -euo pipefail
           BUILD_DIR="$RUNNER_TEMP/tuktuk-provider-build"
+          WEB_BUILD_NUMBER="$(sed -n 's/^version: .*+\([1-9][0-9]*\)$/\1/p' pubspec.yaml)"
+          [[ "$WEB_BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]]
           flutter build web \
             --release \
             --base-href "/tuktuk/app/" \
             --dart-define=TUKTUK_PRIVATE_RESERVATIONS_ENABLED=true \
+            --dart-define="TUKTUK_WEB_BUILD_NUMBER=$WEB_BUILD_NUMBER" \
             --output "$BUILD_DIR" \
             --no-tree-shake-icons
+          node -e 'const meta=require(process.argv[1]); if (String(meta.build_number)!==process.argv[2]) process.exit(1)' "$BUILD_DIR/version.json" "$WEB_BUILD_NUMBER"
 
       - name: Stage exact route and calculate hash
         shell: bash
@@ -267,7 +271,7 @@ jobs:
 
               if [ "$REMOTE_HASH" = "$LOCAL_HASH" ]; then
                 branding_ok=true
-                for asset in index.html manifest.json favicon.png icons/Icon-192.png icons/Icon-512.png icons/Icon-maskable-192.png icons/Icon-maskable-512.png icons/Icon-shortcut-192.png; do
+                for asset in index.html manifest.json version.json favicon.png icons/Icon-192.png icons/Icon-512.png icons/Icon-maskable-192.png icons/Icon-maskable-512.png icons/Icon-shortcut-192.png; do
                   if ! curl -fsSL -H "Cache-Control: no-cache" "${PUBLIC_URL}${asset}?release=${cache_buster}" -o "$RUNNER_TEMP/branding-remote" ||
                     ! cmp -s "$STAGE/tuktuk/app/$asset" "$RUNNER_TEMP/branding-remote"; then
                     echo "BRANDING_VERIFY_PENDING=$asset"
