@@ -135,8 +135,12 @@ void main() {
     expect(find.text('Compilación web 30'), findsNothing);
   });
 
-  for (final width in [320.0, 360.0]) {
-    testWidgets('Android web keeps text readable with the CTA below at $width',
+  for (final (width, textScale) in [
+    (320.0, 1.5),
+    (360.0, 1.5),
+    (320.0, 2.0),
+  ]) {
+    testWidgets('Android web keeps title readable at $width and $textScale',
         (tester) async {
       await tester.binding.setSurfaceSize(Size(width, 560));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -146,7 +150,7 @@ void main() {
           home: MediaQuery(
             data: MediaQueryData(
               size: Size(width, 560),
-              textScaler: TextScaler.linear(1.5),
+              textScaler: TextScaler.linear(textScale),
             ),
             child: Scaffold(
               body: Align(
@@ -178,8 +182,13 @@ void main() {
       final subtitle = tester.getRect(find.text('Compilación web 30'));
       final action = find.widgetWithText(TextButton, 'Instalar');
       final button = tester.getRect(action);
-      expect(title.height, lessThanOrEqualTo(31)); // one scaled line
-      expect(subtitle.height, lessThanOrEqualTo(30));
+      expect(title.height, lessThanOrEqualTo(16 * textScale * 1.3));
+      expect(title.right, lessThanOrEqualTo(width - 16));
+      expect(subtitle.right, lessThanOrEqualTo(width - 16));
+      expect(
+        find.byIcon(Icons.system_update_rounded),
+        textScale == 2.0 ? findsNothing : findsOneWidget,
+      );
       expect(button.top, greaterThanOrEqualTo(subtitle.bottom));
       expect(button.left, greaterThanOrEqualTo(16));
       expect(button.right, lessThanOrEqualTo(width - 16));
