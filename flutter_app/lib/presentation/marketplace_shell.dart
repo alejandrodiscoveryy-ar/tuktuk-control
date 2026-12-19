@@ -370,10 +370,12 @@ class ConductorPlayUpdateCard extends StatefulWidget {
   const ConductorPlayUpdateCard({
     super.key,
     this.isWeb = kIsWeb,
+    this.platform,
     this.launch = launchUrl,
   });
 
   final bool isWeb;
+  final TargetPlatform? platform;
   final Future<bool> Function(
     Uri, {
     LaunchMode mode,
@@ -391,7 +393,8 @@ class _ConductorPlayUpdateCardState extends State<ConductorPlayUpdateCard>
   late final Future<_InstalledAppVersion?> _version;
   _PlayUpdateState _status = _PlayUpdateState.checking;
   int _checkGeneration = 0;
-  bool get _androidDevice => defaultTargetPlatform == TargetPlatform.android;
+  bool get _androidDevice =>
+      (widget.platform ?? defaultTargetPlatform) == TargetPlatform.android;
   bool get _android => !widget.isWeb && _androidDevice;
 
   @override
