@@ -496,7 +496,7 @@ class _ConductorPlayUpdateCardState extends State<ConductorPlayUpdateCard>
                   return Text(
                     installed == null
                         ? statusText
-                        : 'Versión ${installed.name} (${installed.build})\n$statusText',
+                        : 'Versión ${installed.name} · Compilación ${installed.build}\n$statusText',
                   );
                 },
               ),
