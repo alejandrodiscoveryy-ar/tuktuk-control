@@ -10,22 +10,27 @@ class _MoreStore extends Fake implements RecordStore {
 
 void main() {
   testWidgets('More menu has equal spacious tiles and larger icons', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(body: MarketplaceMoreScreen(store: _MoreStore())),
     ));
+    await tester.pumpAndSettle();
     final tiles = tester.widgetList<ListTile>(find.byType(ListTile)).toList();
-    expect(tiles, hasLength(5));
+    expect(tiles, hasLength(6));
     for (final tile in tiles) {
       expect(tile.minTileHeight, 82);
       expect(tile.horizontalTitleGap, 18);
-      expect(tile.onTap, isNotNull);
+      if (tile.key != const ValueKey('more-play-update')) {
+        expect(tile.onTap, isNotNull);
+      }
       expect(tile.titleTextStyle?.fontSize, 16);
       expect(tile.titleTextStyle?.fontWeight, FontWeight.w700);
     }
     final cards = tester.widgetList<GlassCard>(find.byType(GlassCard)).toList();
     expect(cards.map((card) => card.accent).toList(), const [
       Color(0xFF2DD4A3), Color(0xFF55A7FF), Color(0xFFFB923C),
-      Color(0xFF9A7BFF), Color(0xFFFFB547),
+      Color(0xFF9A7BFF), Color(0xFFFFB547), Color(0xFF2DD4A3),
     ]);
     for (final icon in [
       Icons.work_outline_rounded,
@@ -33,6 +38,7 @@ void main() {
       Icons.campaign_outlined,
       Icons.redeem_outlined,
       Icons.support_agent_rounded,
+      Icons.system_update_rounded,
     ]) {
       final finder = find.byIcon(icon);
       expect(finder, findsOneWidget);
@@ -53,9 +59,9 @@ void main() {
     ));
     expect(find.text('Conviértete en conductor'), findsOneWidget);
     await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('more-direct-support')), 180,
+      find.byKey(const ValueKey('more-play-update')), 180,
     );
-    expect(find.byKey(const ValueKey('more-direct-support')), findsOneWidget);
+    expect(find.byKey(const ValueKey('more-play-update')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
