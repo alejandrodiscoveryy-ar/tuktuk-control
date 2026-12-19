@@ -367,7 +367,9 @@ enum _PlayUpdateState { checking, available, current, unavailable }
 
 /// Uses Google Play's availability for this install, not a public version number.
 class ConductorPlayUpdateCard extends StatefulWidget {
-  const ConductorPlayUpdateCard({super.key});
+  const ConductorPlayUpdateCard({super.key, this.isWeb = kIsWeb});
+
+  final bool isWeb;
 
   @override
   State<ConductorPlayUpdateCard> createState() => _ConductorPlayUpdateCardState();
@@ -380,7 +382,8 @@ class _ConductorPlayUpdateCardState extends State<ConductorPlayUpdateCard>
   late final Future<_InstalledAppVersion?> _version;
   _PlayUpdateState _status = _PlayUpdateState.checking;
   int _checkGeneration = 0;
-  bool get _android => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  bool get _androidDevice => defaultTargetPlatform == TargetPlatform.android;
+  bool get _android => !widget.isWeb && _androidDevice;
 
   @override
   void initState() {
@@ -454,8 +457,10 @@ class _ConductorPlayUpdateCardState extends State<ConductorPlayUpdateCard>
   @override
   Widget build(BuildContext context) {
     final available = _android && _status == _PlayUpdateState.available;
+    final installAndroid = widget.isWeb && _androidDevice;
+    final canOpenPlay = available || installAndroid;
     final statusText = !_android
-        ? 'Versión web · Google Play solo en Android'
+        ? installAndroid ? 'Versión web' : 'Versión web · Google Play solo en Android'
         : switch (_status) {
             _PlayUpdateState.checking => 'Comprobando en Google Play…',
             _PlayUpdateState.available => 'Actualización disponible',
@@ -495,10 +500,11 @@ class _ConductorPlayUpdateCardState extends State<ConductorPlayUpdateCard>
                   );
                 },
               ),
-        trailing: available
+        onTap: canOpenPlay ? _openPlayStore : null,
+        trailing: canOpenPlay
             ? TextButton(
                 onPressed: _openPlayStore,
-                child: const Text('Actualizar'),
+                child: Text(installAndroid ? 'Instalar en Android' : 'Actualizar'),
               )
             : _android && _status == _PlayUpdateState.unavailable
                 ? IconButton(
