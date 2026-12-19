@@ -41,7 +41,7 @@ void main() {
       (tester) async {
     await render(tester, 'available');
     expect(find.text('Actualización'), findsOneWidget);
-    expect(find.textContaining('Versión 1.1.5 (30)'), findsOneWidget);
+    expect(find.textContaining('Versión 1.1.5 · Compilación 30'), findsOneWidget);
     expect(find.widgetWithText(TextButton, 'Actualizar'), findsOneWidget);
   });
 
