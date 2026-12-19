@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -69,13 +70,28 @@ void main() {
         (tester) async {
       debugDefaultTargetPlatformOverride = platform;
       var calls = 0;
+      final launched = <Uri>[];
+      String? window;
       messenger.setMockMethodCallHandler(channel, (call) async {
         calls++;
         return null;
       });
       await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(body: ConductorPlayUpdateCard(isWeb: true)),
+        MaterialApp(
+          home: Scaffold(
+            body: ConductorPlayUpdateCard(
+              isWeb: true,
+              launch: (
+                uri, {
+                mode = LaunchMode.platformDefault,
+                webOnlyWindowName,
+              }) async {
+                launched.add(uri);
+                window = webOnlyWindowName;
+                return true;
+              },
+            ),
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -85,6 +101,16 @@ void main() {
         find.widgetWithText(TextButton, 'Instalar en Android'),
         platform == TargetPlatform.android ? findsOneWidget : findsNothing,
       );
+      if (platform == TargetPlatform.android) {
+        await tester.tap(find.widgetWithText(TextButton, 'Instalar en Android'));
+        await tester.pumpAndSettle();
+        expect(launched.map((uri) => uri.toString()), [
+          'https://play.google.com/store/apps/details?id=com.alejandrocruz.tuktukcontrol',
+        ]);
+        expect(window, '_self');
+      } else {
+        expect(launched, isEmpty);
+      }
       expect(calls, 0);
     });
   }
