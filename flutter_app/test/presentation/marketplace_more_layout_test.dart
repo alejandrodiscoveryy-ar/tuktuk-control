@@ -1,5 +1,6 @@
 import 'package:control_tuk_tuk/main.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -9,6 +10,19 @@ class _MoreStore extends Fake implements RecordStore {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const versionChannel =
+      MethodChannel('com.alejandrocruz.tuktukcontrol/version');
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+
+  setUp(() => messenger.setMockMethodCallHandler(versionChannel, (call) async {
+    if (call.method == 'getInstalledVersion') {
+      return {'name': '1.1.5', 'build': 30};
+    }
+    return 'current';
+  }));
+  tearDown(() => messenger.setMockMethodCallHandler(versionChannel, null));
   testWidgets('More menu has equal spacious tiles and larger icons', (tester) async {
     await tester.binding.setSurfaceSize(const Size(800, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -61,6 +75,7 @@ void main() {
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('more-play-update')), 180,
     );
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('more-play-update')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
