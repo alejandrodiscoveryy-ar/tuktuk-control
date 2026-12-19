@@ -49,7 +49,7 @@ void main() {
 
   testWidgets('no update action when Play says current', (tester) async {
     await render(tester, 'current');
-    expect(find.textContaining('Estás al día'), findsOneWidget);
+    expect(find.textContaining('Al día'), findsOneWidget);
     expect(find.widgetWithText(TextButton, 'Actualizar'), findsNothing);
   });
 
@@ -57,7 +57,7 @@ void main() {
       (tester) async {
     await render(tester, null, fail: true);
     expect(find.textContaining('No se pudo comprobar'), findsOneWidget);
-    expect(find.textContaining('Estás al día'), findsNothing);
+    expect(find.textContaining('Al día'), findsNothing);
     expect(find.widgetWithText(TextButton, 'Actualizar'), findsNothing);
     expect(find.byTooltip('Volver a comprobar'), findsOneWidget);
   });
@@ -82,6 +82,7 @@ void main() {
             body: ConductorPlayUpdateCard(
               isWeb: true,
               platform: platform,
+              readWebBuild: () async => '30',
               launch: (
                 uri, {
                 mode = LaunchMode.platformDefault,
@@ -96,14 +97,14 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('Versión web'), findsOneWidget);
+      expect(find.text('Compilación web 30'), findsOneWidget);
       expect(find.widgetWithText(TextButton, 'Actualizar'), findsNothing);
       expect(
-        find.widgetWithText(TextButton, 'Instalar en Android'),
+        find.widgetWithText(TextButton, 'Instalar'),
         platform == TargetPlatform.android ? findsOneWidget : findsNothing,
       );
       if (platform == TargetPlatform.android) {
-        await tester.tap(find.widgetWithText(TextButton, 'Instalar en Android'));
+        await tester.tap(find.widgetWithText(TextButton, 'Instalar'));
         await tester.pumpAndSettle();
         expect(launched.map((uri) => uri.toString()), [
           'https://play.google.com/store/apps/details?id=com.alejandrocruz.tuktukcontrol',
@@ -113,6 +114,89 @@ void main() {
         expect(launched, isEmpty);
       }
       expect(calls, 0);
+    });
+  }
+
+  testWidgets('WebApp without confirmed build does not invent a number',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ConductorPlayUpdateCard(
+            isWeb: true,
+            platform: TargetPlatform.linux,
+            readWebBuild: () async => null,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Compilación web no disponible'), findsOneWidget);
+    expect(find.text('Compilación web 30'), findsNothing);
+  });
+
+  for (final (width, textScale) in [
+    (320.0, 1.5),
+    (360.0, 1.5),
+    (320.0, 2.0),
+  ]) {
+    testWidgets('Android web keeps title readable at $width and $textScale',
+        (tester) async {
+      await tester.binding.setSurfaceSize(Size(width, 560));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final launched = <Uri>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: MediaQueryData(
+              size: Size(width, 560),
+              textScaler: TextScaler.linear(textScale),
+            ),
+            child: Scaffold(
+              body: Align(
+                alignment: Alignment.topCenter,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: ConductorPlayUpdateCard(
+                    isWeb: true,
+                    platform: TargetPlatform.android,
+                    readWebBuild: () async => '30',
+                    launch: (
+                      uri, {
+                      mode = LaunchMode.platformDefault,
+                      webOnlyWindowName,
+                    }) async {
+                      launched.add(uri);
+                      return true;
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final title = tester.getRect(find.text('Actualización'));
+      final subtitle = tester.getRect(find.text('Compilación web 30'));
+      final action = find.widgetWithText(TextButton, 'Instalar');
+      final button = tester.getRect(action);
+      expect(title.height, lessThanOrEqualTo(16 * textScale * 1.3));
+      expect(title.right, lessThanOrEqualTo(width - 16));
+      expect(subtitle.right, lessThanOrEqualTo(width - 16));
+      expect(
+        find.byIcon(Icons.system_update_rounded),
+        textScale == 2.0 ? findsNothing : findsOneWidget,
+      );
+      expect(button.top, greaterThanOrEqualTo(subtitle.bottom));
+      expect(button.left, greaterThanOrEqualTo(16));
+      expect(button.right, lessThanOrEqualTo(width - 16));
+      expect(button.height, greaterThanOrEqualTo(40));
+      expect(tester.takeException(), isNull);
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+      expect(launched.single.host, 'play.google.com');
     });
   }
 }

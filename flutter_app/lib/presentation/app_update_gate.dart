@@ -371,6 +371,27 @@ class _AppUpdateGateState extends State<AppUpdateGate>
 
 enum _PlayUpdateState { checking, available, current, unavailable }
 
+Future<String?> _readConductorWebBuildNumber() async {
+  const embedded = String.fromEnvironment('TUKTUK_WEB_BUILD_NUMBER');
+  final digits = RegExp(r'^[1-9][0-9]*$');
+  if (digits.hasMatch(embedded)) return embedded;
+
+  // Flutter generates this fallback for manual/preview builds as well.
+  try {
+    final response = await http
+        .get(Uri.base.resolve('version.json'),
+            headers: const {'Cache-Control': 'no-cache'})
+        .timeout(const Duration(seconds: 5));
+    if (response.statusCode != 200) return null;
+    final metadata = jsonDecode(response.body);
+    if (metadata is! Map) return null;
+    final number = metadata['build_number']?.toString() ?? '';
+    return digits.hasMatch(number) ? number : null;
+  } catch (_) {
+    return null;
+  }
+}
+
 /// Uses Google Play's availability for this install, not a public version number.
 class ConductorPlayUpdateCard extends StatefulWidget {
   const ConductorPlayUpdateCard({
@@ -378,10 +399,12 @@ class ConductorPlayUpdateCard extends StatefulWidget {
     this.isWeb = kIsWeb,
     this.platform,
     this.launch = launchUrl,
+    this.readWebBuild = _readConductorWebBuildNumber,
   });
 
   final bool isWeb;
   final TargetPlatform? platform;
+  final Future<String?> Function() readWebBuild;
   final Future<bool> Function(
     Uri, {
     LaunchMode mode,
@@ -397,6 +420,7 @@ class _ConductorPlayUpdateCardState extends State<ConductorPlayUpdateCard>
   static const _package = 'com.alejandrocruz.tuktukcontrol';
   static const _accent = Color(0xFF2DD4A3);
   late final Future<_InstalledAppVersion?> _version;
+  late final Future<String?> _webBuild;
   _PlayUpdateState _status = _PlayUpdateState.checking;
   int _checkGeneration = 0;
   bool get _androidDevice =>
@@ -410,6 +434,8 @@ class _ConductorPlayUpdateCardState extends State<ConductorPlayUpdateCard>
       WidgetsBinding.instance.addObserver(this);
       _version = _readInstalledAppVersion();
       unawaited(_check());
+    } else {
+      _webBuild = widget.readWebBuild();
     }
   }
 
@@ -486,60 +512,122 @@ class _ConductorPlayUpdateCardState extends State<ConductorPlayUpdateCard>
     final available = _android && _status == _PlayUpdateState.available;
     final installAndroid = widget.isWeb && _androidDevice;
     final canOpenPlay = available || installAndroid;
-    final statusText = !_android
-        ? installAndroid ? 'Versión web' : 'Versión web · Google Play solo en Android'
-        : switch (_status) {
-            _PlayUpdateState.checking => 'Comprobando en Google Play…',
-            _PlayUpdateState.available => 'Actualización disponible',
-            _PlayUpdateState.current => 'Estás al día',
-            _PlayUpdateState.unavailable => 'No se pudo comprobar en Google Play',
-          };
+    final statusText = switch (_status) {
+      _PlayUpdateState.checking => 'Comprobando en Google Play…',
+      _PlayUpdateState.available => 'Actualización disponible',
+      _PlayUpdateState.current => 'Al día',
+      _PlayUpdateState.unavailable => 'No se pudo comprobar en Google Play',
+    };
+    final actionColor = Theme.of(context).brightness == Brightness.dark
+        ? const Color(0xFF63E6BE)
+        : const Color(0xFF0A6149);
+    final action = canOpenPlay
+        ? Tooltip(
+            message: installAndroid ? 'Instalar en Android' : 'Actualizar en Google Play',
+            child: TextButton(
+              onPressed: _openPlayStore,
+              style: TextButton.styleFrom(
+                foregroundColor: actionColor,
+                backgroundColor: actionColor.withValues(alpha: 0.14),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                minimumSize: const Size(64, 40),
+                tapTargetSize: MaterialTapTargetSize.padded,
+              ),
+              child: Text(installAndroid ? 'Instalar' : 'Actualizar'),
+            ),
+          )
+        : _android && _status == _PlayUpdateState.unavailable
+            ? IconButton(
+                onPressed: _check,
+                tooltip: 'Volver a comprobar',
+                icon: const Icon(Icons.refresh_rounded),
+              )
+            : null;
     return GlassCard(
       accent: _accent,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-      child: ListTile(
-        key: const ValueKey('more-play-update'),
-        titleTextStyle: TextStyle(
-          color: Theme.of(context).colorScheme.onSurface,
-          fontSize: 16,
-          fontWeight: FontWeight.w700,
-          height: 1.25,
-        ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 9),
-        horizontalTitleGap: 18,
-        minVerticalPadding: 8,
-        minTileHeight: 82,
-        leading: const _MoreSectionIcon(
-          icon: Icons.system_update_rounded,
-          color: _accent,
-        ),
-        title: const Text('Actualización'),
-        subtitle: !_android
-            ? Text(statusText)
-            : FutureBuilder<_InstalledAppVersion?>(
-                future: _version,
-                builder: (context, snapshot) {
-                  final installed = snapshot.data;
-                  return Text(
-                    installed == null
-                        ? statusText
-                        : 'Versión ${installed.name} · Compilación ${installed.build}\n$statusText',
-                  );
-                },
-              ),
-        onTap: canOpenPlay ? _openPlayStore : null,
-        trailing: canOpenPlay
-            ? TextButton(
-                onPressed: _openPlayStore,
-                child: Text(installAndroid ? 'Instalar en Android' : 'Actualizar'),
-              )
-            : _android && _status == _PlayUpdateState.unavailable
-                ? IconButton(
-                    onPressed: _check,
-                    tooltip: 'Volver a comprobar',
-                    icon: const Icon(Icons.refresh_rounded),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final scaledTitleSize = MediaQuery.textScalerOf(context).scale(16);
+          final narrow = constraints.maxWidth < 360;
+          final stackAction =
+              action != null && constraints.maxWidth < 420 * scaledTitleSize / 16;
+          final hideIcon = narrow && scaledTitleSize >= 28;
+          final smallerIcon = constraints.maxWidth < 285 && scaledTitleSize >= 22;
+          const icon = _MoreSectionIcon(
+            icon: Icons.system_update_rounded,
+            color: _accent,
+          );
+          const title = Text('Actualización', maxLines: 1, softWrap: false);
+          final tile = ListTile(
+            key: const ValueKey('more-play-update'),
+            titleTextStyle: TextStyle(
+              color: Theme.of(context).colorScheme.onSurface,
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              height: 1.25,
+            ),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 9),
+            horizontalTitleGap: 18,
+            minVerticalPadding: 8,
+            minTileHeight: 82,
+            leading: hideIcon
+                ? null
+                : smallerIcon
+                    ? const SizedBox.square(dimension: 52, child: FittedBox(child: icon))
+                    : icon,
+            title: const FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: title,
+            ),
+            subtitle: !_android
+                ? FutureBuilder<String?>(
+                    future: _webBuild,
+                    builder: (context, snapshot) {
+                      final build = snapshot.data;
+                      return Text(
+                        build != null
+                            ? 'Compilación web $build'
+                            : snapshot.connectionState == ConnectionState.done
+                                ? 'Compilación web no disponible'
+                                : 'Consultando compilación web…',
+                        style: const TextStyle(fontSize: 13),
+                      );
+                    },
                   )
-                : null,
+                : FutureBuilder<_InstalledAppVersion?>(
+                    future: _version,
+                    builder: (context, snapshot) {
+                      final installed = snapshot.data;
+                      return Text(
+                        installed == null
+                            ? statusText
+                            : 'Versión ${installed.name} · Compilación ${installed.build}\n$statusText',
+                      );
+                    },
+                  ),
+            onTap: canOpenPlay && !stackAction ? _openPlayStore : null,
+            trailing: stackAction ? null : action,
+          );
+          if (!stackAction) return tile;
+
+          // Leave the entire line beside the icon for readable title/status.
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              tile,
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 9, bottom: 2),
+                child: Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: action,
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
