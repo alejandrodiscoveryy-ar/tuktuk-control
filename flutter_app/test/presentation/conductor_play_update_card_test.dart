@@ -13,7 +13,6 @@ void main() {
 
   tearDown(() {
     messenger.setMockMethodCallHandler(channel, null);
-    debugDefaultTargetPlatformOverride = null;
   });
 
   Future<void> render(
@@ -21,7 +20,6 @@ void main() {
     String? availability, {
     bool fail = false,
   }) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.android;
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'getInstalledVersion') {
         return {'name': '1.1.5', 'build': 30};
@@ -33,7 +31,11 @@ void main() {
       throw MissingPluginException();
     });
     await tester.pumpWidget(
-      const MaterialApp(home: Scaffold(body: ConductorPlayUpdateCard())),
+      const MaterialApp(
+        home: Scaffold(
+          body: ConductorPlayUpdateCard(platform: TargetPlatform.android),
+        ),
+      ),
     );
     await tester.pumpAndSettle();
   }
@@ -68,7 +70,6 @@ void main() {
   ]) {
     testWidgets('web card has the right Play action on $platform',
         (tester) async {
-      debugDefaultTargetPlatformOverride = platform;
       var calls = 0;
       final launched = <Uri>[];
       String? window;
@@ -81,6 +82,7 @@ void main() {
           home: Scaffold(
             body: ConductorPlayUpdateCard(
               isWeb: true,
+              platform: platform,
               launch: (
                 uri, {
                 mode = LaunchMode.platformDefault,
