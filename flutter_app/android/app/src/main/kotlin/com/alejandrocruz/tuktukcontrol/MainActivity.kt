@@ -2,6 +2,8 @@ package com.alejandrocruz.tuktukcontrol
 
 import com.android.installreferrer.api.InstallReferrerClient
 import com.android.installreferrer.api.InstallReferrerStateListener
+import com.google.android.play.core.appupdate.AppUpdateManagerFactory
+import com.google.android.play.core.install.model.UpdateAvailability
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -69,6 +71,21 @@ class MainActivity : FlutterActivity() {
                     result.success(mapOf("name" to (pkg.versionName ?: ""), "build" to number))
                 } catch (error: Exception) {
                     result.error("VERSION_UNAVAILABLE", error.message, null)
+                }
+            } else if (call.method == "getPlayUpdateAvailability") {
+                try {
+                    AppUpdateManagerFactory.create(this).appUpdateInfo
+                        .addOnSuccessListener { info ->
+                            result.success(when (info.updateAvailability()) {
+                                UpdateAvailability.UPDATE_AVAILABLE -> "available"
+                                UpdateAvailability.UPDATE_NOT_AVAILABLE -> "current"
+                                else -> "unavailable"
+                            })
+                        }
+                        .addOnFailureListener { result.success("unavailable") }
+                        .addOnCanceledListener { result.success("unavailable") }
+                } catch (_: Exception) {
+                    result.success("unavailable")
                 }
             } else {
                 result.notImplemented()
