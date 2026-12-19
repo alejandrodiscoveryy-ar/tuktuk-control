@@ -1,0 +1,78 @@
+import 'package:control_tuk_tuk/main.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  const channel = MethodChannel('com.alejandrocruz.tuktukcontrol/version');
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+
+  tearDown(() {
+    messenger.setMockMethodCallHandler(channel, null);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  Future<void> render(
+    WidgetTester tester,
+    String? availability, {
+    bool fail = false,
+  }) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'getInstalledVersion') {
+        return {'name': '1.1.5', 'build': 30};
+      }
+      if (call.method == 'getPlayUpdateAvailability') {
+        if (fail) throw PlatformException(code: 'PLAY_UNAVAILABLE');
+        return availability;
+      }
+      throw MissingPluginException();
+    });
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: ConductorPlayUpdateCard())),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('shows the installed version and update action when available',
+      (tester) async {
+    await render(tester, 'available');
+    expect(find.text('Actualización'), findsOneWidget);
+    expect(find.textContaining('Versión 1.1.5 (30)'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Actualizar'), findsOneWidget);
+  });
+
+  testWidgets('no update action when Play says current', (tester) async {
+    await render(tester, 'current');
+    expect(find.textContaining('Estás al día'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Actualizar'), findsNothing);
+  });
+
+  testWidgets('does not show current or open Play on a failed check',
+      (tester) async {
+    await render(tester, null, fail: true);
+    expect(find.textContaining('No se pudo comprobar'), findsOneWidget);
+    expect(find.textContaining('Estás al día'), findsNothing);
+    expect(find.widgetWithText(TextButton, 'Actualizar'), findsNothing);
+    expect(find.byTooltip('Volver a comprobar'), findsOneWidget);
+  });
+
+  testWidgets('browser-style card never calls the Android channel',
+      (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    var calls = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls++;
+      return null;
+    });
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: ConductorPlayUpdateCard())),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Versión web'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Actualizar'), findsNothing);
+    expect(calls, 0);
+  });
+}
