@@ -602,6 +602,18 @@ class _ConductorPlayUpdateCardState extends State<ConductorPlayUpdateCard>
                     future: _webBuild,
                     builder: (context, snapshot) {
                       final build = snapshot.data;
+                      if (build != null && action != null && !stackAction) {
+                        return FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Text(
+                            'Compilación web $build',
+                            maxLines: 1,
+                            softWrap: false,
+                            style: const TextStyle(fontSize: 13),
+                          ),
+                        );
+                      }
                       return Text(
                         build != null
                             ? 'Compilación web $build'
