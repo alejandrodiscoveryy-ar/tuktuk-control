@@ -354,7 +354,160 @@ class MarketplaceMoreScreen extends StatelessWidget {
             },
           ),
         ),
+        if (kIsWeb || defaultTargetPlatform == TargetPlatform.android) ...[
+          const SizedBox(height: 12),
+          const ConductorPlayUpdateCard(),
+        ],
       ],
+    );
+  }
+}
+
+enum _PlayUpdateState { checking, available, current, unavailable }
+
+/// Uses Google Play's availability for this install, not a public version number.
+class ConductorPlayUpdateCard extends StatefulWidget {
+  const ConductorPlayUpdateCard({super.key});
+
+  @override
+  State<ConductorPlayUpdateCard> createState() => _ConductorPlayUpdateCardState();
+}
+
+class _ConductorPlayUpdateCardState extends State<ConductorPlayUpdateCard>
+    with WidgetsBindingObserver {
+  static const _package = 'com.alejandrocruz.tuktukcontrol';
+  static const _accent = Color(0xFF2DD4A3);
+  late final Future<_InstalledAppVersion?> _version;
+  _PlayUpdateState _status = _PlayUpdateState.checking;
+  int _checkGeneration = 0;
+  bool get _android => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_android) {
+      WidgetsBinding.instance.addObserver(this);
+      _version = _readInstalledAppVersion();
+      unawaited(_check());
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_android) WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_check());
+  }
+
+  Future<void> _check() async {
+    final generation = ++_checkGeneration;
+    if (_status != _PlayUpdateState.checking) {
+      setState(() => _status = _PlayUpdateState.checking);
+    }
+    var next = _PlayUpdateState.unavailable;
+    try {
+      final value = await _appUpdateNativeChannel
+          .invokeMethod<String>('getPlayUpdateAvailability')
+          .timeout(const Duration(seconds: 6));
+      next = switch (value) {
+        'available' => _PlayUpdateState.available,
+        'current' => _PlayUpdateState.current,
+        _ => _PlayUpdateState.unavailable,
+      };
+    } catch (_) {
+      // No Play Store or no response: do not report the app as up to date.
+    }
+    if (mounted && generation == _checkGeneration) {
+      setState(() => _status = next);
+    }
+  }
+
+  Future<void> _openPlayStore() async {
+    bool opened = false;
+    try {
+      opened = await launchUrl(
+        Uri(scheme: 'market', host: 'details', queryParameters: {'id': _package}),
+        mode: LaunchMode.externalApplication,
+      );
+    } catch (_) {
+      // Fall back to the same listing in the browser.
+    }
+    if (!opened) {
+      try {
+        opened = await launchUrl(
+          Uri.https('play.google.com', '/store/apps/details', {'id': _package}),
+          mode: LaunchMode.externalApplication,
+        );
+      } catch (_) {
+        // Show the error without changing the known availability.
+      }
+    }
+    if (!opened && mounted) {
+      toast(context, 'No se pudo abrir Google Play.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final available = _android && _status == _PlayUpdateState.available;
+    final statusText = !_android
+        ? 'Versión web · Google Play solo en Android'
+        : switch (_status) {
+            _PlayUpdateState.checking => 'Comprobando en Google Play…',
+            _PlayUpdateState.available => 'Actualización disponible',
+            _PlayUpdateState.current => 'Estás al día',
+            _PlayUpdateState.unavailable => 'No se pudo comprobar en Google Play',
+          };
+    return GlassCard(
+      accent: _accent,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      child: ListTile(
+        key: const ValueKey('more-play-update'),
+        titleTextStyle: TextStyle(
+          color: Theme.of(context).colorScheme.onSurface,
+          fontSize: 16,
+          fontWeight: FontWeight.w700,
+          height: 1.25,
+        ),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 9),
+        horizontalTitleGap: 18,
+        minVerticalPadding: 8,
+        minTileHeight: 82,
+        leading: const _MoreSectionIcon(
+          icon: Icons.system_update_rounded,
+          color: _accent,
+        ),
+        title: const Text('Actualización'),
+        subtitle: !_android
+            ? Text(statusText)
+            : FutureBuilder<_InstalledAppVersion?>(
+                future: _version,
+                builder: (context, snapshot) {
+                  final installed = snapshot.data;
+                  return Text(
+                    installed == null
+                        ? statusText
+                        : 'Versión ${installed.name} (${installed.build})\n$statusText',
+                  );
+                },
+              ),
+        trailing: available
+            ? TextButton(
+                onPressed: _openPlayStore,
+                child: const Text('Actualizar'),
+              )
+            : _android && _status == _PlayUpdateState.unavailable
+                ? IconButton(
+                    onPressed: _check,
+                    tooltip: 'Volver a comprobar',
+                    icon: const Icon(Icons.refresh_rounded),
+                  )
+                : null,
+      ),
     );
   }
 }
