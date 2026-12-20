@@ -1923,10 +1923,11 @@ class _DashboardScreenState extends State<DashboardScreen>
             builder: (context, state, _) {
               final currentUser = Supabase.instance.client.auth.currentUser;
               if (state == null || state.ownerId != widget.store.user?.id ||
-                  !marketplaceDriverPhotoPilotEnabled(
+                  !marketplaceDriverProfileReminderEnabled(
                     reminderOwnerId: state.ownerId,
                     sessionUserId: currentUser?.id,
                     appMetadata: currentUser?.appMetadata,
+                    web: kIsWeb,
                   ) ||
                   !widget.store.conductorAgencyAccessAllowed ||
                   widget.onResumeRegistration == null) {

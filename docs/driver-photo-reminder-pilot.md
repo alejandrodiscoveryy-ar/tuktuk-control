@@ -23,3 +23,12 @@ guardar solo quede el aviso del dato que falte o se oculte si ya están ambos.
 Para provocar un caso incompleto usa un perfil de prueba, no borres ni
 reemplaces el teléfono o la foto real.
 Después del piloto, retirar solo el atributo y renovar la sesión de prueba.
+
+## Disponibilidad en la WebApp de Conductor
+
+En la WebApp el aviso se evalúa para el conductor de la sesión sin un opt-in
+individual. La cuenta debe coincidir con el perfil cargado. Una referencia
+de foto cuenta solo si coincide con una foto de conductor disponible en los
+recursos propios devueltos por el mismo perfil. Un avatar de sesión de Google
+no sustituye esa foto; una importación guardada como foto de conductor sí es
+un recurso válido. El código nativo mantiene la condición anterior del piloto.
