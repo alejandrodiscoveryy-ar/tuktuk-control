@@ -300,11 +300,52 @@ bool marketplaceDriverPhotoPilotEnabled({
     appMetadata?['tuktuk_driver_photo_reminder_pilot'] is bool &&
     appMetadata?['tuktuk_driver_photo_reminder_pilot'] == true;
 
-bool marketplaceDriverPhotoReminderNeeded(MarketplaceOnboarding profile) =>
-    profile.driverProfileExists &&
-    !profile.driverSuspended &&
-    profile.driverStatus != 'suspended' &&
-    profile.driverPhotoAssetId?.trim().isNotEmpty != true;
+final _marketplaceDriverPhonePattern = RegExp(r'^\+[1-9][0-9]{7,14}$');
+
+bool marketplaceDriverPhoneIsValid(String? phone) =>
+    _marketplaceDriverPhonePattern.hasMatch(phone?.trim() ?? '');
+
+enum MarketplaceDriverProfileReminder {
+  whatsApp(
+    'Registra tu WhatsApp',
+    'Añade tu número con el código de país para que podamos contactarte.',
+    'Registrar WhatsApp',
+    Icons.chat_bubble_outline,
+  ),
+  photo(
+    'Agrega tu foto de conductor',
+    'Sube una foto clara de tu cara para que el cliente pueda reconocerte.',
+    'Subir foto',
+    Icons.photo_camera_outlined,
+  ),
+  both(
+    'Completa tu perfil de conductor',
+    'Registra tu WhatsApp y sube una foto clara de tu cara.',
+    'Completar perfil',
+    Icons.person_outline,
+  );
+
+  const MarketplaceDriverProfileReminder(this.title, this.body, this.action, this.icon);
+
+  final String title;
+  final String body;
+  final String action;
+  final IconData icon;
+
+  static MarketplaceDriverProfileReminder? forProfile(MarketplaceOnboarding profile) {
+    if (!profile.driverProfileExists ||
+        profile.driverSuspended ||
+        profile.driverStatus == 'suspended') {
+      return null;
+    }
+    final missingWhatsApp = !marketplaceDriverPhoneIsValid(profile.phone);
+    final missingPhoto = profile.driverPhotoAssetId?.trim().isNotEmpty != true;
+    if (missingWhatsApp && missingPhoto) return both;
+    if (missingWhatsApp) return whatsApp;
+    if (missingPhoto) return photo;
+    return null;
+  }
+}
 
 enum MarketplaceRegistrationOutcome { approved, incomplete, unconfirmed }
 
@@ -657,7 +698,7 @@ class _MarketplaceOnboardingScreenState
     if (_name.text.trim().isEmpty) {
       issues['name'] = 'Escribe tu nombre y apellidos.';
     }
-    if (!RegExp(r'^\+[1-9][0-9]{7,14}$').hasMatch(_phone.text.trim())) {
+    if (!marketplaceDriverPhoneIsValid(_phone.text)) {
       issues['phone'] =
           'Escribe un teléfono válido con código de país, por ejemplo +5355555555.';
     }
@@ -1693,8 +1734,8 @@ class _MarketplaceOnboardingScreenState
     String? userId,
   ) {
     if (userId != null) {
-      _marketplaceDriverPhotoRevision++;
-      _syncMarketplaceDriverPhotoReminder(userId, confirmed);
+      _marketplaceDriverProfileReminderRevision++;
+      _syncMarketplaceDriverProfileReminder(userId, confirmed);
     }
     _driverPhotoBytes = null;
     _driverPhotoUploadKey = null;
@@ -2078,7 +2119,7 @@ class _MarketplaceOnboardingScreenState
       return;
     }
 
-    if (!RegExp(r'^\+[1-9][0-9]{7,14}$').hasMatch(phone)) {
+    if (!marketplaceDriverPhoneIsValid(phone)) {
       toast(
         context,
         'Usa el teléfono con código de país. Ejemplo: +5355555555. La foto seleccionada no se perderá.',

@@ -1918,13 +1918,13 @@ class _DashboardScreenState extends State<DashboardScreen>
           const _FinancialHistoryNotice(message: 'Historial local por conciliar'),
         StreamBuilder<AuthState>(
           stream: Supabase.instance.client.auth.onAuthStateChange,
-          builder: (context, _) => ValueListenableBuilder<String?>(
-            valueListenable: _marketplaceDriverPhotoReminder,
-            builder: (context, userId, _) {
+          builder: (context, _) => ValueListenableBuilder<_MarketplaceDriverReminderState?>(
+            valueListenable: _marketplaceDriverProfileReminder,
+            builder: (context, state, _) {
               final currentUser = Supabase.instance.client.auth.currentUser;
-              if (userId != widget.store.user?.id ||
+              if (state == null || state.ownerId != widget.store.user?.id ||
                   !marketplaceDriverPhotoPilotEnabled(
-                    reminderOwnerId: userId,
+                    reminderOwnerId: state.ownerId,
                     sessionUserId: currentUser?.id,
                     appMetadata: currentUser?.appMetadata,
                   ) ||
@@ -1938,15 +1938,15 @@ class _DashboardScreenState extends State<DashboardScreen>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('Agrega tu foto de conductor',
-                          style: TextStyle(fontWeight: FontWeight.w800)),
+                      Text(state.reminder.title,
+                          style: const TextStyle(fontWeight: FontWeight.w800)),
                       const SizedBox(height: 6),
-                      const Text('Sube una foto clara de tu cara para que el cliente pueda reconocerte.'),
+                      Text(state.reminder.body),
                       TextButton.icon(
-                        key: const ValueKey('home-driver-photo-reminder'),
+                        key: const ValueKey('home-driver-profile-reminder'),
                         onPressed: widget.onResumeRegistration,
-                        icon: const Icon(Icons.photo_camera_outlined),
-                        label: const Text('Subir foto'),
+                        icon: Icon(state.reminder.icon),
+                        label: Text(state.reminder.action),
                       ),
                     ],
                   ),

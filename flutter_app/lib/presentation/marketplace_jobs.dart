@@ -72,12 +72,19 @@ final ValueNotifier<bool> _marketplaceJobsVisible = ValueNotifier<bool>(false);
 final ValueNotifier<bool> _marketplaceDriverProfileNeedsSetup =
     ValueNotifier<bool>(false);
 
-final _marketplaceDriverPhotoReminder = ValueNotifier<String?>(null);
-int _marketplaceDriverPhotoRevision = 0;
+typedef _MarketplaceDriverReminderState = ({
+  String ownerId,
+  MarketplaceDriverProfileReminder reminder,
+});
 
-void _syncMarketplaceDriverPhotoReminder(String userId, MarketplaceOnboarding data) {
-  _marketplaceDriverPhotoReminder.value =
-      marketplaceDriverPhotoReminderNeeded(data) ? userId : null;
+final _marketplaceDriverProfileReminder =
+    ValueNotifier<_MarketplaceDriverReminderState?>(null);
+int _marketplaceDriverProfileReminderRevision = 0;
+
+void _syncMarketplaceDriverProfileReminder(String userId, MarketplaceOnboarding data) {
+  final reminder = MarketplaceDriverProfileReminder.forProfile(data);
+  _marketplaceDriverProfileReminder.value =
+      reminder == null ? null : (ownerId: userId, reminder: reminder);
 }
 
 bool marketplaceDriverOnboardingNeedsSetup(MarketplaceOnboarding data) =>
@@ -1491,7 +1498,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
       _recoveredOfferIds.clear();
 
       _stopOperationalLocationSampling();
-      _marketplaceDriverPhotoReminder.value = null;
+      _marketplaceDriverProfileReminder.value = null;
       _updateMarketplaceDriverProfileNeedsSetup(null);
       _setMarketplaceAvailableJobCount(0);
 
@@ -1522,11 +1529,11 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     });
 
     try {
-      final photoRevision = _marketplaceDriverPhotoRevision;
+      final profileReminderRevision = _marketplaceDriverProfileReminderRevision;
       final onboarding = await _service.onboarding().timeout(const Duration(seconds: 15));
       if (!mounted || widget.store.user?.id != userId) return;
-      if (userId != null && photoRevision == _marketplaceDriverPhotoRevision) {
-        _syncMarketplaceDriverPhotoReminder(userId, onboarding);
+      if (userId != null && profileReminderRevision == _marketplaceDriverProfileReminderRevision) {
+        _syncMarketplaceDriverProfileReminder(userId, onboarding);
       }
       _updateMarketplaceDriverProfileNeedsSetup(onboarding);
 

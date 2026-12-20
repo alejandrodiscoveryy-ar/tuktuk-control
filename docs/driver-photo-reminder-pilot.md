@@ -1,4 +1,4 @@
-# Piloto privado del recordatorio de foto
+# Piloto privado del recordatorio de perfil
 
 El aviso de Inicio está apagado por defecto. Solo se muestra si la sesión
 actual corresponde al perfil cargado y su `app_metadata` contiene
@@ -14,8 +14,12 @@ GitHub. La sesión debe renovarse (o volverse a iniciar) para recibir el cambio.
 Mantener el flujo normal de Google y no compartir credenciales.
 
 Entra en Inicio con la cuenta autorizada. El aviso solo debe salir si tiene
-perfil de conductor y le falta una foto registrada. En otra cuenta y tras
-cerrar sesión no debe aparecer. Comprueba que «Subir foto» abre el flujo
-privado de la cuenta. Para probar cierre del aviso al guardar, usa un perfil
-de prueba sin foto; no borres ni reemplaces una foto real para forzar el caso.
+perfil de conductor y le falta una foto registrada o un teléfono válido en el
+campo «WhatsApp / teléfono». El aviso pide únicamente lo que falta. El formato
+válido es el mismo que se comprueba al guardar el perfil, no una verificación
+de que el número tiene WhatsApp. En otra cuenta y tras cerrar sesión no debe
+aparecer. La acción abre el flujo privado de la cuenta. Comprueba que al
+guardar solo quede el aviso del dato que falte o se oculte si ya están ambos.
+Para provocar un caso incompleto usa un perfil de prueba, no borres ni
+reemplaces el teléfono o la foto real.
 Después del piloto, retirar solo el atributo y renovar la sesión de prueba.
