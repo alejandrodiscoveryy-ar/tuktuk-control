@@ -8,29 +8,43 @@ void main() {
   final registration = File('lib/presentation/marketplace_onboarding.dart')
       .readAsStringSync();
 
-  test('Recordatorio solo para conductor existente sin foto propia', () {
-    MarketplaceOnboarding profile(Map<String, dynamic> fields) =>
-        MarketplaceOnboarding.fromMap({
+  test('El aviso pide solo los datos que faltan en el perfil guardado', () {
+    MarketplaceDriverProfileReminder? reminder(Map<String, dynamic> fields) =>
+        MarketplaceDriverProfileReminder.forProfile(MarketplaceOnboarding.fromMap({
           'driver_profile_exists': true,
           'driver_status': 'incomplete',
           ...fields,
-        });
+        }));
 
-    expect(marketplaceDriverPhotoReminderNeeded(profile({
-      'google_avatar_url': 'https://example.invalid/avatar.jpg',
-    })), isTrue);
-    expect(marketplaceDriverPhotoReminderNeeded(profile({
-      'driver_photo_asset_id': 'server-confirmed-photo',
-    })), isFalse);
-    expect(marketplaceDriverPhotoReminderNeeded(profile({
-      'driver_profile_exists': false,
-    })), isFalse);
-    expect(marketplaceDriverPhotoReminderNeeded(profile({
-      'driver_suspended': true,
-    })), isFalse);
-    expect(marketplaceDriverPhotoReminderNeeded(profile({
-      'driver_status': 'suspended',
-    })), isFalse);
+    const phone = '+5355555555';
+    const photo = 'server-confirmed-photo';
+    expect(reminder({}), MarketplaceDriverProfileReminder.both);
+    expect(reminder({'google_avatar_url': 'https://example.invalid/avatar.jpg'}),
+        MarketplaceDriverProfileReminder.both);
+    expect(reminder({'phone': phone}), MarketplaceDriverProfileReminder.photo);
+    expect(reminder({'driver_photo_asset_id': photo}),
+        MarketplaceDriverProfileReminder.whatsApp);
+    expect(reminder({'phone': '  ', 'driver_photo_asset_id': photo}),
+        MarketplaceDriverProfileReminder.whatsApp);
+    expect(reminder({'phone': '55555555', 'driver_photo_asset_id': photo}),
+        MarketplaceDriverProfileReminder.whatsApp);
+    expect(reminder({'phone': phone, 'driver_photo_asset_id': photo}), isNull);
+    expect(reminder({'driver_profile_exists': false}), isNull);
+    expect(reminder({'driver_suspended': true}), isNull);
+    expect(reminder({'driver_status': 'suspended'}), isNull);
+  });
+
+  test('El texto del aviso no vuelve a pedir los datos completos', () {
+    final whatsApp = MarketplaceDriverProfileReminder.whatsApp;
+    final photo = MarketplaceDriverProfileReminder.photo;
+    final both = MarketplaceDriverProfileReminder.both;
+    expect(whatsApp.title, contains('WhatsApp'));
+    expect(whatsApp.body, isNot(contains('foto')));
+    expect(whatsApp.action, 'Registrar WhatsApp');
+    expect(photo.title, contains('foto'));
+    expect(photo.body, isNot(contains('WhatsApp')));
+    expect(photo.action, 'Subir foto');
+    expect(both.body, allOf(contains('foto'), contains('WhatsApp')));
   });
 
   test('Piloto requiere booleano explícito de la sesión de la misma cuenta', () {
@@ -51,11 +65,11 @@ void main() {
     expect(allowed(true, owner: null), isFalse);
   });
 
-  test('Guardar o reemplazar una foto confirmada actualiza el aviso de Inicio', () {
+  test('Guardar el perfil o reemplazar una foto confirmada actualiza el aviso de Inicio', () {
     expect(registration, contains('_applyConfirmedDriverPhoto(confirmed, userId)'));
     expect(registration, contains('_applyConfirmedDriverPhoto(updated, userId)'));
-    expect(registration, contains('_syncMarketplaceDriverPhotoReminder(userId, confirmed)'));
-    expect(source, contains('photoRevision == _marketplaceDriverPhotoRevision'));
+    expect(registration, contains('_syncMarketplaceDriverProfileReminder(userId, confirmed)'));
+    expect(source, contains('profileReminderRevision == _marketplaceDriverProfileReminderRevision'));
   });
 
   test('Trabajo prioriza foto TUKTUK y conserva Google como alternativa', () {
