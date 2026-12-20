@@ -33,6 +33,13 @@ void main() {
     })), isFalse);
   });
 
+  test('Guardar o reemplazar una foto confirmada actualiza el aviso de Inicio', () {
+    expect(registration, contains('_applyConfirmedDriverPhoto(confirmed, userId)'));
+    expect(registration, contains('_applyConfirmedDriverPhoto(updated, userId)'));
+    expect(registration, contains('_syncMarketplaceDriverPhotoReminder(userId, confirmed)'));
+    expect(source, contains('photoRevision == _marketplaceDriverPhotoRevision'));
+  });
+
   test('Trabajo prioriza foto TUKTUK y conserva Google como alternativa', () {
     final first = source.indexOf('Future<Uint8List>? _registeredWorkDriverPhoto()');
     final last = source.indexOf('Widget _workPremiumAvailability(', first);

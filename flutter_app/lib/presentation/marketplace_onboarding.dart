@@ -1672,16 +1672,19 @@ class _MarketplaceOnboardingScreenState
 
     unawaited(_service.retryDriverPhotoCleanup());
     if (!mounted || widget.store.user?.id != userId) return;
-    if (userId != null) {
-      _marketplaceDriverPhotoRevision++;
-      _syncMarketplaceDriverPhotoReminder(userId, confirmed);
-    }
-    setState(() => _applyConfirmedDriverPhoto(confirmed));
+    setState(() => _applyConfirmedDriverPhoto(confirmed, userId));
     _updateMarketplaceDriverProfileNeedsSetup(confirmed);
     widget.onManagementChanged?.call();
   }
 
-  void _applyConfirmedDriverPhoto(MarketplaceOnboarding confirmed) {
+  void _applyConfirmedDriverPhoto(
+    MarketplaceOnboarding confirmed,
+    String? userId,
+  ) {
+    if (userId != null) {
+      _marketplaceDriverPhotoRevision++;
+      _syncMarketplaceDriverPhotoReminder(userId, confirmed);
+    }
     _driverPhotoBytes = null;
     _driverPhotoUploadKey = null;
     _driverPhotoLabel = null;
@@ -2054,6 +2057,7 @@ class _MarketplaceOnboardingScreenState
     _driverSaveSucceeded = false;
     final data = _data;
     if (data == null || !_canEdit) return;
+    final userId = widget.store.user?.id;
 
     final name = _name.text.trim();
     final phone = _phone.text.trim();
@@ -2111,7 +2115,7 @@ class _MarketplaceOnboardingScreenState
           data.driverPhotoAssetId == null;
       if (data.driverProfileExists && requestedPhoto) {
         await _replaceDriverPhoto(data.driverPhotoAssetId, photoAssetId);
-        if (!mounted) return;
+        if (!mounted || widget.store.user?.id != userId) return;
       }
       final initialPhoto = data.driverProfileExists ? null : photoAssetId;
       final updated = await _service.saveDriver({
@@ -2123,10 +2127,10 @@ class _MarketplaceOnboardingScreenState
       if (initialPhoto != null) {
         _service.confirmDriverPhoto(updated, initialPhoto);
       }
-      if (!mounted) return;
+      if (!mounted || widget.store.user?.id != userId) return;
 
       setState(() {
-        _applyConfirmedDriverPhoto(updated);
+        _applyConfirmedDriverPhoto(updated, userId);
         _applyData(updated, preferredVehicleId: _selectedVehicleId);
       });
 
