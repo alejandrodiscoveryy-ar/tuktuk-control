@@ -56,20 +56,26 @@ void main() {
           data: const MediaQueryData(textScaler: TextScaler.linear(2)),
           child: Center(
             child: SizedBox(
-              width: 155,
-              child: MarketplaceDriverProfileReminderTitle(reminder: reminder),
+              width: 270,
+              child: MarketplaceDriverProfileReminderCard(
+                reminder: reminder,
+                onPressed: () {},
+              ),
             ),
           ),
         ),
       ));
       expect(find.text(reminder.title), findsOneWidget);
+      expect(find.text(reminder.action), findsOneWidget);
+      expect(tester.widget<GlassCard>(find.byType(GlassCard)).accent,
+          Colors.amber.shade800);
       if (reminder == MarketplaceDriverProfileReminder.whatsApp) {
         expect(
           tester.widget<FaIcon>(find.byType(FaIcon)).icon,
           FontAwesomeIcons.whatsapp,
         );
       } else {
-        expect(find.byIcon(reminder.icon), findsOneWidget);
+        expect(find.byIcon(reminder.icon), findsNWidgets(2));
       }
       expect(tester.takeException(), isNull);
     }
