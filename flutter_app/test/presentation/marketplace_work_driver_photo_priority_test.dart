@@ -1,11 +1,37 @@
 import 'dart:io';
 
+import 'package:control_tuk_tuk/main.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   final source = File('lib/presentation/marketplace_jobs.dart').readAsStringSync();
   final registration = File('lib/presentation/marketplace_onboarding.dart')
       .readAsStringSync();
+
+  test('Recordatorio solo para conductor existente sin foto propia', () {
+    MarketplaceOnboarding profile(Map<String, dynamic> fields) =>
+        MarketplaceOnboarding.fromMap({
+          'driver_profile_exists': true,
+          'driver_status': 'incomplete',
+          ...fields,
+        });
+
+    expect(marketplaceDriverPhotoReminderNeeded(profile({
+      'google_avatar_url': 'https://example.invalid/avatar.jpg',
+    })), isTrue);
+    expect(marketplaceDriverPhotoReminderNeeded(profile({
+      'driver_photo_asset_id': 'server-confirmed-photo',
+    })), isFalse);
+    expect(marketplaceDriverPhotoReminderNeeded(profile({
+      'driver_profile_exists': false,
+    })), isFalse);
+    expect(marketplaceDriverPhotoReminderNeeded(profile({
+      'driver_suspended': true,
+    })), isFalse);
+    expect(marketplaceDriverPhotoReminderNeeded(profile({
+      'driver_status': 'suspended',
+    })), isFalse);
+  });
 
   test('Trabajo prioriza foto TUKTUK y conserva Google como alternativa', () {
     final first = source.indexOf('Future<Uint8List>? _registeredWorkDriverPhoto()');

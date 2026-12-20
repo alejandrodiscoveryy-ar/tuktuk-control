@@ -1916,6 +1916,36 @@ class _DashboardScreenState extends State<DashboardScreen>
         // financial discrepancies visible in the dashboard.
         if (widget.store.financialHistoryMismatch)
           const _FinancialHistoryNotice(message: 'Historial local por conciliar'),
+        ValueListenableBuilder<String?>(
+          valueListenable: _marketplaceDriverPhotoReminder,
+          builder: (context, userId, _) {
+            if (userId == null || userId != widget.store.user?.id ||
+                !widget.store.conductorAgencyAccessAllowed ||
+                widget.onResumeRegistration == null) {
+              return const SizedBox.shrink();
+            }
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: GlassCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Agrega tu foto de conductor',
+                        style: TextStyle(fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 6),
+                    const Text('Sube una foto clara de tu cara para que el cliente pueda reconocerte.'),
+                    TextButton.icon(
+                      key: const ValueKey('home-driver-photo-reminder'),
+                      onPressed: widget.onResumeRegistration,
+                      icon: const Icon(Icons.photo_camera_outlined),
+                      label: const Text('Subir foto'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
         if (widget.registrationReceipt != null) ...[
           MarketplaceRegistrationStatusCard(
             receipt: widget.registrationReceipt!,

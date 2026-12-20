@@ -72,6 +72,14 @@ final ValueNotifier<bool> _marketplaceJobsVisible = ValueNotifier<bool>(false);
 final ValueNotifier<bool> _marketplaceDriverProfileNeedsSetup =
     ValueNotifier<bool>(false);
 
+final _marketplaceDriverPhotoReminder = ValueNotifier<String?>(null);
+int _marketplaceDriverPhotoRevision = 0;
+
+void _syncMarketplaceDriverPhotoReminder(String userId, MarketplaceOnboarding data) {
+  _marketplaceDriverPhotoReminder.value =
+      marketplaceDriverPhotoReminderNeeded(data) ? userId : null;
+}
+
 bool marketplaceDriverOnboardingNeedsSetup(MarketplaceOnboarding data) =>
     !data.driverSuspended &&
     data.driverStatus != 'suspended' &&
@@ -1483,6 +1491,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
       _recoveredOfferIds.clear();
 
       _stopOperationalLocationSampling();
+      _marketplaceDriverPhotoReminder.value = null;
       _updateMarketplaceDriverProfileNeedsSetup(null);
       _setMarketplaceAvailableJobCount(0);
 
@@ -1513,8 +1522,12 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     });
 
     try {
+      final photoRevision = _marketplaceDriverPhotoRevision;
       final onboarding = await _service.onboarding().timeout(const Duration(seconds: 15));
       if (!mounted || widget.store.user?.id != userId) return;
+      if (userId != null && photoRevision == _marketplaceDriverPhotoRevision) {
+        _syncMarketplaceDriverPhotoReminder(userId, onboarding);
+      }
       _updateMarketplaceDriverProfileNeedsSetup(onboarding);
 
       // Dar prioridad al vehiculo verdaderamente habilitado para carreras.
