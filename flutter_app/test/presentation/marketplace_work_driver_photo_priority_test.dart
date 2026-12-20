@@ -35,9 +35,9 @@ void main() {
   });
 
   test('El texto del aviso no vuelve a pedir los datos completos', () {
-    final whatsApp = MarketplaceDriverProfileReminder.whatsApp;
-    final photo = MarketplaceDriverProfileReminder.photo;
-    final both = MarketplaceDriverProfileReminder.both;
+    const whatsApp = MarketplaceDriverProfileReminder.whatsApp;
+    const photo = MarketplaceDriverProfileReminder.photo;
+    const both = MarketplaceDriverProfileReminder.both;
     expect(whatsApp.title, contains('WhatsApp'));
     expect(whatsApp.body, isNot(contains('foto')));
     expect(whatsApp.action, 'Registrar WhatsApp');

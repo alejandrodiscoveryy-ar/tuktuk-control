@@ -335,7 +335,9 @@ enum MarketplaceDriverProfileReminder {
   static MarketplaceDriverProfileReminder? forProfile(MarketplaceOnboarding profile) {
     if (!profile.driverProfileExists ||
         profile.driverSuspended ||
-        profile.driverStatus == 'suspended') return null;
+        profile.driverStatus == 'suspended') {
+      return null;
+    }
     final missingWhatsApp = !marketplaceDriverPhoneIsValid(profile.phone);
     final missingPhoto = profile.driverPhotoAssetId?.trim().isNotEmpty != true;
     if (missingWhatsApp && missingPhoto) return both;
