@@ -289,6 +289,17 @@ class _MarketplaceTopupFormState extends State<MarketplaceTopupForm> {
       );
 }
 
+/// Presentation-only opt-in. Never changes onboarding rules or API permissions.
+bool marketplaceDriverPhotoPilotEnabled({
+  required String? reminderOwnerId,
+  required String? sessionUserId,
+  required Map<String, dynamic>? appMetadata,
+}) =>
+    reminderOwnerId != null &&
+    reminderOwnerId == sessionUserId &&
+    appMetadata?['tuktuk_driver_photo_reminder_pilot'] is bool &&
+    appMetadata?['tuktuk_driver_photo_reminder_pilot'] == true;
+
 bool marketplaceDriverPhotoReminderNeeded(MarketplaceOnboarding profile) =>
     profile.driverProfileExists &&
     !profile.driverSuspended &&

@@ -33,6 +33,24 @@ void main() {
     })), isFalse);
   });
 
+  test('Piloto requiere booleano explícito de la sesión de la misma cuenta', () {
+    bool allowed(Object? claim, {String? session = 'owner', String? owner = 'owner'}) =>
+        marketplaceDriverPhotoPilotEnabled(
+          reminderOwnerId: owner,
+          sessionUserId: session,
+          appMetadata: {'tuktuk_driver_photo_reminder_pilot': claim},
+        );
+
+    expect(allowed(true), isTrue);
+    expect(allowed(false), isFalse);
+    expect(allowed(null), isFalse);
+    expect(allowed('true'), isFalse);
+    expect(allowed(1), isFalse);
+    expect(allowed(true, session: 'different-account'), isFalse);
+    expect(allowed(true, session: null), isFalse);
+    expect(allowed(true, owner: null), isFalse);
+  });
+
   test('Guardar o reemplazar una foto confirmada actualiza el aviso de Inicio', () {
     expect(registration, contains('_applyConfirmedDriverPhoto(confirmed, userId)'));
     expect(registration, contains('_applyConfirmedDriverPhoto(updated, userId)'));
