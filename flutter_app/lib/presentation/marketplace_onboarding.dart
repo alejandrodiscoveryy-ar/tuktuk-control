@@ -289,6 +289,23 @@ class _MarketplaceTopupFormState extends State<MarketplaceTopupForm> {
       );
 }
 
+/// Presentation-only opt-in. Never changes onboarding rules or API permissions.
+bool marketplaceDriverPhotoPilotEnabled({
+  required String? reminderOwnerId,
+  required String? sessionUserId,
+  required Map<String, dynamic>? appMetadata,
+}) =>
+    reminderOwnerId != null &&
+    reminderOwnerId == sessionUserId &&
+    appMetadata?['tuktuk_driver_photo_reminder_pilot'] is bool &&
+    appMetadata?['tuktuk_driver_photo_reminder_pilot'] == true;
+
+bool marketplaceDriverPhotoReminderNeeded(MarketplaceOnboarding profile) =>
+    profile.driverProfileExists &&
+    !profile.driverSuspended &&
+    profile.driverStatus != 'suspended' &&
+    profile.driverPhotoAssetId?.trim().isNotEmpty != true;
+
 enum MarketplaceRegistrationOutcome { approved, incomplete, unconfirmed }
 
 class MarketplaceRegistrationReceipt {
@@ -1644,6 +1661,7 @@ class _MarketplaceOnboardingScreenState
     String? expectedAssetId,
     String assetId,
   ) async {
+    final userId = widget.store.user?.id;
     final MarketplaceOnboarding confirmed;
     try {
       confirmed = await _service.replaceDriverPhoto(
@@ -1664,13 +1682,20 @@ class _MarketplaceOnboardingScreenState
     }
 
     unawaited(_service.retryDriverPhotoCleanup());
-    if (!mounted) return;
-    setState(() => _applyConfirmedDriverPhoto(confirmed));
+    if (!mounted || widget.store.user?.id != userId) return;
+    setState(() => _applyConfirmedDriverPhoto(confirmed, userId));
     _updateMarketplaceDriverProfileNeedsSetup(confirmed);
     widget.onManagementChanged?.call();
   }
 
-  void _applyConfirmedDriverPhoto(MarketplaceOnboarding confirmed) {
+  void _applyConfirmedDriverPhoto(
+    MarketplaceOnboarding confirmed,
+    String? userId,
+  ) {
+    if (userId != null) {
+      _marketplaceDriverPhotoRevision++;
+      _syncMarketplaceDriverPhotoReminder(userId, confirmed);
+    }
     _driverPhotoBytes = null;
     _driverPhotoUploadKey = null;
     _driverPhotoLabel = null;
@@ -2043,6 +2068,7 @@ class _MarketplaceOnboardingScreenState
     _driverSaveSucceeded = false;
     final data = _data;
     if (data == null || !_canEdit) return;
+    final userId = widget.store.user?.id;
 
     final name = _name.text.trim();
     final phone = _phone.text.trim();
@@ -2100,7 +2126,7 @@ class _MarketplaceOnboardingScreenState
           data.driverPhotoAssetId == null;
       if (data.driverProfileExists && requestedPhoto) {
         await _replaceDriverPhoto(data.driverPhotoAssetId, photoAssetId);
-        if (!mounted) return;
+        if (!mounted || widget.store.user?.id != userId) return;
       }
       final initialPhoto = data.driverProfileExists ? null : photoAssetId;
       final updated = await _service.saveDriver({
@@ -2112,10 +2138,10 @@ class _MarketplaceOnboardingScreenState
       if (initialPhoto != null) {
         _service.confirmDriverPhoto(updated, initialPhoto);
       }
-      if (!mounted) return;
+      if (!mounted || widget.store.user?.id != userId) return;
 
       setState(() {
-        _applyConfirmedDriverPhoto(updated);
+        _applyConfirmedDriverPhoto(updated, userId);
         _applyData(updated, preferredVehicleId: _selectedVehicleId);
       });
 
@@ -3056,9 +3082,8 @@ class _MarketplaceOnboardingScreenState
                     label: Text(
                       data.driverPhotoAssetId == null &&
                               _draftDriverPhotoId == null &&
-                              _driverPhotoBytes == null &&
-                              _googleDriverPhotoUrl == null
-                          ? 'Añadir foto'
+                              _driverPhotoBytes == null
+                          ? 'Subir foto del conductor'
                           : 'Cambiar foto',
                     ),
                   ),
