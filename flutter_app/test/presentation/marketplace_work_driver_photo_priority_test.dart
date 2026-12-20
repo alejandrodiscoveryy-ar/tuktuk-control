@@ -54,12 +54,18 @@ void main() {
       await tester.pumpWidget(MaterialApp(
         home: MediaQuery(
           data: const MediaQueryData(textScaler: TextScaler.linear(2)),
-          child: Center(
-            child: SizedBox(
-              width: 270,
-              child: MarketplaceDriverProfileReminderCard(
-                reminder: reminder,
-                onPressed: () {},
+          child: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 270,
+                child: ListView(
+                  children: [
+                    MarketplaceDriverProfileReminderCard(
+                      reminder: reminder,
+                      onPressed: () {},
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -71,8 +77,8 @@ void main() {
           Colors.amber.shade800);
       if (reminder == MarketplaceDriverProfileReminder.whatsApp) {
         expect(
-          tester.widget<FaIcon>(find.byType(FaIcon)).icon,
-          FontAwesomeIcons.whatsapp,
+          tester.widget<FaIcon>(find.byType(FaIcon)).icon?.codePoint,
+          FontAwesomeIcons.whatsapp.codePoint,
         );
       } else {
         expect(find.byIcon(reminder.icon), findsNWidgets(2));
