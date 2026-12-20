@@ -1938,8 +1938,9 @@ class _DashboardScreenState extends State<DashboardScreen>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(state.reminder.title,
-                          style: const TextStyle(fontWeight: FontWeight.w800)),
+                      MarketplaceDriverProfileReminderTitle(
+                        reminder: state.reminder,
+                      ),
                       const SizedBox(height: 6),
                       Text(state.reminder.body),
                       TextButton.icon(
@@ -2063,6 +2064,37 @@ class _DashboardScreenState extends State<DashboardScreen>
 }
 
 /// Informational offer, separate from actual earnings and withdrawable funds.
+class MarketplaceDriverProfileReminderTitle extends StatelessWidget {
+  const MarketplaceDriverProfileReminderTitle({super.key, required this.reminder});
+
+  final MarketplaceDriverProfileReminder reminder;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      if (reminder == MarketplaceDriverProfileReminder.whatsApp)
+        FaIcon(
+          FontAwesomeIcons.whatsapp,
+          size: 20,
+          color: Theme.of(context).colorScheme.primary,
+        )
+      else
+        Icon(
+          reminder.icon,
+          size: 20,
+          color: Theme.of(context).colorScheme.primary,
+        ),
+      const SizedBox(width: 8),
+      Expanded(
+        child: Text(
+          reminder.title,
+          style: const TextStyle(fontWeight: FontWeight.w800),
+        ),
+      ),
+    ],
+  );
+}
+
 class DashboardWelcomeCreditCard extends StatelessWidget {
   const DashboardWelcomeCreditCard({required this.credit, this.onRegister, super.key});
   final MarketplaceWelcomeCredit credit;

@@ -1,7 +1,9 @@
 import 'dart:io';
 
 import 'package:control_tuk_tuk/main.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 void main() {
   final source = File('lib/presentation/marketplace_jobs.dart').readAsStringSync();
@@ -45,6 +47,32 @@ void main() {
     expect(photo.body, isNot(contains('WhatsApp')));
     expect(photo.action, 'Subir foto');
     expect(both.body, allOf(contains('foto'), contains('WhatsApp')));
+  });
+
+  testWidgets('El título muestra el icono correspondiente y admite poco ancho', (tester) async {
+    for (final reminder in MarketplaceDriverProfileReminder.values) {
+      await tester.pumpWidget(MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+          child: Center(
+            child: SizedBox(
+              width: 155,
+              child: MarketplaceDriverProfileReminderTitle(reminder: reminder),
+            ),
+          ),
+        ),
+      ));
+      expect(find.text(reminder.title), findsOneWidget);
+      if (reminder == MarketplaceDriverProfileReminder.whatsApp) {
+        expect(
+          tester.widget<FaIcon>(find.byType(FaIcon)).icon,
+          FontAwesomeIcons.whatsapp,
+        );
+      } else {
+        expect(find.byIcon(reminder.icon), findsOneWidget);
+      }
+      expect(tester.takeException(), isNull);
+    }
   });
 
   test('Piloto requiere booleano explícito de la sesión de la misma cuenta', () {
