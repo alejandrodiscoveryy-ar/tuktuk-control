@@ -1932,25 +1932,9 @@ class _DashboardScreenState extends State<DashboardScreen>
                   widget.onResumeRegistration == null) {
                 return const SizedBox.shrink();
               }
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: GlassCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(state.reminder.title,
-                          style: const TextStyle(fontWeight: FontWeight.w800)),
-                      const SizedBox(height: 6),
-                      Text(state.reminder.body),
-                      TextButton.icon(
-                        key: const ValueKey('home-driver-profile-reminder'),
-                        onPressed: widget.onResumeRegistration,
-                        icon: Icon(state.reminder.icon),
-                        label: Text(state.reminder.action),
-                      ),
-                    ],
-                  ),
-                ),
+              return MarketplaceDriverProfileReminderCard(
+                reminder: state.reminder,
+                onPressed: widget.onResumeRegistration!,
               );
             },
           ),
@@ -2063,6 +2047,66 @@ class _DashboardScreenState extends State<DashboardScreen>
 }
 
 /// Informational offer, separate from actual earnings and withdrawable funds.
+class MarketplaceDriverProfileReminderCard extends StatelessWidget {
+  const MarketplaceDriverProfileReminderCard({
+    super.key,
+    required this.reminder,
+    required this.onPressed,
+  });
+
+  final MarketplaceDriverProfileReminder reminder;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final accent = dark ? Colors.amber.shade300 : Colors.amber.shade800;
+    final iconColor = dark ? Colors.amber.shade200 : Colors.amber.shade900;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: GlassCard(
+        accent: accent,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: dark ? .20 : .18),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(6),
+                    child: reminder == MarketplaceDriverProfileReminder.whatsApp
+                        ? FaIcon(FontAwesomeIcons.whatsapp, size: 20, color: iconColor)
+                        : Icon(reminder.icon, size: 20, color: iconColor),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    reminder.title,
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(reminder.body),
+            TextButton.icon(
+              key: const ValueKey('home-driver-profile-reminder'),
+              onPressed: onPressed,
+              icon: Icon(reminder.icon),
+              label: Text(reminder.action),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class DashboardWelcomeCreditCard extends StatelessWidget {
   const DashboardWelcomeCreditCard({required this.credit, this.onRegister, super.key});
   final MarketplaceWelcomeCredit credit;
