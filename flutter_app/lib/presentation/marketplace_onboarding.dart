@@ -290,15 +290,15 @@ class _MarketplaceTopupFormState extends State<MarketplaceTopupForm> {
 }
 
 /// Presentation-only opt-in. Never changes onboarding rules or API permissions.
-bool marketplaceDriverPhotoPilotEnabled({
+bool marketplaceDriverProfileReminderEnabled({
   required String? reminderOwnerId,
   required String? sessionUserId,
   required Map<String, dynamic>? appMetadata,
+  required bool web,
 }) =>
     reminderOwnerId != null &&
     reminderOwnerId == sessionUserId &&
-    appMetadata?['tuktuk_driver_photo_reminder_pilot'] is bool &&
-    appMetadata?['tuktuk_driver_photo_reminder_pilot'] == true;
+    (web || appMetadata?['tuktuk_driver_photo_reminder_pilot'] == true);
 
 final _marketplaceDriverPhonePattern = RegExp(r'^\+[1-9][0-9]{7,14}$');
 
@@ -339,7 +339,11 @@ enum MarketplaceDriverProfileReminder {
       return null;
     }
     final missingWhatsApp = !marketplaceDriverPhoneIsValid(profile.phone);
-    final missingPhoto = profile.driverPhotoAssetId?.trim().isNotEmpty != true;
+    final photoId = profile.driverPhotoAssetId;
+    final missingPhoto = photoId == null || !profile.assets.any((asset) =>
+        asset.id == photoId &&
+        asset.assetKind == 'driver_photo' &&
+        asset.isAvailable);
     if (missingWhatsApp && missingPhoto) return both;
     if (missingWhatsApp) return whatsApp;
     if (missingPhoto) return photo;

@@ -24,13 +24,24 @@ void main() {
     expect(reminder({'google_avatar_url': 'https://example.invalid/avatar.jpg'}),
         MarketplaceDriverProfileReminder.both);
     expect(reminder({'phone': phone}), MarketplaceDriverProfileReminder.photo);
-    expect(reminder({'driver_photo_asset_id': photo}),
+    const storedPhoto = {
+      'driver_photo_asset_id': photo,
+      'assets': [{'id': photo, 'asset_kind': 'driver_photo', 'status': 'available'}],
+    };
+    expect(reminder({'phone': phone, 'driver_photo_asset_id': photo}),
+        MarketplaceDriverProfileReminder.photo);
+    expect(reminder({'phone': phone, 'driver_photo_asset_id': photo, 'assets': [
+      {'id': photo, 'asset_kind': 'vehicle_photo', 'status': 'available'},
+      {'id': photo, 'asset_kind': 'driver_photo', 'status': 'unavailable'},
+      {'id': 'generic', 'asset_kind': 'driver_photo', 'status': 'available'},
+    ]}), MarketplaceDriverProfileReminder.photo);
+    expect(reminder(storedPhoto),
         MarketplaceDriverProfileReminder.whatsApp);
-    expect(reminder({'phone': '  ', 'driver_photo_asset_id': photo}),
+    expect(reminder({'phone': '  ', ...storedPhoto}),
         MarketplaceDriverProfileReminder.whatsApp);
-    expect(reminder({'phone': '55555555', 'driver_photo_asset_id': photo}),
+    expect(reminder({'phone': '55555555', ...storedPhoto}),
         MarketplaceDriverProfileReminder.whatsApp);
-    expect(reminder({'phone': phone, 'driver_photo_asset_id': photo}), isNull);
+    expect(reminder({'phone': phone, ...storedPhoto}), isNull);
     expect(reminder({'driver_profile_exists': false}), isNull);
     expect(reminder({'driver_suspended': true}), isNull);
     expect(reminder({'driver_status': 'suspended'}), isNull);
@@ -87,12 +98,13 @@ void main() {
     }
   });
 
-  test('Piloto requiere booleano explícito de la sesión de la misma cuenta', () {
-    bool allowed(Object? claim, {String? session = 'owner', String? owner = 'owner'}) =>
-        marketplaceDriverPhotoPilotEnabled(
+  test('WebApp requiere la misma cuenta; Android conserva el piloto explícito', () {
+    bool allowed(Object? claim, {String? session = 'owner', String? owner = 'owner', bool web = false}) =>
+        marketplaceDriverProfileReminderEnabled(
           reminderOwnerId: owner,
           sessionUserId: session,
           appMetadata: {'tuktuk_driver_photo_reminder_pilot': claim},
+          web: web,
         );
 
     expect(allowed(true), isTrue);
@@ -103,6 +115,9 @@ void main() {
     expect(allowed(true, session: 'different-account'), isFalse);
     expect(allowed(true, session: null), isFalse);
     expect(allowed(true, owner: null), isFalse);
+    expect(allowed(null, web: true), isTrue);
+    expect(allowed(true, web: true, session: 'different-account'), isFalse);
+    expect(allowed(true, web: true, session: null), isFalse);
   });
 
   test('Guardar el perfil o reemplazar una foto confirmada actualiza el aviso de Inicio', () {
