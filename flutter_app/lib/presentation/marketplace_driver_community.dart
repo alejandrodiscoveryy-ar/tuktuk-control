@@ -51,12 +51,17 @@ String? _driverCommunityLookupOwner;
 int _driverCommunityLookupRevision = 0;
 DateTime? _driverCommunityLookupAfter;
 bool _driverCommunityLookupInFlight = false;
+Duration _driverCommunityServerOffset = Duration.zero;
+
+DateTime _driverCommunityNow() =>
+    DateTime.now().toUtc().add(_driverCommunityServerOffset);
 
 void _resetDriverCommunityLookup(String? ownerId) {
   _driverCommunityLookupOwner = ownerId;
   _driverCommunityLookupRevision++;
   _driverCommunityLookupAfter = null;
   _driverCommunityLookupInFlight = false;
+  _driverCommunityServerOffset = Duration.zero;
 }
 
 void _syncDriverCommunityProfile(String ownerId, MarketplaceOnboarding data) {
@@ -74,6 +79,10 @@ void _syncDriverCommunityProfile(String ownerId, MarketplaceOnboarding data) {
   }
   if (_driverCommunityLookupOwner != ownerId) {
     _resetDriverCommunityLookup(ownerId);
+  }
+  final serverTime = data.serverTime;
+  if (serverTime != null) {
+    _driverCommunityServerOffset = serverTime.difference(DateTime.now());
   }
   final current = _driverCommunityProfile.value;
   _driverCommunityProfile.value = (
@@ -129,16 +138,27 @@ Future<void> _loadDriverCommunityInvite(
 String _driverCommunityWelcomeKey(String userId) =>
     'driver-community-welcome-v1:$userId';
 
-const _driverCommunityPending = 'pending';
 const _driverCommunityConsumed = 'consumed';
+
+int? marketplaceDriverCommunityNewWelcomeDeadline({
+  required DateTime? firstApprovalObservedAt,
+  required Object? existingState,
+}) =>
+    existingState == null && firstApprovalObservedAt != null
+        ? firstApprovalObservedAt
+            .add(const Duration(hours: 72))
+            .millisecondsSinceEpoch
+        : null;
 
 bool marketplaceDriverCommunityWelcomeCanShow({
   required String? phoneEnding,
   required Object? storedState,
   required bool dismissedInView,
+  required DateTime now,
 }) =>
     phoneEnding != null &&
-    storedState == _driverCommunityPending &&
+    storedState is int &&
+    now.millisecondsSinceEpoch < storedState &&
     !dismissedInView;
 
 void _queueDriverCommunityWelcome(MarketplaceRegistrationReceipt receipt) {
@@ -148,8 +168,12 @@ void _queueDriverCommunityWelcome(MarketplaceRegistrationReceipt receipt) {
   if (Supabase.instance.client.auth.currentUser?.id != receipt.userId) return;
   final box = Hive.box(_metaBox);
   final key = _driverCommunityWelcomeKey(receipt.userId);
-  if (box.get(key) == _driverCommunityConsumed) return;
-  unawaited(box.put(key, _driverCommunityPending).catchError((Object _) {}));
+  final deadline = marketplaceDriverCommunityNewWelcomeDeadline(
+    firstApprovalObservedAt: receipt.firstApprovalObservedAt,
+    existingState: box.get(key),
+  );
+  if (deadline == null) return;
+  unawaited(box.put(key, deadline).catchError((Object _) {}));
 }
 
 class _MarketplaceDriverCommunity extends StatefulWidget {
@@ -169,6 +193,37 @@ class _MarketplaceDriverCommunity extends StatefulWidget {
 class _MarketplaceDriverCommunityState
     extends State<_MarketplaceDriverCommunity> {
   String? _consumedInThisView;
+  int? _scheduledDeadline;
+  Timer? _welcomeExpiry;
+
+  @override
+  void dispose() {
+    _welcomeExpiry?.cancel();
+    super.dispose();
+  }
+
+  void _watchExpiry(int deadline, DateTime now) {
+    if (_scheduledDeadline == deadline && _welcomeExpiry?.isActive == true) {
+      return;
+    }
+    _welcomeExpiry?.cancel();
+    _scheduledDeadline = deadline;
+    final remaining = Duration(
+      milliseconds: deadline - now.millisecondsSinceEpoch,
+    );
+    _welcomeExpiry = Timer(remaining, () {
+      _scheduledDeadline = null;
+      if (mounted) setState(() {});
+    });
+  }
+
+  bool _welcomeStillVisible(String ownerId, Object? value, String? phone) =>
+      marketplaceDriverCommunityWelcomeCanShow(
+        phoneEnding: phone,
+        storedState: value,
+        dismissedInView: _consumedInThisView == ownerId,
+        now: _driverCommunityNow(),
+      );
 
   void _consume(String ownerId) {
     if (!mounted || widget.store.user?.id != ownerId) return;
@@ -188,6 +243,14 @@ class _MarketplaceDriverCommunityState
         state.invite != expected) {
       return;
     }
+    if (widget.welcome &&
+        !_welcomeStillVisible(
+          state.ownerId,
+          Hive.box(_metaBox).get(_driverCommunityWelcomeKey(state.ownerId)),
+          state.phoneEnding,
+        )) {
+      return;
+    }
     try {
       final opened = await launchUrl(
         expected,
@@ -195,10 +258,8 @@ class _MarketplaceDriverCommunityState
         webOnlyWindowName: '_blank',
       );
       if (!mounted || widget.store.user?.id != state.ownerId) return;
-      if (opened) {
-        if (widget.welcome) _consume(state.ownerId);
-        return;
-      }
+      // Opening the link does not confirm a request or actual membership.
+      if (opened) return;
     } catch (_) {
       if (!mounted || widget.store.user?.id != state.ownerId) return;
     }
@@ -227,15 +288,21 @@ class _MarketplaceDriverCommunityState
               )) {
             return const SizedBox.shrink();
           }
-          if (widget.welcome &&
-              !marketplaceDriverCommunityWelcomeCanShow(
-                phoneEnding: state.phoneEnding,
-                storedState: Hive.box(_metaBox).get(
-                  _driverCommunityWelcomeKey(state.ownerId),
-                ),
-                dismissedInView: _consumedInThisView == state.ownerId,
-              )) {
-            return const SizedBox.shrink();
+          if (widget.welcome) {
+            final deadline = Hive.box(_metaBox).get(
+              _driverCommunityWelcomeKey(state.ownerId),
+            );
+            final now = _driverCommunityNow();
+            if (deadline is! int ||
+                !marketplaceDriverCommunityWelcomeCanShow(
+                  phoneEnding: state.phoneEnding,
+                  storedState: deadline,
+                  dismissedInView: _consumedInThisView == state.ownerId,
+                  now: now,
+                )) {
+              return const SizedBox.shrink();
+            }
+            _watchExpiry(deadline, now);
           }
           final body = _DriverCommunityInvitationContent(
             phoneEnding: state.phoneEnding,
