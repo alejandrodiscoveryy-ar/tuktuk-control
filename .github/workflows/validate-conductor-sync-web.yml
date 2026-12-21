@@ -102,6 +102,8 @@ jobs:
           name: conductor-community-welcome-demo
           path: flutter_app/_preview_output/conductor-comunidad-inicio-demo.png
           if-no-files-found: error
+      - name: Clear uploaded demo image from source tree
+        run: rm -- flutter_app/_preview_output/conductor-comunidad-inicio-demo.png
       - name: Run sync and manual record regression tests
         working-directory: flutter_app
         run: |
