@@ -225,6 +225,9 @@ void main() {
       expect(find.text('Unirme al grupo'), findsNothing);
       expect(button(moreJoin), findsOneWidget);
       expect(tester.getSize(button(moreJoin)).height, greaterThanOrEqualTo(48));
+      final style = tester.widget<FilledButton>(button(moreJoin)).style!;
+      expect(style.minimumSize!.resolve({})!.height, 38);
+      expect(style.tapTargetSize, MaterialTapTargetSize.padded);
       final title = tester.getRect(find.text(inviteTitle));
       final cta = tester.getRect(button(moreJoin));
       final viewport = tester.view.physicalSize;
@@ -242,6 +245,7 @@ void main() {
     await mount('Más', complete, height: 225);
     verifyMoreLayout();
     expect(tester.widget<FilledButton>(button(moreJoin)).onPressed, isNotNull);
+    if (capture) expect(textLines(inviteTitle), 1);
     await snap('mas-directa');
     await tester.tap(button(moreJoin));
     await tester.pumpAndSettle();
@@ -250,6 +254,7 @@ void main() {
 
     await mount('Más', complete, width: 320, height: 270, textScale: 1.35);
     verifyMoreLayout();
+    if (capture) expect(textLines(inviteTitle), lessThanOrEqualTo(2));
     await snap('mas-directa-estrecha');
 
     final incomplete = marketplaceDriverCommunityMoreForTesting(

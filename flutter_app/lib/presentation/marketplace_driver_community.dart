@@ -368,11 +368,16 @@ class _DriverCommunityMoreCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                _MoreSectionIcon(
-                  icon: Icons.forum_outlined,
-                  color: _driverCommunityIconColor(context),
+                SizedBox.square(
+                  dimension: 44,
+                  child: FittedBox(
+                    child: _MoreSectionIcon(
+                      icon: Icons.forum_outlined,
+                      color: _driverCommunityIconColor(context),
+                    ),
+                  ),
                 ),
-                const SizedBox(width: 14),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -388,6 +393,7 @@ class _DriverCommunityMoreCard extends StatelessWidget {
                           child: _DriverCommunityJoinButton(
                             onJoin: onJoin,
                             label: 'Únete al grupo',
+                            compact: true,
                           ),
                         ),
                       ),
@@ -437,10 +443,12 @@ class _DriverCommunityJoinButton extends StatelessWidget {
   const _DriverCommunityJoinButton({
     required this.onJoin,
     this.label = _driverCommunityJoinLabel,
+    this.compact = false,
   });
 
   final VoidCallback? onJoin;
   final String label;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -454,11 +462,15 @@ class _DriverCommunityJoinButton extends StatelessWidget {
             dark ? const Color(0xFF153842) : const Color(0xFFE0EDF0),
         disabledForegroundColor:
             dark ? const Color(0xFFA8C1C8) : const Color(0xFF49616A),
-        minimumSize: const Size(48, 48),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        minimumSize: compact ? const Size(48, 38) : const Size(48, 48),
+        padding: compact
+            ? const EdgeInsets.symmetric(horizontal: 9, vertical: 5)
+            : const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        visualDensity: compact ? VisualDensity.standard : null,
+        tapTargetSize: compact ? MaterialTapTargetSize.padded : null,
         textStyle: _driverCommunityJoinStyle,
       ),
-      icon: const FaIcon(FontAwesomeIcons.whatsapp, size: 17),
+      icon: FaIcon(FontAwesomeIcons.whatsapp, size: compact ? 15 : 17),
       label: Text(label),
     );
   }
