@@ -24,6 +24,8 @@ on:
       - 'flutter_app/lib/data/marketplace_service.dart'
       - 'flutter_app/lib/presentation/marketplace_assigned_job_card.dart'
       - 'flutter_app/test/domain/marketplace_models_test.dart'
+      - 'flutter_app/lib/presentation/marketplace_driver_community.dart'
+      - 'flutter_app/test/domain/marketplace_driver_community_test.dart'
       - 'flutter_app/lib/presentation/marketplace_jobs.dart'
       - 'flutter_app/lib/data/marketplace_map_service.dart'
       - 'flutter_app/lib/presentation/marketplace_driver_map.dart'
