@@ -54,7 +54,6 @@ void main() {
 
   testWidgets('renders the actual welcome visual using demo-only button callbacks', (tester) async {
     var joins = 0;
-    var dismissals = 0;
     const captureKey = ValueKey('community-demo-capture');
     final capture = Platform.environment['TUKTUK_CAPTURE_COMMUNITY_DEMO'] == '1';
     if (capture) {
@@ -94,7 +93,6 @@ void main() {
                 ),
                 marketplaceDriverCommunityDemoCardForTesting(
                   onJoin: () => joins++,
-                  onDismiss: () => dismissals++,
                 ),
               ],
             ),
@@ -104,12 +102,10 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.text('Vista de prueba · datos ficticios'), findsOneWidget);
-    expect(find.text('Únete al grupo oficial de conductores'), findsOneWidget);
-    expect(find.textContaining('terminado en 0000'), findsOneWidget);
-    expect(
-      find.textContaining('Si coincide, un administrador te dará acceso.'),
-      findsOneWidget,
-    );
+    expect(find.text('Únete al grupo TukTuk Conductores'), findsOneWidget);
+    expect(find.textContaining('terminado en'), findsNothing);
+    expect(find.textContaining('un administrador'), findsNothing);
+    expect(find.textContaining('https://'), findsNothing);
     expect(find.textContaining('Unirte es opcional'), findsNothing);
     final cta = tester.widget<FilledButton>(find.ancestor(
       of: find.text('Unirme al grupo'),
@@ -133,9 +129,8 @@ void main() {
       });
     }
     await tester.tap(find.text('Unirme al grupo'));
-    await tester.tap(find.text('Ahora no'));
+    expect(find.text('Ahora no'), findsNothing);
     expect(joins, 1);
-    expect(dismissals, 1);
     expect(tester.takeException(), isNull);
   });
 }
