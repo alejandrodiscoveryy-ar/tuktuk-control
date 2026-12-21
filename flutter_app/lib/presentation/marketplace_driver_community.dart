@@ -41,7 +41,7 @@ bool marketplaceDriverCommunityCanShow({
 
 typedef _DriverCommunityProfile = ({
   String ownerId,
-  String phoneEnding,
+  String? phoneEnding,
   Uri? invite,
 });
 
@@ -65,9 +65,9 @@ void _syncDriverCommunityProfile(String ownerId, MarketplaceOnboarding data) {
   if (client.auth.currentUser?.id != ownerId) return;
 
   final ending = marketplaceDriverCommunityPhoneEnding(data.phone);
-  if (ending == null ||
+  if (!data.driverProfileExists ||
       data.driverStatus != 'active' ||
-      marketplaceDriverOnboardingNeedsSetup(data)) {
+      data.driverSuspended) {
     _resetDriverCommunityLookup(null);
     _driverCommunityProfile.value = null;
     return;
@@ -175,6 +175,7 @@ class _MarketplaceDriverCommunityState
         widget.store.user?.id != state.ownerId ||
         session?.id != state.ownerId ||
         _driverCommunityProfile.value != state ||
+        state.phoneEnding == null ||
         state.invite != expected) {
       return;
     }
@@ -218,7 +219,8 @@ class _MarketplaceDriverCommunityState
             return const SizedBox.shrink();
           }
           if (widget.welcome &&
-              (_consumedInThisView == state.ownerId ||
+              (state.phoneEnding == null ||
+                  _consumedInThisView == state.ownerId ||
                   Hive.box(_metaBox).get(
                         _driverCommunityWelcomeKey(state.ownerId),
                       ) !=
@@ -227,7 +229,9 @@ class _MarketplaceDriverCommunityState
           }
           final body = _DriverCommunityInvitationContent(
             phoneEnding: state.phoneEnding,
-            onJoin: () => unawaited(_openInvite(state, invite)),
+            onJoin: state.phoneEnding == null
+                ? null
+                : () => unawaited(_openInvite(state, invite)),
             onDismiss: widget.welcome ? () => _consume(state.ownerId) : null,
           );
           return Padding(
@@ -257,8 +261,8 @@ class _DriverCommunityInvitationContent extends StatelessWidget {
     this.onDismiss,
   });
 
-  final String phoneEnding;
-  final VoidCallback onJoin;
+  final String? phoneEnding;
+  final VoidCallback? onJoin;
   final VoidCallback? onDismiss;
 
   @override
@@ -271,9 +275,12 @@ class _DriverCommunityInvitationContent extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'Solicita unirte desde el WhatsApp que registraste en TukTuk '
-            '(terminado en $phoneEnding). Un administrador revisará que '
-            'coincida. Unirte es opcional.',
+            phoneEnding == null
+                ? 'Registra tu número de WhatsApp en tu perfil para solicitar '
+                    'el ingreso al grupo. Unirte es opcional.'
+                : 'Solicita unirte desde el WhatsApp que registraste en TukTuk '
+                    '(terminado en $phoneEnding). Un administrador revisará que '
+                    'coincida. Unirte es opcional.',
           ),
           const SizedBox(height: 10),
           Wrap(
