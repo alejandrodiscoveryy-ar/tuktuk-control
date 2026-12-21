@@ -1,6 +1,6 @@
 # Invitación al grupo oficial en TukTuk Conductor WebApp
 
-- Inicio invita a un conductor nuevo tras confirmar el alta y solo durante las siguientes 72 horas. «Ahora no» o abrir WhatsApp correctamente lo ocultan antes. Si el enlace no abre, el aviso se mantiene. Nada de esto indica afiliación. No hay una fuente verificada del grupo para ocultarlo al detectar ingreso.
+- Inicio invita a un conductor nuevo tras confirmar el alta y solo durante las siguientes 72 horas. «Unirme al grupo» es la única acción. Abrir WhatsApp correctamente oculta el aviso antes del vencimiento. Si el enlace no abre, el aviso se mantiene. Nada de esto indica afiliación. No hay una fuente verificada del grupo para ocultarlo al detectar ingreso.
 - Más → Comunidad conserva el enlace para quienes tienen un registro de conductor y no están suspendidos, incluso si el alta quedó incompleta, aunque hubieran terminado el registro antes de esta versión o descartado la bienvenida.
 - La app solo muestra los cuatro últimos dígitos del WhatsApp del propio perfil. Si falta el número, la tarjeta Comunidad indica cómo completarlo y mantiene la invitación desactivada. Se pide usar esa cuenta; un administrador comprueba el número al aprobar en WhatsApp. No hay autoingreso ni autoaprobación.
 - Solo WebApp. No altera Android, registro, foto, verificación, radar ni elegibilidad operativa.
@@ -19,8 +19,8 @@ En un entorno aislado, usar una configuración con grupo de prueba y aprobación
 
 1. Entrar con Google y guardar un borrador incompleto. Inicio no debe mostrar invitación.
 2. Terminar el alta de prueba y comprobar que Inicio muestra la terminación del WhatsApp de esa ficha.
-3. Pulsar «Ahora no» y recargar. El aviso ya no aparece para esa cuenta, pero el enlace sigue en Más → Comunidad.
-4. Con una bienvenida no descartada, abrir el enlace y comprobar que corresponde al grupo de prueba. Volver sin solicitar ingreso: la bienvenida ya no aparece, el enlace continúa en Más → Comunidad y no se registra afiliación. Simular un fallo al abrir WhatsApp: Inicio mantiene el aviso. Llegado el límite exacto de 72 horas, Inicio deja de mostrarla incluso si la pantalla seguía abierta; Más no cambia.
+3. Confirmar que la bienvenida muestra solo «Unirme al grupo».
+4. Pulsar «Unirme al grupo» para abrir el enlace y comprobar que corresponde al grupo de prueba. Volver sin solicitar ingreso: la bienvenida ya no aparece, el enlace continúa en Más → Comunidad y no se registra afiliación. Simular un fallo al abrir WhatsApp: Inicio mantiene el aviso. Llegado el límite exacto de 72 horas, Inicio deja de mostrarla incluso si la pantalla seguía abierta; Más no cambia.
 5. Repetir con un conductor activo registrado previamente: Más → Comunidad aparece sin forzar una bienvenida retroactiva.
 6. Probar con un conductor activo o incompleto sin WhatsApp: ve Comunidad, pero no puede abrir el enlace hasta guardar su número.
 7. Cambiar a una cuenta anónima o no elegible y comprobar que el enlace y la terminación anterior no aparecen. Confirmar que no hay cambio en Android.
