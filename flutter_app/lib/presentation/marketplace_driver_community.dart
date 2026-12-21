@@ -243,7 +243,6 @@ class _DriverCommunityDemoCard extends StatelessWidget {
               const SizedBox(height: 6),
               _DriverCommunityInvitationContent(
                 phoneEnding: '0000',
-                showWelcome: true,
                 inviteUnavailable: false,
                 onJoin: onJoin,
               ),
@@ -484,7 +483,6 @@ class _MarketplaceDriverCommunityState
           }
           final body = _DriverCommunityInvitationContent(
             phoneEnding: state.phoneEnding,
-            showWelcome: widget.welcome,
             inviteUnavailable: invite == null,
             onJoin: state.phoneEnding == null || invite == null
                 ? null
@@ -514,13 +512,11 @@ class _DriverCommunityInvitationContent extends StatelessWidget {
   const _DriverCommunityInvitationContent({
     required this.phoneEnding,
     required this.onJoin,
-    required this.showWelcome,
     required this.inviteUnavailable,
   });
 
   final String? phoneEnding;
   final VoidCallback? onJoin;
-  final bool showWelcome;
   final bool inviteUnavailable;
 
   @override
@@ -528,9 +524,7 @@ class _DriverCommunityInvitationContent extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            showWelcome
-                ? 'Únete al grupo TukTuk Conductores'
-                : 'Únete al grupo oficial de conductores',
+            'Únete al grupo TukTuk Conductores',
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.w800,
                 ),
@@ -538,26 +532,6 @@ class _DriverCommunityInvitationContent extends StatelessWidget {
           if (phoneEnding == null) ...[
             const SizedBox(height: 8),
             const Text('Registra tu WhatsApp en el perfil para solicitar ingreso.'),
-          ] else if (!showWelcome) ...[
-            const SizedBox(height: 8),
-            Text.rich(
-              TextSpan(
-                children: [
-                  const TextSpan(
-                    text: 'Solicita unirte desde el WhatsApp que registraste '
-                        'en TukTuk, terminado en ',
-                  ),
-                  TextSpan(
-                    text: phoneEnding,
-                    style: const TextStyle(fontWeight: FontWeight.w800),
-                  ),
-                  const TextSpan(
-                    text: '. Si coincide, un administrador te dará acceso.',
-                  ),
-                ],
-              ),
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.35),
-            ),
           ],
           if (phoneEnding != null && inviteUnavailable) ...[
             const SizedBox(height: 6),
