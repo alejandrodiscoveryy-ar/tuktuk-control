@@ -185,6 +185,73 @@ void _queueDriverCommunityWelcome(MarketplaceRegistrationReceipt receipt) {
   unawaited(box.put(key, deadline).catchError((Object _) {}));
 }
 
+const _driverCommunityPreviewClaim = 'tuktuk_driver_community_preview_until';
+
+DateTime? marketplaceDriverCommunityPreviewDeadline({
+  required bool web,
+  required bool accountBlocked,
+  required String? storeOwner,
+  required String? sessionOwner,
+  required Object? trustedClaim,
+  required DateTime now,
+}) {
+  if (!web ||
+      accountBlocked ||
+      storeOwner == null ||
+      storeOwner != sessionOwner ||
+      trustedClaim is! String ||
+      !trustedClaim.endsWith('Z')) {
+    return null;
+  }
+  final expires = DateTime.tryParse(trustedClaim);
+  if (expires == null ||
+      !expires.isAfter(now) ||
+      expires.difference(now) > const Duration(hours: 2)) {
+    return null;
+  }
+  return expires;
+}
+
+Widget marketplaceDriverCommunityDemoCardForTesting({
+  required VoidCallback onJoin,
+  required VoidCallback onDismiss,
+}) =>
+    _DriverCommunityDemoCard(onJoin: onJoin, onDismiss: onDismiss);
+
+class _DriverCommunityDemoCard extends StatelessWidget {
+  const _DriverCommunityDemoCard({
+    required this.onJoin,
+    required this.onDismiss,
+  });
+
+  final VoidCallback onJoin;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: GlassCard(
+          accent: _driverCommunityAccent,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Vista de prueba · datos ficticios',
+                style: Theme.of(context).textTheme.labelMedium,
+              ),
+              const SizedBox(height: 6),
+              _DriverCommunityInvitationContent(
+                phoneEnding: '0000',
+                inviteUnavailable: false,
+                onJoin: onJoin,
+                onDismiss: onDismiss,
+              ),
+            ],
+          ),
+        ),
+      );
+}
+
 class _MarketplaceDriverCommunity extends StatefulWidget {
   const _MarketplaceDriverCommunity({
     required this.store,
@@ -205,6 +272,7 @@ class _MarketplaceDriverCommunityState
   int? _scheduledDeadline;
   Timer? _welcomeExpiry;
   String? _moreProfileReadOwner;
+  String? _dismissedDemoKey;
 
   bool get _accessAllowed => widget.welcome
       ? widget.store.conductorAgencyAccessAllowed
@@ -271,6 +339,43 @@ class _MarketplaceDriverCommunityState
     });
   }
 
+  Widget? _welcomeDemo() {
+    if (!widget.welcome) return null;
+    final session = Supabase.instance.client.auth.currentUser;
+    final owner = widget.store.user?.id;
+    final now = DateTime.now().toUtc();
+    final expiry = marketplaceDriverCommunityPreviewDeadline(
+      web: kIsWeb,
+      accountBlocked: widget.store.conductorAppAccessGateVisible,
+      storeOwner: owner,
+      sessionOwner: session?.id,
+      trustedClaim: session?.appMetadata[_driverCommunityPreviewClaim],
+      now: now,
+    );
+    if (expiry == null || owner == null) return null;
+    final key = 'driver-community-demo-v1:$owner';
+    final expiryMs = expiry.millisecondsSinceEpoch;
+    if (_dismissedDemoKey == '$key:$expiryMs' ||
+        Hive.box(_metaBox).get(key) == expiryMs) {
+      return null;
+    }
+    _watchExpiry(expiryMs, now);
+    return _DriverCommunityDemoCard(
+      onJoin: () => toast(
+        context,
+        'Esta es una vista de prueba. No se abrió WhatsApp.',
+      ),
+      onDismiss: () {
+        if (widget.store.user?.id != owner ||
+            Supabase.instance.client.auth.currentUser?.id != owner) {
+          return;
+        }
+        setState(() => _dismissedDemoKey = '$key:$expiryMs');
+        unawaited(Hive.box(_metaBox).put(key, expiryMs).catchError((Object _) {}));
+      },
+    );
+  }
+
   bool _welcomeStillVisible(String ownerId, Object? value, String? phone) =>
       marketplaceDriverCommunityWelcomeCanShow(
         phoneEnding: phone,
@@ -329,6 +434,8 @@ class _MarketplaceDriverCommunityState
       builder: (context, _) => ValueListenableBuilder<_DriverCommunityProfile?>(
         valueListenable: _driverCommunityProfile,
         builder: (context, state, _) {
+          final demo = _welcomeDemo();
+          if (demo != null) return demo;
           _readMissingMoreProfile();
           final session = Supabase.instance.client.auth.currentUser;
           final invite = state?.invite;
