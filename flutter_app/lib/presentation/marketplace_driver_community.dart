@@ -366,37 +366,72 @@ class _DriverCommunityMoreCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                _MoreSectionIcon(
-                  icon: Icons.forum_outlined,
-                  color: _driverCommunityIconColor(context),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
+            LayoutBuilder(
+              builder: (context, constraints) {
+                const title = _DriverCommunityTitle();
+                final icon = SizedBox.square(
+                  dimension: 44,
+                  child: FittedBox(
+                    child: _MoreSectionIcon(
+                      icon: Icons.forum_outlined,
+                      color: _driverCommunityIconColor(context),
+                    ),
+                  ),
+                );
+                final button = Semantics(
+                  hint: needsWhatsApp
+                      ? 'Registra tu WhatsApp en el perfil para solicitar ingreso.'
+                      : null,
+                  child: _DriverCommunityJoinButton(
+                    onJoin: onJoin,
+                    label: 'Únete al grupo',
+                    compact: true,
+                  ),
+                );
+                // At high text scale, give the heading the full row.
+                final titleNeedsFullWidth = constraints.maxWidth < 282 &&
+                    MediaQuery.textScalerOf(context).scale(16) > 18;
+                if (titleNeedsFullWidth) {
+                  return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const _DriverCommunityTitle(
-                        label: 'Únete al grupo de conductores',
-                      ),
+                      title,
                       const SizedBox(height: 4),
-                      Align(
-                        alignment: AlignmentDirectional.centerEnd,
-                        child: Semantics(
-                          hint: needsWhatsApp
-                              ? 'Registra tu WhatsApp en el perfil para solicitar ingreso.'
-                              : null,
-                          child: _DriverCommunityJoinButton(
-                            onJoin: onJoin,
-                            label: 'Únete al grupo',
+                      Row(
+                        children: [
+                          icon,
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Align(
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: button,
+                            ),
                           ),
-                        ),
+                        ],
                       ),
                     ],
-                  ),
-                ),
-              ],
+                  );
+                }
+                return Row(
+                  children: [
+                    icon,
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          title,
+                          const SizedBox(height: 4),
+                          Align(
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: button,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
             if (!needsWhatsApp && inviteUnavailable) ...[
               const SizedBox(height: 5),
@@ -418,15 +453,13 @@ class _DriverCommunityMoreCard extends StatelessWidget {
 }
 
 class _DriverCommunityTitle extends StatelessWidget {
-  const _DriverCommunityTitle({this.label = 'Únete al grupo TukTuk Conductores'});
-
-  final String label;
+  const _DriverCommunityTitle();
 
   @override
   Widget build(BuildContext context) => Semantics(
         header: true,
         child: Text(
-          label,
+          'Únete al grupo TukTuk Conductores',
           style: Theme.of(context).textTheme.titleMedium?.copyWith(
                 fontSize: 16,
                 fontFamily: 'Roboto',
@@ -441,10 +474,12 @@ class _DriverCommunityJoinButton extends StatelessWidget {
   const _DriverCommunityJoinButton({
     required this.onJoin,
     this.label = _driverCommunityJoinLabel,
+    this.compact = false,
   });
 
   final VoidCallback? onJoin;
   final String label;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -458,11 +493,15 @@ class _DriverCommunityJoinButton extends StatelessWidget {
             dark ? const Color(0xFF153842) : const Color(0xFFE0EDF0),
         disabledForegroundColor:
             dark ? const Color(0xFFA8C1C8) : const Color(0xFF49616A),
-        minimumSize: const Size(48, 48),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        minimumSize: compact ? const Size(48, 38) : const Size(48, 48),
+        padding: compact
+            ? const EdgeInsets.symmetric(horizontal: 9, vertical: 5)
+            : const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        visualDensity: compact ? VisualDensity.standard : null,
+        tapTargetSize: compact ? MaterialTapTargetSize.padded : null,
         textStyle: _driverCommunityJoinStyle,
       ),
-      icon: const FaIcon(FontAwesomeIcons.whatsapp, size: 17),
+      icon: FaIcon(FontAwesomeIcons.whatsapp, size: compact ? 15 : 17),
       label: Text(label),
     );
   }

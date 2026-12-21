@@ -149,7 +149,6 @@ void main() {
       });
     }
 
-    const moreTitle = 'Únete al grupo de conductores';
     const moreJoin = 'Únete al grupo';
 
     Finder button([String label = 'Unirme al grupo']) => find.ancestor(
@@ -221,12 +220,15 @@ void main() {
       expect(tester.getSize(find.byIcon(Icons.forum_outlined)).width, 34);
       expect(find.byIcon(Icons.chevron_right_rounded), findsNothing);
       expect(find.byType(ListTile), findsNothing);
-      expect(find.text(moreTitle), findsOneWidget);
-      expect(find.text(inviteTitle), findsNothing);
+      expect(find.text(inviteTitle), findsOneWidget);
+      expect(find.text('Únete al grupo de conductores'), findsNothing);
       expect(find.text('Unirme al grupo'), findsNothing);
       expect(button(moreJoin), findsOneWidget);
       expect(tester.getSize(button(moreJoin)).height, greaterThanOrEqualTo(48));
-      final title = tester.getRect(find.text(moreTitle));
+      final style = tester.widget<FilledButton>(button(moreJoin)).style!;
+      expect(style.minimumSize!.resolve({})!.height, 38);
+      expect(style.tapTargetSize, MaterialTapTargetSize.padded);
+      final title = tester.getRect(find.text(inviteTitle));
       final cta = tester.getRect(button(moreJoin));
       final viewport = tester.view.physicalSize;
       expect(cta.top, greaterThan(title.bottom));
@@ -243,6 +245,7 @@ void main() {
     await mount('Más', complete, height: 225);
     verifyMoreLayout();
     expect(tester.widget<FilledButton>(button(moreJoin)).onPressed, isNotNull);
+    if (capture) expect(textLines(inviteTitle), 1);
     await snap('mas-directa');
     await tester.tap(button(moreJoin));
     await tester.pumpAndSettle();
@@ -251,6 +254,7 @@ void main() {
 
     await mount('Más', complete, width: 320, height: 270, textScale: 1.35);
     verifyMoreLayout();
+    if (capture) expect(textLines(inviteTitle), lessThanOrEqualTo(2));
     await snap('mas-directa-estrecha');
 
     final incomplete = marketplaceDriverCommunityMoreForTesting(
