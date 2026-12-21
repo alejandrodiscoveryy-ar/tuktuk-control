@@ -158,7 +158,8 @@ void main() {
     expect(cta.style?.backgroundColor?.resolve(const <WidgetState>{}),
         const Color(0xFF075B6B));
     expect(cta.style?.foregroundColor?.resolve(const <WidgetState>{}), Colors.white);
-    expect(tester.getSize(button()).width, greaterThan(240));
+    expect(tester.getRect(button()).top, greaterThan(tester.getRect(find.text(inviteTitle)).bottom));
+    expect(tester.getTopRight(button()).dx, greaterThan(290));
     expect(tester.getSize(button()).height, greaterThanOrEqualTo(48));
     await snap('inicio-demo');
     await tester.tap(button());
@@ -168,7 +169,12 @@ void main() {
         height: 210);
     expect(find.text(inviteTitle), findsOneWidget);
     expect(find.text('Vista de prueba · datos ficticios'), findsNothing);
+    expect(tester.getRect(button()).left, greaterThan(tester.getRect(find.text(inviteTitle)).right));
     await snap('inicio');
+    await mount('Inicio', marketplaceDriverCommunityWelcomeForTesting(onJoin: () => joins++),
+        width: 320, height: 210);
+    expect(tester.getRect(button()).top, greaterThan(tester.getRect(find.text(inviteTitle)).bottom));
+    await snap('inicio-estrecho');
 
     await mount('Más', marketplaceDriverCommunityMoreForTesting(onJoin: () => joins++));
     expect(find.byKey(expandKey), findsOneWidget);
