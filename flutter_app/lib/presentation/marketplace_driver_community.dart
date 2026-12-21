@@ -238,6 +238,13 @@ Widget marketplaceDriverCommunityMoreForTesting({
       inviteUnavailable: hasWhatsApp && onJoin == null,
     );
 
+const _driverCommunityJoinLabel = 'Unirme al grupo';
+const _driverCommunityJoinStyle = TextStyle(
+  fontFamily: 'Roboto',
+  fontSize: 13,
+  fontWeight: FontWeight.w700,
+);
+
 Color _driverCommunityIconColor(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark
         ? const Color(0xFF65CAD6)
@@ -264,22 +271,40 @@ class _DriverCommunityWelcomeCard extends StatelessWidget {
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final inline = constraints.maxWidth >= 326 &&
-              MediaQuery.textScalerOf(context).scale(16) <= 17.6;
+          final scale = MediaQuery.textScalerOf(context);
+          final labelPainter = TextPainter(
+            text: const TextSpan(
+              text: _driverCommunityJoinLabel,
+              style: _driverCommunityJoinStyle,
+            ),
+            textDirection: Directionality.of(context),
+            textScaler: scale,
+            maxLines: 1,
+          )..layout();
+          final buttonWidth = max(132.0, labelPainter.width.ceilToDouble() + 50);
+          labelPainter.dispose();
+          // Do not put the CTA beside the title unless there is independently
+          // enough space for both, including the icon and their gutters.
+          final inline = scale.scale(16) <= 17.6 &&
+              constraints.maxWidth - buttonWidth - 8 - 24 - 6 >= 155;
           final title = Row(
             children: [
               ExcludeSemantics(
                 child: Container(
-                  height: 34,
-                  width: 34,
+                  height: inline ? 24 : 34,
+                  width: inline ? 24 : 34,
                   decoration: BoxDecoration(
                     color: iconColor.withValues(alpha: .13),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: Icon(Icons.forum_outlined, color: iconColor, size: 19),
+                  child: Icon(
+                    Icons.forum_outlined,
+                    color: iconColor,
+                    size: inline ? 15 : 19,
+                  ),
                 ),
               ),
-              const SizedBox(width: 10),
+              SizedBox(width: inline ? 6 : 10),
               const Expanded(child: _DriverCommunityTitle()),
             ],
           );
@@ -292,7 +317,7 @@ class _DriverCommunityWelcomeCard extends StatelessWidget {
                   children: [
                     Expanded(child: title),
                     const SizedBox(width: 8),
-                    button,
+                    SizedBox(width: buttonWidth, child: button),
                   ],
                 )
               else
@@ -355,6 +380,7 @@ class _DriverCommunityMoreCardState extends State<_DriverCommunityMoreCard> {
                 key: const ValueKey('driver-community-expand'),
                 titleTextStyle: TextStyle(
                   color: colors.onSurface,
+                  fontFamily: 'Roboto',
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
                   height: 1.25,
@@ -425,6 +451,7 @@ class _DriverCommunityTitle extends StatelessWidget {
           'Únete al grupo TukTuk Conductores',
           style: Theme.of(context).textTheme.titleMedium?.copyWith(
                 fontSize: 16,
+                fontFamily: 'Roboto',
                 fontWeight: FontWeight.w800,
                 height: 1.2,
               ),
@@ -450,10 +477,11 @@ class _DriverCommunityJoinButton extends StatelessWidget {
         disabledForegroundColor:
             dark ? const Color(0xFFA8C1C8) : const Color(0xFF49616A),
         minimumSize: const Size(48, 48),
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        textStyle: _driverCommunityJoinStyle,
       ),
-      icon: const FaIcon(FontAwesomeIcons.whatsapp, size: 18),
-      label: const Text('Unirme al grupo'),
+      icon: const FaIcon(FontAwesomeIcons.whatsapp, size: 17),
+      label: const Text(_driverCommunityJoinLabel),
     );
   }
 }
