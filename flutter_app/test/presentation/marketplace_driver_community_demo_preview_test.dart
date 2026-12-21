@@ -149,7 +149,6 @@ void main() {
       });
     }
 
-    const moreTitle = 'Únete al grupo de conductores';
     const moreJoin = 'Únete al grupo';
 
     Finder button([String label = 'Unirme al grupo']) => find.ancestor(
@@ -221,12 +220,12 @@ void main() {
       expect(tester.getSize(find.byIcon(Icons.forum_outlined)).width, 34);
       expect(find.byIcon(Icons.chevron_right_rounded), findsNothing);
       expect(find.byType(ListTile), findsNothing);
-      expect(find.text(moreTitle), findsOneWidget);
-      expect(find.text(inviteTitle), findsNothing);
+      expect(find.text(inviteTitle), findsOneWidget);
+      expect(find.text('Únete al grupo de conductores'), findsNothing);
       expect(find.text('Unirme al grupo'), findsNothing);
       expect(button(moreJoin), findsOneWidget);
       expect(tester.getSize(button(moreJoin)).height, greaterThanOrEqualTo(48));
-      final title = tester.getRect(find.text(moreTitle));
+      final title = tester.getRect(find.text(inviteTitle));
       final cta = tester.getRect(button(moreJoin));
       final viewport = tester.view.physicalSize;
       expect(cta.top, greaterThan(title.bottom));

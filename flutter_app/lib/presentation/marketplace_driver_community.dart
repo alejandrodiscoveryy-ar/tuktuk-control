@@ -377,9 +377,7 @@ class _DriverCommunityMoreCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const _DriverCommunityTitle(
-                        label: 'Únete al grupo de conductores',
-                      ),
+                      const _DriverCommunityTitle(),
                       const SizedBox(height: 4),
                       Align(
                         alignment: AlignmentDirectional.centerEnd,
@@ -418,15 +416,13 @@ class _DriverCommunityMoreCard extends StatelessWidget {
 }
 
 class _DriverCommunityTitle extends StatelessWidget {
-  const _DriverCommunityTitle({this.label = 'Únete al grupo TukTuk Conductores'});
-
-  final String label;
+  const _DriverCommunityTitle();
 
   @override
   Widget build(BuildContext context) => Semantics(
         header: true,
         child: Text(
-          label,
+          'Únete al grupo TukTuk Conductores',
           style: Theme.of(context).textTheme.titleMedium?.copyWith(
                 fontSize: 16,
                 fontFamily: 'Roboto',
