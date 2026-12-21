@@ -132,6 +132,15 @@ String _driverCommunityWelcomeKey(String userId) =>
 const _driverCommunityPending = 'pending';
 const _driverCommunityConsumed = 'consumed';
 
+bool marketplaceDriverCommunityWelcomeCanShow({
+  required String? phoneEnding,
+  required Object? storedState,
+  required bool dismissedInView,
+}) =>
+    phoneEnding != null &&
+    storedState == _driverCommunityPending &&
+    !dismissedInView;
+
 void _queueDriverCommunityWelcome(MarketplaceRegistrationReceipt receipt) {
   if (!kIsWeb || receipt.outcome != MarketplaceRegistrationOutcome.approved) {
     return;
@@ -219,12 +228,13 @@ class _MarketplaceDriverCommunityState
             return const SizedBox.shrink();
           }
           if (widget.welcome &&
-              (state.phoneEnding == null ||
-                  _consumedInThisView == state.ownerId ||
-                  Hive.box(_metaBox).get(
-                        _driverCommunityWelcomeKey(state.ownerId),
-                      ) !=
-                      _driverCommunityPending)) {
+              !marketplaceDriverCommunityWelcomeCanShow(
+                phoneEnding: state.phoneEnding,
+                storedState: Hive.box(_metaBox).get(
+                  _driverCommunityWelcomeKey(state.ownerId),
+                ),
+                dismissedInView: _consumedInThisView == state.ownerId,
+              )) {
             return const SizedBox.shrink();
           }
           final body = _DriverCommunityInvitationContent(
