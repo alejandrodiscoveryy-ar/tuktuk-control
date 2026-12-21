@@ -91,8 +91,12 @@ void main() {
     }) async {
       tester.view.physicalSize = Size(width, height);
       await tester.pumpWidget(const SizedBox.shrink());
+      final appTheme = buildAppTheme(Brightness.dark);
       await tester.pumpWidget(MaterialApp(
-        theme: buildAppTheme(Brightness.dark),
+        theme: appTheme.copyWith(
+          textTheme: appTheme.textTheme.apply(fontFamily: 'Roboto'),
+          primaryTextTheme: appTheme.primaryTextTheme.apply(fontFamily: 'Roboto'),
+        ),
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(
             textScaler: TextScaler.linear(textScale),
@@ -148,6 +152,32 @@ void main() {
       matching: find.byWidgetPredicate((widget) => widget is FilledButton),
     );
 
+    int textLines(String text) {
+      final paragraph = tester.renderObject<RenderParagraph>(find.text(text));
+      return paragraph
+          .getBoxesForSelection(TextSelection(baseOffset: 0, extentOffset: text.length))
+          .map((box) => box.top.round())
+          .toSet()
+          .length;
+    }
+
+    void verifyNoWelcomeClipping() {
+      final buttonRect = tester.getRect(button());
+      final titleRect = tester.getRect(find.text(inviteTitle));
+      expect(buttonRect.right, lessThanOrEqualTo(tester.view.physicalSize.width - 20));
+      expect(buttonRect.bottom, lessThanOrEqualTo(tester.view.physicalSize.height - 16));
+      if (capture) {
+        expect(textLines('Unirme al grupo'), 1);
+        expect(textLines(inviteTitle), lessThanOrEqualTo(2));
+      }
+      if (buttonRect.left >= titleRect.right) {
+        expect(titleRect.width, greaterThanOrEqualTo(155));
+        expect(buttonRect.width, lessThanOrEqualTo(150));
+      } else {
+        expect(buttonRect.top, greaterThan(titleRect.bottom));
+      }
+    }
+
     await mount('Inicio', marketplaceDriverCommunityDemoCardForTesting(onJoin: () => joins++),
         width: 320, height: 220);
     expect(find.text('Vista de prueba · datos ficticios'), findsOneWidget);
@@ -164,6 +194,7 @@ void main() {
     expect(tester.getRect(button()).top, greaterThan(tester.getRect(find.text(inviteTitle)).bottom));
     expect(tester.getTopRight(button()).dx, greaterThan(290));
     expect(tester.getSize(button()).height, greaterThanOrEqualTo(48));
+    verifyNoWelcomeClipping();
     await snap('inicio-demo');
     await tester.tap(button());
     expect(joins, 1);
@@ -172,11 +203,12 @@ void main() {
         height: 210);
     expect(find.text(inviteTitle), findsOneWidget);
     expect(find.text('Vista de prueba · datos ficticios'), findsNothing);
-    expect(tester.getRect(button()).left, greaterThan(tester.getRect(find.text(inviteTitle)).right));
+    verifyNoWelcomeClipping();
     await snap('inicio');
     await mount('Inicio', marketplaceDriverCommunityWelcomeForTesting(onJoin: () => joins++),
         width: 320, height: 210);
     expect(tester.getRect(button()).top, greaterThan(tester.getRect(find.text(inviteTitle)).bottom));
+    verifyNoWelcomeClipping();
     await snap('inicio-estrecho');
 
     await mount('Más', marketplaceDriverCommunityMoreForTesting(onJoin: () => joins++));
@@ -186,6 +218,7 @@ void main() {
     expect(tester.getSize(find.byKey(expandKey)).height, greaterThanOrEqualTo(82));
     expect(find.text(inviteTitle), findsNothing);
     expect(button(), findsNothing);
+    if (capture) expect(textLines('Comunidad'), 1);
     await snap('mas-cerrada');
 
     await tester.tap(find.byKey(expandKey));
@@ -193,6 +226,8 @@ void main() {
     expect(find.text(inviteTitle), findsOneWidget);
     expect(button(), findsOneWidget);
     expect(tester.widget<FilledButton>(button()).onPressed, isNotNull);
+    expect(tester.getRect(button()).bottom, lessThan(290));
+    if (capture) expect(textLines('Unirme al grupo'), 1);
     await snap('mas-abierta');
     await tester.tap(button());
     expect(joins, 2);
@@ -210,6 +245,8 @@ void main() {
     const missingPrompt = 'Registra tu WhatsApp en el perfil para solicitar ingreso.';
     expect(find.text(missingPrompt), findsOneWidget);
     expect(tester.widget<FilledButton>(button()).onPressed, isNull);
+    expect(tester.getRect(button()).bottom, lessThan(315));
+    if (capture) expect(textLines('Unirme al grupo'), 1);
     await snap('mas-sin-whatsapp');
     await tester.tap(button(), warnIfMissed: false);
     expect(joins, 2);
