@@ -813,6 +813,7 @@ class _AppShellState extends State<AppShell> {
   void _registrationFinished(MarketplaceRegistrationReceipt receipt) {
     if (!mounted || store.user?.id != receipt.userId) return;
     _setMarketplaceJobsVisible(false);
+    _queueDriverCommunityWelcome(receipt);
     setState(() { _registrationReceipt = receipt; index = 0; });
   }
 
@@ -1940,6 +1941,8 @@ class _DashboardScreenState extends State<DashboardScreen>
             },
           ),
         ),
+        if (kIsWeb)
+          _MarketplaceDriverCommunity(store: widget.store, welcome: true),
         if (widget.registrationReceipt != null) ...[
           MarketplaceRegistrationStatusCard(
             receipt: widget.registrationReceipt!,

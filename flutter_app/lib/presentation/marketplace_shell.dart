@@ -354,6 +354,8 @@ class MarketplaceMoreScreen extends StatelessWidget {
             },
           ),
         ),
+        if (kIsWeb)
+          _MarketplaceDriverCommunity(store: store, welcome: false),
         if (kIsWeb || defaultTargetPlatform == TargetPlatform.android) ...[
           const SizedBox(height: 12),
           const ConductorPlayUpdateCard(),

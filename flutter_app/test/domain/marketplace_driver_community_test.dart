@@ -1,0 +1,112 @@
+import 'package:control_tuk_tuk/main.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  // Synthetic token only. Tests never open the link.
+  const token = 'testOnlyNoRealInvite2026';
+  const link = 'https://chat.whatsapp.com/$token';
+
+  test('validates and canonicalizes only actual WhatsApp invite URLs', () {
+    expect(
+      marketplaceDriverCommunityInviteUri(' $link?s=cl&p=a '),
+      Uri.parse(link),
+    );
+    for (final invalid in <Object?>[
+      null,
+      false,
+      '',
+      'http://chat.whatsapp.com/$token',
+      'https://chat.whatsapp.com.example.org/$token',
+      'https://other@chat.whatsapp.com/$token',
+      'https://chat.whatsapp.com:8443/$token',
+      '$link#fragment',
+      '$link/other',
+      'https://chat.whatsapp.com/',
+      'https://chat.whatsapp.com/bad',
+      'javascript:alert(1)',
+    ]) {
+      expect(marketplaceDriverCommunityInviteUri(invalid), isNull,
+          reason: '$invalid');
+    }
+  });
+
+  test('only the last four digits of confirmed-form profile numbers surface', () {
+    expect(marketplaceDriverCommunityPhoneEnding(' +5350000123 '), '0123');
+    expect(marketplaceDriverCommunityPhoneEnding('50000123'), isNull);
+    expect(marketplaceDriverCommunityPhoneEnding('+535000x123'), isNull);
+    expect(marketplaceDriverCommunityPhoneEnding(null), isNull);
+  });
+
+  test('welcome requires its own number and expires at exactly 72 hours', () {
+    final approved = DateTime.utc(2026, 12, 21, 15);
+    final expiry = approved.add(const Duration(hours: 72));
+    final deadline = marketplaceDriverCommunityNewWelcomeDeadline(
+      firstApprovalObservedAt: approved,
+      existingState: null,
+    );
+    expect(deadline, expiry.millisecondsSinceEpoch);
+    bool show(Object? state, {
+      DateTime? now,
+      String? ending = '0123',
+      bool dismissed = false,
+    }) =>
+        marketplaceDriverCommunityWelcomeCanShow(
+          phoneEnding: ending,
+          storedState: state,
+          dismissedInView: dismissed,
+          now: now ?? approved,
+        );
+    expect(show(deadline), isTrue);
+    expect(show(deadline, now: expiry.subtract(const Duration(milliseconds: 1))),
+        isTrue);
+    expect(show(deadline, now: expiry), isFalse);
+    expect(show(deadline, now: expiry.add(const Duration(milliseconds: 1))),
+        isFalse);
+    expect(show(deadline, ending: null), isFalse);
+    expect(show(deadline, dismissed: true), isFalse);
+    expect(show('consumed'), isFalse);
+    expect(show(null), isFalse);
+
+    expect(marketplaceDriverCommunityNewWelcomeDeadline(
+      firstApprovalObservedAt: expiry,
+      existingState: deadline,
+    ), isNull, reason: 'A later registration cannot reset the first deadline.');
+    expect(marketplaceDriverCommunityNewWelcomeDeadline(
+      firstApprovalObservedAt: null,
+      existingState: null,
+    ), isNull, reason: 'A draft or an existing driver cannot create a deadline.');
+    expect(marketplaceDriverCommunityNewWelcomeDeadline(
+      firstApprovalObservedAt: expiry,
+      existingState: 'consumed',
+    ), isNull, reason: 'An explicit dismissal is permanent for this browser.');
+  });
+
+  test('web, configured invite and the same eligible account are required', () {
+    final invite = Uri.parse(link);
+    bool canShow({
+      bool web = true,
+      bool agencyAllowed = true,
+      String? storeUser = 'driver-a',
+      String? session = 'driver-a',
+      String? profileOwner = 'driver-a',
+      bool hasConfig = true,
+    }) =>
+        marketplaceDriverCommunityCanShow(
+          web: web,
+          agencyAllowed: agencyAllowed,
+          profileOwnerId: profileOwner,
+          activeStoreUserId: storeUser,
+          sessionUserId: session,
+          invite: hasConfig ? invite : null,
+        );
+
+    expect(canShow(), isTrue);
+    expect(canShow(web: false), isFalse);
+    expect(canShow(agencyAllowed: false), isFalse);
+    expect(canShow(hasConfig: false), isFalse);
+    expect(canShow(storeUser: 'driver-b'), isFalse);
+    expect(canShow(session: 'driver-b'), isFalse);
+    expect(canShow(session: null), isFalse);
+    expect(canShow(profileOwner: null), isFalse);
+  });
+}

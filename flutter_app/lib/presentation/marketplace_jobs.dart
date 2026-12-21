@@ -82,6 +82,7 @@ final _marketplaceDriverProfileReminder =
 int _marketplaceDriverProfileReminderRevision = 0;
 
 void _syncMarketplaceDriverProfileReminder(String userId, MarketplaceOnboarding data) {
+  _syncDriverCommunityProfile(userId, data);
   final reminder = MarketplaceDriverProfileReminder.forProfile(data);
   _marketplaceDriverProfileReminder.value =
       reminder == null ? null : (ownerId: userId, reminder: reminder);
