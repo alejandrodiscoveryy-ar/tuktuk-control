@@ -52,9 +52,12 @@ void main() {
     ), isFalse);
   });
 
-  testWidgets('renders the actual welcome visual using demo-only button callbacks', (tester) async {
+  testWidgets('renders actual Inicio and Más states at mobile widths',
+      (tester) async {
     var joins = 0;
     const captureKey = ValueKey('community-demo-capture');
+    const expandKey = ValueKey('driver-community-expand');
+    const inviteTitle = 'Únete al grupo TukTuk Conductores';
     final capture = Platform.environment['TUKTUK_CAPTURE_COMMUNITY_DEMO'] == '1';
     if (capture) {
       await tester.runAsync(() async {
@@ -72,55 +75,63 @@ void main() {
         }
       });
     }
-    tester.view.physicalSize = const Size(420, 540);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(MaterialApp(
-      theme: buildAppTheme(Brightness.dark),
-      home: RepaintBoundary(
-        key: captureKey,
-        child: Scaffold(
-          body: SafeArea(
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                const Padding(
-                  padding: EdgeInsets.only(bottom: 14),
-                  child: Text('Inicio', style: TextStyle(
-                    fontWeight: FontWeight.w700, fontSize: 22,
-                  )),
-                ),
-                marketplaceDriverCommunityDemoCardForTesting(
-                  onJoin: () => joins++,
-                ),
-              ],
+
+    Future<void> mount(
+      String heading,
+      Widget card, {
+      double width = 390,
+      double height = 290,
+      double textScale = 1,
+    }) async {
+      tester.view.physicalSize = Size(width, height);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(MaterialApp(
+        theme: buildAppTheme(Brightness.dark),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: TextScaler.linear(textScale),
+          ),
+          child: child!,
+        ),
+        home: RepaintBoundary(
+          key: captureKey,
+          child: Scaffold(
+            body: SafeArea(
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 9),
+                    child: Text(
+                      heading,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 21,
+                      ),
+                    ),
+                  ),
+                  card,
+                ],
+              ),
             ),
           ),
         ),
-      ),
-    ));
-    await tester.pumpAndSettle();
-    expect(find.text('Vista de prueba · datos ficticios'), findsOneWidget);
-    expect(find.text('Únete al grupo TukTuk Conductores'), findsOneWidget);
-    expect(find.textContaining('terminado en'), findsNothing);
-    expect(find.textContaining('un administrador'), findsNothing);
-    expect(find.textContaining('https://'), findsNothing);
-    expect(find.textContaining('Unirte es opcional'), findsNothing);
-    final cta = tester.widget<FilledButton>(find.ancestor(
-      of: find.text('Unirme al grupo'),
-      matching: find.byWidgetPredicate((widget) => widget is FilledButton),
-    ));
-    expect(cta.style?.backgroundColor?.resolve(const <WidgetState>{}),
-        const Color(0xFF075B6B));
-    expect(cta.style?.foregroundColor?.resolve(const <WidgetState>{}), Colors.white);
-    if (capture) {
+      ));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+
+    Future<void> snap(String name) async {
+      if (!capture) return;
       final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(captureKey));
       await tester.runAsync(() async {
         final image = await boundary.toImage(pixelRatio: 2);
         try {
           final bytes = (await image.toByteData(format: ui.ImageByteFormat.png))!;
-          final target = File('_preview_output/conductor-comunidad-inicio-demo.png');
+          final target = File('_preview_output/conductor-comunidad-$name.png');
           await target.create(recursive: true);
           await target.writeAsBytes(bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes));
         } finally {
@@ -128,9 +139,76 @@ void main() {
         }
       });
     }
-    await tester.tap(find.text('Unirme al grupo'));
+
+    Finder button() => find.ancestor(
+      of: find.text('Unirme al grupo'),
+      matching: find.byWidgetPredicate((widget) => widget is FilledButton),
+    );
+
+    await mount('Inicio', marketplaceDriverCommunityDemoCardForTesting(onJoin: () => joins++),
+        width: 320, height: 220);
+    expect(find.text('Vista de prueba · datos ficticios'), findsOneWidget);
+    expect(find.text(inviteTitle), findsOneWidget);
+    expect(find.textContaining('terminado en'), findsNothing);
+    expect(find.textContaining('un administrador'), findsNothing);
+    expect(find.textContaining('https://'), findsNothing);
+    expect(find.textContaining('Unirte es opcional'), findsNothing);
     expect(find.text('Ahora no'), findsNothing);
+    final cta = tester.widget<FilledButton>(button());
+    expect(cta.style?.backgroundColor?.resolve(const <WidgetState>{}),
+        const Color(0xFF075B6B));
+    expect(cta.style?.foregroundColor?.resolve(const <WidgetState>{}), Colors.white);
+    expect(tester.getSize(button()).width, greaterThan(240));
+    expect(tester.getSize(button()).height, greaterThanOrEqualTo(48));
+    await snap('inicio-demo');
+    await tester.tap(button());
     expect(joins, 1);
+
+    await mount('Inicio', marketplaceDriverCommunityWelcomeForTesting(onJoin: () => joins++),
+        height: 210);
+    expect(find.text(inviteTitle), findsOneWidget);
+    expect(find.text('Vista de prueba · datos ficticios'), findsNothing);
+    await snap('inicio');
+
+    await mount('Más', marketplaceDriverCommunityMoreForTesting(onJoin: () => joins++));
+    expect(find.byKey(expandKey), findsOneWidget);
+    expect(find.byIcon(Icons.forum_outlined), findsOneWidget);
+    expect(tester.getSize(find.byIcon(Icons.forum_outlined)).width, 34);
+    expect(tester.getSize(find.byKey(expandKey)).height, greaterThanOrEqualTo(82));
+    expect(find.text(inviteTitle), findsNothing);
+    expect(button(), findsNothing);
+    await snap('mas-cerrada');
+
+    await tester.tap(find.byKey(expandKey));
+    await tester.pumpAndSettle();
+    expect(find.text(inviteTitle), findsOneWidget);
+    expect(button(), findsOneWidget);
+    expect(tester.widget<FilledButton>(button()).onPressed, isNotNull);
+    await snap('mas-abierta');
+    await tester.tap(button());
+    expect(joins, 2);
+    await tester.tap(find.byKey(expandKey));
+    await tester.pumpAndSettle();
+    expect(button(), findsNothing);
+
+    final incomplete = marketplaceDriverCommunityMoreForTesting(
+      onJoin: () => joins++,
+      hasWhatsApp: false,
+    );
+    await mount('Más', incomplete, width: 320, height: 315);
+    await tester.tap(find.byKey(expandKey));
+    await tester.pumpAndSettle();
+    const missingPrompt = 'Registra tu WhatsApp en el perfil para solicitar ingreso.';
+    expect(find.text(missingPrompt), findsOneWidget);
+    expect(tester.widget<FilledButton>(button()).onPressed, isNull);
+    await snap('mas-sin-whatsapp');
+    await tester.tap(button(), warnIfMissed: false);
+    expect(joins, 2);
+
+    await mount('Más', incomplete, width: 320, height: 400, textScale: 1.35);
+    await tester.tap(find.byKey(expandKey));
+    await tester.pumpAndSettle();
+    expect(find.text(missingPrompt), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
