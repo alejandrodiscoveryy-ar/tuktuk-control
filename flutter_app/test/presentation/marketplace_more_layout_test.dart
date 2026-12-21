@@ -30,6 +30,7 @@ void main() {
       home: Scaffold(body: MarketplaceMoreScreen(store: _MoreStore())),
     ));
     await tester.pumpAndSettle();
+    expect(find.text('Únete al grupo TukTuk Conductores'), findsNothing);
     final tiles = tester.widgetList<ListTile>(find.byType(ListTile)).toList();
     expect(tiles, hasLength(6));
     for (final tile in tiles) {
@@ -77,6 +78,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('more-play-update')), findsOneWidget);
+    expect(find.text('Únete al grupo TukTuk Conductores'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

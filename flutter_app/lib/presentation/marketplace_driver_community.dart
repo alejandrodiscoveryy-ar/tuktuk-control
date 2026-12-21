@@ -719,7 +719,9 @@ class _MarketplaceDriverCommunityState
 
   @override
   Widget build(BuildContext context) {
-    if (!_driverCommunityPlatformEnabled) return const SizedBox.shrink();
+    if (!_driverCommunityPlatformEnabled || widget.store.user == null) {
+      return const SizedBox.shrink();
+    }
     return StreamBuilder<AuthState>(
       stream: Supabase.instance.client.auth.onAuthStateChange,
       builder: (context, _) => ValueListenableBuilder<_DriverCommunityProfile?>(
