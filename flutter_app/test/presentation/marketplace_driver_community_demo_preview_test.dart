@@ -40,6 +40,18 @@ void main() {
     expect(check(), isNull);
   });
 
+  test('only a successful launch in Inicio dismisses the welcome card', () {
+    expect(marketplaceDriverCommunityShouldDismissAfterLaunch(
+      welcome: true, opened: true,
+    ), isTrue);
+    expect(marketplaceDriverCommunityShouldDismissAfterLaunch(
+      welcome: true, opened: false,
+    ), isFalse);
+    expect(marketplaceDriverCommunityShouldDismissAfterLaunch(
+      welcome: false, opened: true,
+    ), isFalse);
+  });
+
   testWidgets('renders the actual welcome visual using demo-only button callbacks', (tester) async {
     var joins = 0;
     var dismissals = 0;
