@@ -37,18 +37,48 @@ void main() {
     expect(marketplaceDriverCommunityPhoneEnding(null), isNull);
   });
 
-  test('welcome requires a pending registration and its own valid number', () {
-    bool show(Object? state, {String? ending = '0123', bool dismissed = false}) =>
+  test('welcome requires its own number and expires at exactly 72 hours', () {
+    final approved = DateTime.utc(2026, 12, 21, 15);
+    final expiry = approved.add(const Duration(hours: 72));
+    final deadline = marketplaceDriverCommunityNewWelcomeDeadline(
+      firstApprovalObservedAt: approved,
+      existingState: null,
+    );
+    expect(deadline, expiry.millisecondsSinceEpoch);
+    bool show(Object? state, {
+      DateTime? now,
+      String? ending = '0123',
+      bool dismissed = false,
+    }) =>
         marketplaceDriverCommunityWelcomeCanShow(
           phoneEnding: ending,
           storedState: state,
           dismissedInView: dismissed,
+          now: now ?? approved,
         );
-    expect(show('pending'), isTrue);
-    expect(show('pending', ending: null), isFalse);
-    expect(show('pending', dismissed: true), isFalse);
+    expect(show(deadline), isTrue);
+    expect(show(deadline, now: expiry.subtract(const Duration(milliseconds: 1))),
+        isTrue);
+    expect(show(deadline, now: expiry), isFalse);
+    expect(show(deadline, now: expiry.add(const Duration(milliseconds: 1))),
+        isFalse);
+    expect(show(deadline, ending: null), isFalse);
+    expect(show(deadline, dismissed: true), isFalse);
     expect(show('consumed'), isFalse);
     expect(show(null), isFalse);
+
+    expect(marketplaceDriverCommunityNewWelcomeDeadline(
+      firstApprovalObservedAt: expiry,
+      existingState: deadline,
+    ), isNull, reason: 'A later registration cannot reset the first deadline.');
+    expect(marketplaceDriverCommunityNewWelcomeDeadline(
+      firstApprovalObservedAt: null,
+      existingState: null,
+    ), isNull, reason: 'A draft or an existing driver cannot create a deadline.');
+    expect(marketplaceDriverCommunityNewWelcomeDeadline(
+      firstApprovalObservedAt: expiry,
+      existingState: 'consumed',
+    ), isNull, reason: 'An explicit dismissal is permanent for this browser.');
   });
 
   test('web, configured invite and the same eligible account are required', () {
