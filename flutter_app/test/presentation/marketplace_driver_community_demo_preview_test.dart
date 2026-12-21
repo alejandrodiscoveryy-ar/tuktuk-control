@@ -56,7 +56,6 @@ void main() {
       (tester) async {
     var joins = 0;
     const captureKey = ValueKey('community-demo-capture');
-    const expandKey = ValueKey('driver-community-expand');
     const inviteTitle = 'Únete al grupo TukTuk Conductores';
     final capture = Platform.environment['TUKTUK_CAPTURE_COMMUNITY_DEMO'] == '1';
     if (capture) {
@@ -211,50 +210,57 @@ void main() {
     verifyNoWelcomeClipping();
     await snap('inicio-estrecho');
 
-    await mount('Más', marketplaceDriverCommunityMoreForTesting(onJoin: () => joins++));
-    expect(find.byKey(expandKey), findsOneWidget);
-    expect(find.byIcon(Icons.forum_outlined), findsOneWidget);
-    expect(tester.getSize(find.byIcon(Icons.forum_outlined)).width, 34);
-    expect(tester.getSize(find.byKey(expandKey)).height, greaterThanOrEqualTo(82));
-    expect(find.text(inviteTitle), findsNothing);
-    expect(button(), findsNothing);
-    if (capture) expect(textLines('Comunidad'), 1);
-    await snap('mas-cerrada');
+    void verifyMoreLayout() {
+      expect(find.byIcon(Icons.forum_outlined), findsOneWidget);
+      expect(tester.getSize(find.byIcon(Icons.forum_outlined)).width, 34);
+      expect(find.byIcon(Icons.chevron_right_rounded), findsNothing);
+      expect(find.byType(ListTile), findsNothing);
+      expect(find.text(inviteTitle), findsOneWidget);
+      expect(button(), findsOneWidget);
+      expect(tester.getSize(button()).height, greaterThanOrEqualTo(48));
+      final title = tester.getRect(find.text(inviteTitle));
+      final cta = tester.getRect(button());
+      final viewport = tester.view.physicalSize;
+      expect(cta.top, greaterThan(title.bottom));
+      expect(cta.right, greaterThan(viewport.width - 60));
+      expect(cta.right, lessThanOrEqualTo(viewport.width - 20));
+      expect(cta.bottom, lessThanOrEqualTo(viewport.height - 16));
+      expect(tester.takeException(), isNull);
+      if (capture) expect(textLines('Unirme al grupo'), 1);
+    }
 
-    await tester.tap(find.byKey(expandKey));
-    await tester.pumpAndSettle();
-    expect(find.text(inviteTitle), findsOneWidget);
-    expect(button(), findsOneWidget);
+    final complete = marketplaceDriverCommunityMoreForTesting(
+      onJoin: () => joins++,
+    );
+    await mount('Más', complete, height: 225);
+    verifyMoreLayout();
     expect(tester.widget<FilledButton>(button()).onPressed, isNotNull);
-    expect(tester.getRect(button()).bottom, lessThan(290));
-    if (capture) expect(textLines('Unirme al grupo'), 1);
-    await snap('mas-abierta');
+    await snap('mas-directa');
     await tester.tap(button());
-    expect(joins, 2);
-    await tester.tap(find.byKey(expandKey));
     await tester.pumpAndSettle();
-    expect(button(), findsNothing);
+    expect(joins, 2);
+    expect(button(), findsOneWidget);
+
+    await mount('Más', complete, width: 320, height: 270, textScale: 1.35);
+    verifyMoreLayout();
+    await snap('mas-directa-estrecha');
 
     final incomplete = marketplaceDriverCommunityMoreForTesting(
       onJoin: () => joins++,
       hasWhatsApp: false,
     );
-    await mount('Más', incomplete, width: 320, height: 315);
-    await tester.tap(find.byKey(expandKey));
-    await tester.pumpAndSettle();
+    await mount('Más', incomplete, width: 320, height: 280);
     const missingPrompt = 'Registra tu WhatsApp en el perfil para solicitar ingreso.';
+    verifyMoreLayout();
     expect(find.text(missingPrompt), findsOneWidget);
     expect(tester.widget<FilledButton>(button()).onPressed, isNull);
-    expect(tester.getRect(button()).bottom, lessThan(315));
-    if (capture) expect(textLines('Unirme al grupo'), 1);
     await snap('mas-sin-whatsapp');
     await tester.tap(button(), warnIfMissed: false);
     expect(joins, 2);
 
-    await mount('Más', incomplete, width: 320, height: 400, textScale: 1.35);
-    await tester.tap(find.byKey(expandKey));
-    await tester.pumpAndSettle();
+    await mount('Más', incomplete, width: 320, height: 315, textScale: 1.35);
+    verifyMoreLayout();
     expect(find.text(missingPrompt), findsOneWidget);
-    expect(tester.takeException(), isNull);
+    expect(tester.widget<FilledButton>(button()).onPressed, isNull);
   });
 }

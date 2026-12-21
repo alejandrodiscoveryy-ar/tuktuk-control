@@ -343,7 +343,7 @@ class _DriverCommunityWelcomeCard extends StatelessWidget {
   }
 }
 
-class _DriverCommunityMoreCard extends StatefulWidget {
+class _DriverCommunityMoreCard extends StatelessWidget {
   const _DriverCommunityMoreCard({
     required this.onJoin,
     required this.needsWhatsApp,
@@ -356,84 +356,49 @@ class _DriverCommunityMoreCard extends StatefulWidget {
   final bool inviteUnavailable;
 
   @override
-  State<_DriverCommunityMoreCard> createState() =>
-      _DriverCommunityMoreCardState();
-}
-
-class _DriverCommunityMoreCardState extends State<_DriverCommunityMoreCard> {
-  bool _expanded = false;
-
-  @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: GlassCard(
         accent: _driverCommunityAccent,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        padding: const EdgeInsets.fromLTRB(17, 12, 17, 10),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Semantics(
-              expanded: _expanded,
-              child: ListTile(
-                key: const ValueKey('driver-community-expand'),
-                titleTextStyle: TextStyle(
-                  color: colors.onSurface,
-                  fontFamily: 'Roboto',
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  height: 1.25,
-                ),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 9),
-                horizontalTitleGap: 18,
-                minVerticalPadding: 8,
-                minTileHeight: 82,
-                leading: _MoreSectionIcon(
+            Row(
+              children: [
+                _MoreSectionIcon(
                   icon: Icons.forum_outlined,
                   color: _driverCommunityIconColor(context),
                 ),
-                title: const Text('Comunidad'),
-                trailing: AnimatedRotation(
-                  turns: _expanded ? .25 : 0,
-                  duration: MediaQuery.disableAnimationsOf(context)
-                      ? Duration.zero
-                      : const Duration(milliseconds: 140),
-                  child: Icon(
-                    Icons.chevron_right_rounded,
-                    size: 28,
-                    color: colors.onSurface.withValues(alpha: .8),
+                const SizedBox(width: 18),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const _DriverCommunityTitle(),
+                      if (needsWhatsApp || inviteUnavailable) ...[
+                        const SizedBox(height: 5),
+                        Text(
+                          needsWhatsApp
+                              ? 'Registra tu WhatsApp en el perfil para solicitar ingreso.'
+                              : 'El enlace del grupo no está disponible en este momento.',
+                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
-                onTap: () => setState(() => _expanded = !_expanded),
-              ),
+              ],
             ),
-            if (_expanded)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(9, 1, 9, 9),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const _DriverCommunityTitle(),
-                    if (widget.needsWhatsApp || widget.inviteUnavailable) ...[
-                      const SizedBox(height: 5),
-                      Text(
-                        widget.needsWhatsApp
-                            ? 'Registra tu WhatsApp en el perfil para solicitar ingreso.'
-                            : 'El enlace del grupo no está disponible en este momento.',
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: colors.onSurfaceVariant,
-                            ),
-                      ),
-                    ],
-                    const SizedBox(height: 9),
-                    Align(
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: _DriverCommunityJoinButton(onJoin: widget.onJoin),
-                    ),
-                  ],
-                ),
-              ),
+            const SizedBox(height: 5),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: _DriverCommunityJoinButton(onJoin: onJoin),
+            ),
           ],
         ),
       ),

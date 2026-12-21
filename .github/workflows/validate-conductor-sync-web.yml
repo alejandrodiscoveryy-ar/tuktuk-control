@@ -85,7 +85,7 @@ jobs:
       - name: Analyze
         working-directory: flutter_app
         run: flutter analyze --no-fatal-infos
-      - name: Render the private community demo for review
+      - name: Render the community cards for review
         working-directory: flutter_app
         run: |
           sdk_artifacts="$(dirname "$(readlink -f "$(command -v flutter)")")/cache/artifacts"
@@ -103,7 +103,7 @@ jobs:
           path: flutter_app/_preview_output/conductor-comunidad-*.png
           if-no-files-found: error
       - name: Clear uploaded demo image from source tree
-        run: rm -- flutter_app/_preview_output/conductor-comunidad-inicio-demo.png
+        run: rm -f -- flutter_app/_preview_output/conductor-comunidad-*.png
       - name: Run sync and manual record regression tests
         working-directory: flutter_app
         run: |
