@@ -362,7 +362,7 @@ class _DriverCommunityMoreCard extends StatelessWidget {
       padding: const EdgeInsets.only(top: 12),
       child: GlassCard(
         accent: _driverCommunityAccent,
-        padding: const EdgeInsets.fromLTRB(17, 12, 17, 10),
+        padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 8),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -372,10 +372,28 @@ class _DriverCommunityMoreCard extends StatelessWidget {
                   icon: Icons.forum_outlined,
                   color: _driverCommunityIconColor(context),
                 ),
-                const SizedBox(width: 18),
-                const Expanded(
-                  child: _DriverCommunityTitle(
-                    label: 'Únete al grupo de conductores',
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const _DriverCommunityTitle(
+                        label: 'Únete al grupo de conductores',
+                      ),
+                      const SizedBox(height: 4),
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: Semantics(
+                          hint: needsWhatsApp
+                              ? 'Registra tu WhatsApp en el perfil para solicitar ingreso.'
+                              : null,
+                          child: _DriverCommunityJoinButton(
+                            onJoin: onJoin,
+                            label: 'Únete al grupo',
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -392,19 +410,6 @@ class _DriverCommunityMoreCard extends StatelessWidget {
                     ),
               ),
             ],
-            const SizedBox(height: 5),
-            Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: Semantics(
-                hint: needsWhatsApp
-                    ? 'Registra tu WhatsApp en el perfil para solicitar ingreso.'
-                    : null,
-                child: _DriverCommunityJoinButton(
-                  onJoin: onJoin,
-                  label: 'Únete al grupo',
-                ),
-              ),
-            ),
           ],
         ),
       ),
