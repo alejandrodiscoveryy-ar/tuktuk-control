@@ -100,7 +100,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: conductor-community-welcome-demo
-          path: flutter_app/_preview_output/conductor-comunidad-inicio-demo.png
+          path: flutter_app/_preview_output/conductor-comunidad-*.png
           if-no-files-found: error
       - name: Clear uploaded demo image from source tree
         run: rm -- flutter_app/_preview_output/conductor-comunidad-inicio-demo.png
