@@ -221,35 +221,230 @@ DateTime? marketplaceDriverCommunityPreviewDeadline({
 Widget marketplaceDriverCommunityDemoCardForTesting({
   required VoidCallback onJoin,
 }) =>
-    _DriverCommunityDemoCard(onJoin: onJoin);
+    _DriverCommunityWelcomeCard(onJoin: onJoin, demo: true);
 
-class _DriverCommunityDemoCard extends StatelessWidget {
-  const _DriverCommunityDemoCard({required this.onJoin});
+Widget marketplaceDriverCommunityWelcomeForTesting({
+  required VoidCallback onJoin,
+}) =>
+    _DriverCommunityWelcomeCard(onJoin: onJoin);
+
+Widget marketplaceDriverCommunityMoreForTesting({
+  required VoidCallback? onJoin,
+  bool hasWhatsApp = true,
+}) =>
+    _DriverCommunityMoreCard(
+      onJoin: hasWhatsApp ? onJoin : null,
+      needsWhatsApp: !hasWhatsApp,
+      inviteUnavailable: hasWhatsApp && onJoin == null,
+    );
+
+const _driverCommunityJoinLabel = 'Unirme al grupo';
+const _driverCommunityJoinStyle = TextStyle(
+  fontFamily: 'Roboto',
+  fontSize: 13,
+  fontWeight: FontWeight.w700,
+);
+
+Color _driverCommunityIconColor(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark
+        ? const Color(0xFF65CAD6)
+        : const Color(0xFF0A6374);
+
+class _DriverCommunityWelcomeCard extends StatelessWidget {
+  const _DriverCommunityWelcomeCard({required this.onJoin, this.demo = false});
 
   final VoidCallback onJoin;
+  final bool demo;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: GlassCard(
-          accent: _driverCommunityAccent,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final iconColor = _driverCommunityIconColor(context);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 11),
+      decoration: BoxDecoration(
+        color: dark ? const Color(0xFF111F29) : const Color(0xFFEFF7F8),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: iconColor.withValues(alpha: .30)),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final scale = MediaQuery.textScalerOf(context);
+          final labelPainter = TextPainter(
+            text: const TextSpan(
+              text: _driverCommunityJoinLabel,
+              style: _driverCommunityJoinStyle,
+            ),
+            textDirection: Directionality.of(context),
+            textScaler: scale,
+            maxLines: 1,
+          )..layout();
+          final buttonWidth = max(132.0, labelPainter.width.ceilToDouble() + 50);
+          labelPainter.dispose();
+          // Do not put the CTA beside the title unless there is independently
+          // enough space for both, including the icon and their gutters.
+          final inline = scale.scale(16) <= 17.6 &&
+              constraints.maxWidth - buttonWidth - 8 - 24 - 6 >= 155;
+          final title = Row(
             children: [
-              Text(
-                'Vista de prueba · datos ficticios',
-                style: Theme.of(context).textTheme.labelMedium,
+              ExcludeSemantics(
+                child: Container(
+                  height: inline ? 24 : 34,
+                  width: inline ? 24 : 34,
+                  decoration: BoxDecoration(
+                    color: iconColor.withValues(alpha: .13),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(
+                    Icons.forum_outlined,
+                    color: iconColor,
+                    size: inline ? 15 : 19,
+                  ),
+                ),
               ),
-              const SizedBox(height: 6),
-              _DriverCommunityInvitationContent(
-                phoneEnding: '0000',
-                inviteUnavailable: false,
-                onJoin: onJoin,
+              SizedBox(width: inline ? 6 : 10),
+              const Expanded(child: _DriverCommunityTitle()),
+            ],
+          );
+          final button = _DriverCommunityJoinButton(onJoin: onJoin);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (inline)
+                Row(
+                  children: [
+                    Expanded(child: title),
+                    const SizedBox(width: 8),
+                    SizedBox(width: buttonWidth, child: button),
+                  ],
+                )
+              else
+                title,
+              if (demo) ...[
+                const SizedBox(height: 5),
+                Text(
+                  'Vista de prueba · datos ficticios',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+              if (!inline) ...[
+                const SizedBox(height: 8),
+                Align(alignment: AlignmentDirectional.centerEnd, child: button),
+              ],
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _DriverCommunityMoreCard extends StatelessWidget {
+  const _DriverCommunityMoreCard({
+    required this.onJoin,
+    required this.needsWhatsApp,
+    required this.inviteUnavailable,
+    super.key,
+  });
+
+  final VoidCallback? onJoin;
+  final bool needsWhatsApp;
+  final bool inviteUnavailable;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: GlassCard(
+        accent: _driverCommunityAccent,
+        padding: const EdgeInsets.fromLTRB(17, 12, 17, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                _MoreSectionIcon(
+                  icon: Icons.forum_outlined,
+                  color: _driverCommunityIconColor(context),
+                ),
+                const SizedBox(width: 18),
+                const Expanded(child: _DriverCommunityTitle()),
+              ],
+            ),
+            if (needsWhatsApp || inviteUnavailable) ...[
+              const SizedBox(height: 5),
+              Text(
+                needsWhatsApp
+                    ? 'Registra tu WhatsApp en el perfil para solicitar ingreso.'
+                    : 'El enlace del grupo no está disponible en este momento.',
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      fontFamily: 'Roboto',
+                      fontSize: 14,
+                      height: 1.3,
+                    ),
               ),
             ],
-          ),
+            const SizedBox(height: 5),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: _DriverCommunityJoinButton(onJoin: onJoin),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DriverCommunityTitle extends StatelessWidget {
+  const _DriverCommunityTitle();
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        header: true,
+        child: Text(
+          'Únete al grupo TukTuk Conductores',
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                fontSize: 16,
+                fontFamily: 'Roboto',
+                fontWeight: FontWeight.w800,
+                height: 1.2,
+              ),
         ),
       );
+}
+
+class _DriverCommunityJoinButton extends StatelessWidget {
+  const _DriverCommunityJoinButton({required this.onJoin});
+
+  final VoidCallback? onJoin;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return FilledButton.icon(
+      onPressed: onJoin,
+      style: FilledButton.styleFrom(
+        backgroundColor: _driverCommunityButton,
+        foregroundColor: Colors.white,
+        disabledBackgroundColor:
+            dark ? const Color(0xFF153842) : const Color(0xFFE0EDF0),
+        disabledForegroundColor:
+            dark ? const Color(0xFFA8C1C8) : const Color(0xFF49616A),
+        minimumSize: const Size(48, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        textStyle: _driverCommunityJoinStyle,
+      ),
+      icon: const FaIcon(FontAwesomeIcons.whatsapp, size: 17),
+      label: const Text(_driverCommunityJoinLabel),
+    );
+  }
 }
 
 class _MarketplaceDriverCommunity extends StatefulWidget {
@@ -369,7 +564,8 @@ class _MarketplaceDriverCommunityState
       unawaited(Hive.box(_metaBox).put(key, expiryMs).catchError((Object _) {}));
     }
 
-    return _DriverCommunityDemoCard(
+    return _DriverCommunityWelcomeCard(
+      demo: true,
       onJoin: () {
         toast(context, 'Esta es una vista de prueba. No se abrió WhatsApp.');
         dismissDemo();
@@ -481,73 +677,21 @@ class _MarketplaceDriverCommunityState
             }
             _watchExpiry(deadline, now);
           }
-          final body = _DriverCommunityInvitationContent(
-            phoneEnding: state.phoneEnding,
+          final onJoin = state.phoneEnding == null || invite == null
+              ? null
+              : () => unawaited(_openInvite(state, invite));
+          if (widget.welcome) {
+            if (onJoin == null) return const SizedBox.shrink();
+            return _DriverCommunityWelcomeCard(onJoin: onJoin);
+          }
+          return _DriverCommunityMoreCard(
+            key: ValueKey('driver-community-${state.ownerId}'),
+            onJoin: onJoin,
+            needsWhatsApp: state.phoneEnding == null,
             inviteUnavailable: invite == null,
-            onJoin: state.phoneEnding == null || invite == null
-                ? null
-                : () => unawaited(_openInvite(state, invite)),
-          );
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: GlassCard(
-              key: ValueKey('driver-community-${state.ownerId}'),
-              accent: _driverCommunityAccent,
-              child: widget.welcome
-                  ? body
-                  : ExpansionTile(
-                      leading: const Icon(Icons.groups_outlined),
-                      title: const Text('Comunidad'),
-                      children: [body],
-                    ),
-            ),
           );
         },
       ),
     );
   }
-}
-
-class _DriverCommunityInvitationContent extends StatelessWidget {
-  const _DriverCommunityInvitationContent({
-    required this.phoneEnding,
-    required this.onJoin,
-    required this.inviteUnavailable,
-  });
-
-  final String? phoneEnding;
-  final VoidCallback? onJoin;
-  final bool inviteUnavailable;
-
-  @override
-  Widget build(BuildContext context) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Únete al grupo TukTuk Conductores',
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
-          ),
-          if (phoneEnding == null) ...[
-            const SizedBox(height: 8),
-            const Text('Registra tu WhatsApp en el perfil para solicitar ingreso.'),
-          ],
-          if (phoneEnding != null && inviteUnavailable) ...[
-            const SizedBox(height: 6),
-            const Text('El enlace del grupo no está disponible en este momento.'),
-          ],
-          const SizedBox(height: 10),
-          FilledButton.icon(
-            onPressed: onJoin,
-            style: FilledButton.styleFrom(
-              backgroundColor: _driverCommunityButton,
-              foregroundColor: Colors.white,
-              minimumSize: const Size(48, 48),
-            ),
-            icon: const FaIcon(FontAwesomeIcons.whatsapp),
-            label: const Text('Unirme al grupo'),
-          ),
-        ],
-      );
 }

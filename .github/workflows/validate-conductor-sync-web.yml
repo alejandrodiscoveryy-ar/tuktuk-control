@@ -85,7 +85,7 @@ jobs:
       - name: Analyze
         working-directory: flutter_app
         run: flutter analyze --no-fatal-infos
-      - name: Render the private community demo for review
+      - name: Render the community cards for review
         working-directory: flutter_app
         run: |
           sdk_artifacts="$(dirname "$(readlink -f "$(command -v flutter)")")/cache/artifacts"
@@ -96,14 +96,14 @@ jobs:
           test -n "$font"
           TUKTUK_CAPTURE_COMMUNITY_DEMO=1 TUKTUK_PREVIEW_FONT_FILE="$font" \
             flutter test test/presentation/marketplace_driver_community_demo_preview_test.dart
-      - name: Preserve rendered private demo
+      - name: Preserve rendered community cards
         uses: actions/upload-artifact@v4
         with:
           name: conductor-community-welcome-demo
-          path: flutter_app/_preview_output/conductor-comunidad-inicio-demo.png
+          path: flutter_app/_preview_output/conductor-comunidad-*.png
           if-no-files-found: error
-      - name: Clear uploaded demo image from source tree
-        run: rm -- flutter_app/_preview_output/conductor-comunidad-inicio-demo.png
+      - name: Clear uploaded previews from source tree
+        run: rm -f -- flutter_app/_preview_output/conductor-comunidad-*.png
       - name: Run sync and manual record regression tests
         working-directory: flutter_app
         run: |
