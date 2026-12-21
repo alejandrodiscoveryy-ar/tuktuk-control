@@ -88,7 +88,10 @@ void main() {
       double height = 290,
       double textScale = 1,
     }) async {
-      tester.view.physicalSize = Size(width, height);
+      // Flutter's full-suite runner uses the wide Ahem fallback and may add
+      // synthetic lines. Keep the width and semantics checks in both runners;
+      // use real Roboto and the exact mobile height for the visual gate.
+      tester.view.physicalSize = Size(width, capture ? height : height + 160);
       await tester.pumpWidget(const SizedBox.shrink());
       final appTheme = buildAppTheme(Brightness.dark);
       await tester.pumpWidget(MaterialApp(
