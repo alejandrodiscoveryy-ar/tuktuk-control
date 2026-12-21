@@ -150,6 +150,11 @@ String _driverCommunityWelcomeKey(String userId) =>
 
 const _driverCommunityConsumed = 'consumed';
 
+bool marketplaceDriverCommunityShouldDismissAfterLaunch({
+  required bool welcome,
+  required bool opened,
+}) => welcome && opened;
+
 int? marketplaceDriverCommunityNewWelcomeDeadline({
   required DateTime? firstApprovalObservedAt,
   required Object? existingState,
@@ -361,19 +366,21 @@ class _MarketplaceDriverCommunityState
       return null;
     }
     _watchExpiry(expiryMs, now);
+    void dismissDemo() {
+      if (widget.store.user?.id != owner ||
+          Supabase.instance.client.auth.currentUser?.id != owner) {
+        return;
+      }
+      setState(() => _dismissedDemoKey = '$key:$expiryMs');
+      unawaited(Hive.box(_metaBox).put(key, expiryMs).catchError((Object _) {}));
+    }
+
     return _DriverCommunityDemoCard(
-      onJoin: () => toast(
-        context,
-        'Esta es una vista de prueba. No se abrió WhatsApp.',
-      ),
-      onDismiss: () {
-        if (widget.store.user?.id != owner ||
-            Supabase.instance.client.auth.currentUser?.id != owner) {
-          return;
-        }
-        setState(() => _dismissedDemoKey = '$key:$expiryMs');
-        unawaited(Hive.box(_metaBox).put(key, expiryMs).catchError((Object _) {}));
+      onJoin: () {
+        toast(context, 'Esta es una vista de prueba. No se abrió WhatsApp.');
+        dismissDemo();
       },
+      onDismiss: dismissDemo,
     );
   }
 
@@ -418,9 +425,21 @@ class _MarketplaceDriverCommunityState
         mode: LaunchMode.externalApplication,
         webOnlyWindowName: '_blank',
       );
-      if (!mounted || widget.store.user?.id != state.ownerId) return;
-      // Opening the link does not confirm a request or actual membership.
-      if (opened) return;
+      if (!mounted ||
+          widget.store.user?.id != state.ownerId ||
+          Supabase.instance.client.auth.currentUser?.id != state.ownerId) {
+        return;
+      }
+      if (opened) {
+        // Record only visual dismissal, never a request or group membership.
+        if (marketplaceDriverCommunityShouldDismissAfterLaunch(
+          welcome: widget.welcome,
+          opened: opened,
+        )) {
+          _consume(state.ownerId);
+        }
+        return;
+      }
     } catch (_) {
       if (!mounted || widget.store.user?.id != state.ownerId) return;
     }
