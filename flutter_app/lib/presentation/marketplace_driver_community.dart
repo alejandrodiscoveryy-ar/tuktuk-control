@@ -55,7 +55,8 @@ typedef _DriverCommunityProfile = ({
 });
 
 final _driverCommunityProfile = ValueNotifier<_DriverCommunityProfile?>(null);
-const _driverCommunityAccent = Color(0xFF2DD4A3);
+const _driverCommunityAccent = Color(0xFF168091);
+const _driverCommunityButton = Color(0xFF075B6B);
 String? _driverCommunityLookupOwner;
 int _driverCommunityLookupRevision = 0;
 DateTime? _driverCommunityLookupAfter;
@@ -515,17 +516,32 @@ class _DriverCommunityInvitationContent extends StatelessWidget {
         children: [
           Text(
             'Únete al grupo oficial de conductores',
-            style: Theme.of(context).textTheme.titleMedium,
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
           ),
           const SizedBox(height: 8),
-          Text(
-            phoneEnding == null
-                ? 'Registra tu número de WhatsApp en tu perfil para solicitar '
-                    'el ingreso al grupo. Unirte es opcional.'
-                : 'Solicita unirte desde el WhatsApp que registraste en TukTuk '
-                    '(terminado en $phoneEnding). Un administrador revisará que '
-                    'coincida. Unirte es opcional.',
-          ),
+          if (phoneEnding == null)
+            const Text('Registra tu WhatsApp en el perfil para solicitar ingreso.')
+          else
+            Text.rich(
+              TextSpan(
+                children: [
+                  const TextSpan(
+                    text: 'Solicita unirte desde el WhatsApp que registraste '
+                        'en TukTuk, terminado en ',
+                  ),
+                  TextSpan(
+                    text: phoneEnding,
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  const TextSpan(
+                    text: '. Si coincide, un administrador te dará acceso.',
+                  ),
+                ],
+              ),
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.35),
+            ),
           if (phoneEnding != null && inviteUnavailable) ...[
             const SizedBox(height: 6),
             const Text('El enlace del grupo no está disponible en este momento.'),
@@ -538,6 +554,11 @@ class _DriverCommunityInvitationContent extends StatelessWidget {
             children: [
               FilledButton.icon(
                 onPressed: onJoin,
+                style: FilledButton.styleFrom(
+                  backgroundColor: _driverCommunityButton,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size(48, 48),
+                ),
                 icon: const FaIcon(FontAwesomeIcons.whatsapp),
                 label: const Text('Unirme al grupo'),
               ),
