@@ -366,9 +366,10 @@ class _DriverCommunityMoreCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                SizedBox.square(
+            LayoutBuilder(
+              builder: (context, constraints) {
+                const title = _DriverCommunityTitle();
+                final icon = SizedBox.square(
                   dimension: 44,
                   child: FittedBox(
                     child: _MoreSectionIcon(
@@ -376,31 +377,61 @@ class _DriverCommunityMoreCard extends StatelessWidget {
                       color: _driverCommunityIconColor(context),
                     ),
                   ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
+                );
+                final button = Semantics(
+                  hint: needsWhatsApp
+                      ? 'Registra tu WhatsApp en el perfil para solicitar ingreso.'
+                      : null,
+                  child: _DriverCommunityJoinButton(
+                    onJoin: onJoin,
+                    label: 'Únete al grupo',
+                    compact: true,
+                  ),
+                );
+                // At high text scale, give the heading the full row.
+                final titleNeedsFullWidth = constraints.maxWidth < 282 &&
+                    MediaQuery.textScalerOf(context).scale(16) > 18;
+                if (titleNeedsFullWidth) {
+                  return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const _DriverCommunityTitle(),
+                      title,
                       const SizedBox(height: 4),
-                      Align(
-                        alignment: AlignmentDirectional.centerEnd,
-                        child: Semantics(
-                          hint: needsWhatsApp
-                              ? 'Registra tu WhatsApp en el perfil para solicitar ingreso.'
-                              : null,
-                          child: _DriverCommunityJoinButton(
-                            onJoin: onJoin,
-                            label: 'Únete al grupo',
-                            compact: true,
+                      Row(
+                        children: [
+                          icon,
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Align(
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: button,
+                            ),
                           ),
-                        ),
+                        ],
                       ),
                     ],
-                  ),
-                ),
-              ],
+                  );
+                }
+                return Row(
+                  children: [
+                    icon,
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          title,
+                          const SizedBox(height: 4),
+                          Align(
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: button,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
             if (!needsWhatsApp && inviteUnavailable) ...[
               const SizedBox(height: 5),
