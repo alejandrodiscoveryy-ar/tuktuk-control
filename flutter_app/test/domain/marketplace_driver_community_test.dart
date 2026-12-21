@@ -81,11 +81,31 @@ void main() {
     ), isNull, reason: 'An explicit dismissal is permanent for this browser.');
   });
 
-  test('web, configured invite and the same eligible account are required', () {
+  test('only real, nonsuspended Conductor records qualify', () {
+    bool eligible({bool exists = true, bool suspended = false, String status = 'active'}) =>
+        marketplaceDriverCommunityProfileEligible(
+          MarketplaceOnboarding.fromMap({
+            'driver_profile_exists': exists,
+            'driver_suspended': suspended,
+            'driver_status': status,
+          }),
+        );
+
+    expect(eligible(), isTrue);
+    expect(eligible(status: 'incomplete'), isTrue);
+    expect(eligible(status: 'suspended'), isFalse);
+    expect(eligible(status: 'blocked'), isFalse);
+    expect(eligible(suspended: true), isFalse);
+    expect(eligible(exists: false), isFalse);
+  });
+
+  test('Más accepts incomplete records but Inicio requires active and a valid URL', () {
     final invite = Uri.parse(link);
     bool canShow({
       bool web = true,
-      bool agencyAllowed = true,
+      bool accessAllowed = true,
+      bool welcome = false,
+      bool active = true,
       String? storeUser = 'driver-a',
       String? session = 'driver-a',
       String? profileOwner = 'driver-a',
@@ -93,7 +113,9 @@ void main() {
     }) =>
         marketplaceDriverCommunityCanShow(
           web: web,
-          agencyAllowed: agencyAllowed,
+          accessAllowed: accessAllowed,
+          welcome: welcome,
+          driverActive: active,
           profileOwnerId: profileOwner,
           activeStoreUserId: storeUser,
           sessionUserId: session,
@@ -101,9 +123,13 @@ void main() {
         );
 
     expect(canShow(), isTrue);
+    expect(canShow(active: false), isTrue);
+    expect(canShow(active: false, hasConfig: false), isTrue);
+    expect(canShow(welcome: true), isTrue);
+    expect(canShow(welcome: true, active: false), isFalse);
+    expect(canShow(welcome: true, hasConfig: false), isFalse);
     expect(canShow(web: false), isFalse);
-    expect(canShow(agencyAllowed: false), isFalse);
-    expect(canShow(hasConfig: false), isFalse);
+    expect(canShow(accessAllowed: false), isFalse);
     expect(canShow(storeUser: 'driver-b'), isFalse);
     expect(canShow(session: 'driver-b'), isFalse);
     expect(canShow(session: null), isFalse);

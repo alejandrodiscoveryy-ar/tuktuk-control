@@ -24,17 +24,25 @@ String? marketplaceDriverCommunityPhoneEnding(String? phone) {
       : null;
 }
 
+bool marketplaceDriverCommunityProfileEligible(MarketplaceOnboarding data) =>
+    data.driverProfileExists &&
+    !data.driverSuspended &&
+    data.driverStatus != 'suspended' &&
+    data.driverStatus != 'blocked';
+
 bool marketplaceDriverCommunityCanShow({
   required bool web,
-  required bool agencyAllowed,
+  required bool accessAllowed,
+  required bool welcome,
+  required bool driverActive,
   required String? profileOwnerId,
   required String? activeStoreUserId,
   required String? sessionUserId,
   required Uri? invite,
 }) =>
     web &&
-    agencyAllowed &&
-    invite != null &&
+    accessAllowed &&
+    (!welcome || (driverActive && invite != null)) &&
     profileOwnerId != null &&
     profileOwnerId == activeStoreUserId &&
     profileOwnerId == sessionUserId;
@@ -42,6 +50,7 @@ bool marketplaceDriverCommunityCanShow({
 typedef _DriverCommunityProfile = ({
   String ownerId,
   String? phoneEnding,
+  bool driverActive,
   Uri? invite,
 });
 
@@ -70,9 +79,7 @@ void _syncDriverCommunityProfile(String ownerId, MarketplaceOnboarding data) {
   if (client.auth.currentUser?.id != ownerId) return;
 
   final ending = marketplaceDriverCommunityPhoneEnding(data.phone);
-  if (!data.driverProfileExists ||
-      data.driverStatus != 'active' ||
-      data.driverSuspended) {
+  if (!marketplaceDriverCommunityProfileEligible(data)) {
     _resetDriverCommunityLookup(null);
     _driverCommunityProfile.value = null;
     return;
@@ -88,6 +95,7 @@ void _syncDriverCommunityProfile(String ownerId, MarketplaceOnboarding data) {
   _driverCommunityProfile.value = (
     ownerId: ownerId,
     phoneEnding: ending,
+    driverActive: data.driverStatus == 'active',
     invite: current?.ownerId == ownerId ? current?.invite : null,
   );
   if (_driverCommunityLookupInFlight ||
@@ -131,6 +139,7 @@ Future<void> _loadDriverCommunityInvite(
   _driverCommunityProfile.value = (
     ownerId: ownerId,
     phoneEnding: profile.phoneEnding,
+    driverActive: profile.driverActive,
     invite: invite,
   );
 }
@@ -195,6 +204,51 @@ class _MarketplaceDriverCommunityState
   String? _consumedInThisView;
   int? _scheduledDeadline;
   Timer? _welcomeExpiry;
+  String? _moreProfileReadOwner;
+
+  bool get _accessAllowed => widget.welcome
+      ? widget.store.conductorAgencyAccessAllowed
+      : !widget.store.conductorAppAccessGateVisible;
+
+  void _readMissingMoreProfile() {
+    final client = Supabase.instance.client;
+    final ownerId = client.auth.currentUser?.id;
+    if (ownerId == null) {
+      _moreProfileReadOwner = null;
+      return;
+    }
+    if (widget.welcome ||
+        !_accessAllowed ||
+        widget.store.user?.id != ownerId ||
+        _driverCommunityProfile.value?.ownerId == ownerId ||
+        _moreProfileReadOwner == ownerId) {
+      return;
+    }
+    _moreProfileReadOwner = ownerId;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted ||
+          widget.store.user?.id != ownerId ||
+          client.auth.currentUser?.id != ownerId ||
+          _driverCommunityProfile.value?.ownerId == ownerId) {
+        return;
+      }
+      try {
+        final data = await MarketplaceService(client)
+            .onboarding()
+            .timeout(const Duration(seconds: 8));
+        if (!mounted ||
+            !_accessAllowed ||
+            widget.store.user?.id != ownerId ||
+            client.auth.currentUser?.id != ownerId ||
+            _driverCommunityProfile.value?.ownerId == ownerId) {
+          return;
+        }
+        _syncDriverCommunityProfile(ownerId, data);
+      } catch (_) {
+        // Keep the unverified profile hidden. Reopening Más can retry.
+      }
+    });
+  }
 
   @override
   void dispose() {
@@ -235,7 +289,8 @@ class _MarketplaceDriverCommunityState
 
   Future<void> _openInvite(_DriverCommunityProfile state, Uri expected) async {
     final session = Supabase.instance.client.auth.currentUser;
-    if (!widget.store.conductorAgencyAccessAllowed ||
+    if (!_accessAllowed ||
+        (widget.welcome && !state.driverActive) ||
         widget.store.user?.id != state.ownerId ||
         session?.id != state.ownerId ||
         _driverCommunityProfile.value != state ||
@@ -274,13 +329,15 @@ class _MarketplaceDriverCommunityState
       builder: (context, _) => ValueListenableBuilder<_DriverCommunityProfile?>(
         valueListenable: _driverCommunityProfile,
         builder: (context, state, _) {
+          _readMissingMoreProfile();
           final session = Supabase.instance.client.auth.currentUser;
           final invite = state?.invite;
           if (state == null ||
-              invite == null ||
               !marketplaceDriverCommunityCanShow(
                 web: kIsWeb,
-                agencyAllowed: widget.store.conductorAgencyAccessAllowed,
+                accessAllowed: _accessAllowed,
+                welcome: widget.welcome,
+                driverActive: state.driverActive,
                 profileOwnerId: state.ownerId,
                 activeStoreUserId: widget.store.user?.id,
                 sessionUserId: session?.id,
@@ -306,7 +363,8 @@ class _MarketplaceDriverCommunityState
           }
           final body = _DriverCommunityInvitationContent(
             phoneEnding: state.phoneEnding,
-            onJoin: state.phoneEnding == null
+            inviteUnavailable: invite == null,
+            onJoin: state.phoneEnding == null || invite == null
                 ? null
                 : () => unawaited(_openInvite(state, invite)),
             onDismiss: widget.welcome ? () => _consume(state.ownerId) : null,
@@ -335,11 +393,13 @@ class _DriverCommunityInvitationContent extends StatelessWidget {
   const _DriverCommunityInvitationContent({
     required this.phoneEnding,
     required this.onJoin,
+    required this.inviteUnavailable,
     this.onDismiss,
   });
 
   final String? phoneEnding;
   final VoidCallback? onJoin;
+  final bool inviteUnavailable;
   final VoidCallback? onDismiss;
 
   @override
@@ -359,6 +419,10 @@ class _DriverCommunityInvitationContent extends StatelessWidget {
                     '(terminado en $phoneEnding). Un administrador revisará que '
                     'coincida. Unirte es opcional.',
           ),
+          if (phoneEnding != null && inviteUnavailable) ...[
+            const SizedBox(height: 6),
+            const Text('El enlace del grupo no está disponible en este momento.'),
+          ],
           const SizedBox(height: 10),
           Wrap(
             spacing: 8,
