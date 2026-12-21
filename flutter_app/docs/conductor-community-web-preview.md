@@ -19,7 +19,7 @@ En un entorno aislado, usar una configuración con grupo de prueba y aprobación
 
 1. Entrar con Google y guardar un borrador incompleto. Inicio no debe mostrar invitación.
 2. Terminar el alta de prueba y comprobar que Inicio muestra la terminación del WhatsApp de esa ficha.
-3. Confirmar que la bienvenida muestra solo «Unirme al grupo».
+3. Confirmar que Inicio muestra solo «Únete al grupo TukTuk Conductores» y el botón «Unirme al grupo», sin texto adicional ni URL visible. Más → Comunidad conserva sus indicaciones.
 4. Pulsar «Unirme al grupo» para abrir el enlace y comprobar que corresponde al grupo de prueba. Volver sin solicitar ingreso: la bienvenida ya no aparece, el enlace continúa en Más → Comunidad y no se registra afiliación. Simular un fallo al abrir WhatsApp: Inicio mantiene el aviso. Llegado el límite exacto de 72 horas, Inicio deja de mostrarla incluso si la pantalla seguía abierta; Más no cambia.
 5. Repetir con un conductor activo registrado previamente: Más → Comunidad aparece sin forzar una bienvenida retroactiva.
 6. Probar con un conductor activo o incompleto sin WhatsApp: ve Comunidad, pero no puede abrir el enlace hasta guardar su número.
