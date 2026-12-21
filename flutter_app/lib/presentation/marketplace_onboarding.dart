@@ -1010,6 +1010,9 @@ class _MarketplaceOnboardingScreenState
         final access = selected == null ? null : await _service.access(selected.id);
         if (!mounted || widget.store.user?.id != registrationUserId) return;
         outcome = marketplaceRegistrationOutcome(profile: confirmed, vehicle: selected, access: access);
+        if (outcome == MarketplaceRegistrationOutcome.approved) {
+          _syncDriverCommunityProfile(registrationUserId, confirmed);
+        }
         if (outcome == MarketplaceRegistrationOutcome.incomplete) {
           resultIssues = [
             if (confirmed.driverSuspended) 'El perfil está suspendido. Contacta con soporte.',
