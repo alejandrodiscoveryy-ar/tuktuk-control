@@ -86,7 +86,7 @@ jobs:
         working-directory: flutter_app
         run: |
           flutter test test/services/marketplace_own_photo_cache_test.dart test/presentation/marketplace_work_driver_photo_priority_test.dart
-          flutter test test/domain/marketplace_models_test.dart
+          flutter test test/domain/marketplace_models_test.dart test/domain/marketplace_driver_community_test.dart
           flutter test test/domain/marketplace_mixed_odometer_test.dart
           flutter test test/domain/sync_test.dart
           flutter test test/domain/metrics_test.dart
