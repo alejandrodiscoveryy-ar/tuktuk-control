@@ -1,9 +1,7 @@
 part of '../main.dart';
 
-const _driverCommunityInviteMetadataKey = 'tuktuk_conductor_group_invite_url';
-
-// The pilot URL is supplied by trusted account configuration, never by a
-// user's editable profile, a query parameter, or a compiled default.
+// The URL comes from one authenticated server setting for eligible drivers,
+// never from editable profile data, public runtime config, or a build define.
 Uri? marketplaceDriverCommunityInviteUri(Object? configuredUrl) {
   if (configuredUrl is! String) return null;
   final uri = Uri.tryParse(configuredUrl.trim());
@@ -41,19 +39,91 @@ bool marketplaceDriverCommunityCanShow({
     profileOwnerId == activeStoreUserId &&
     profileOwnerId == sessionUserId;
 
-typedef _DriverCommunityProfile = ({String ownerId, String phoneEnding});
+typedef _DriverCommunityProfile = ({
+  String ownerId,
+  String phoneEnding,
+  Uri? invite,
+});
 
 final _driverCommunityProfile = ValueNotifier<_DriverCommunityProfile?>(null);
 const _driverCommunityAccent = Color(0xFF2DD4A3);
+String? _driverCommunityLookupOwner;
+int _driverCommunityLookupRevision = 0;
+DateTime? _driverCommunityLookupAfter;
+bool _driverCommunityLookupInFlight = false;
+
+void _resetDriverCommunityLookup(String? ownerId) {
+  _driverCommunityLookupOwner = ownerId;
+  _driverCommunityLookupRevision++;
+  _driverCommunityLookupAfter = null;
+  _driverCommunityLookupInFlight = false;
+}
 
 void _syncDriverCommunityProfile(String ownerId, MarketplaceOnboarding data) {
   if (!kIsWeb) return;
+  final client = Supabase.instance.client;
+  if (client.auth.currentUser?.id != ownerId) return;
+
   final ending = marketplaceDriverCommunityPhoneEnding(data.phone);
-  _driverCommunityProfile.value = ending != null &&
-          data.driverStatus == 'active' &&
-          !marketplaceDriverOnboardingNeedsSetup(data)
-      ? (ownerId: ownerId, phoneEnding: ending)
-      : null;
+  if (ending == null ||
+      data.driverStatus != 'active' ||
+      marketplaceDriverOnboardingNeedsSetup(data)) {
+    _resetDriverCommunityLookup(null);
+    _driverCommunityProfile.value = null;
+    return;
+  }
+  if (_driverCommunityLookupOwner != ownerId) {
+    _resetDriverCommunityLookup(ownerId);
+  }
+  final current = _driverCommunityProfile.value;
+  _driverCommunityProfile.value = (
+    ownerId: ownerId,
+    phoneEnding: ending,
+    invite: current?.ownerId == ownerId ? current?.invite : null,
+  );
+  if (_driverCommunityLookupInFlight ||
+      _driverCommunityLookupAfter?.isAfter(DateTime.now()) == true) {
+    return;
+  }
+  _driverCommunityLookupInFlight = true;
+  unawaited(_loadDriverCommunityInvite(
+    client,
+    ownerId,
+    _driverCommunityLookupRevision,
+  ));
+}
+
+// Reuse the onboarding lifecycle, with no new periodic work or offline URL.
+// A stale completion must never populate a different account's invitation.
+Future<void> _loadDriverCommunityInvite(
+  SupabaseClient client,
+  String ownerId,
+  int revision,
+) async {
+  Uri? invite;
+  var retryAfter = const Duration(minutes: 5);
+  try {
+    final response = await client
+        .rpc('get_my_tuktuk_conductor_group_invite_v1')
+        .timeout(const Duration(seconds: 8));
+    invite = marketplaceDriverCommunityInviteUri(response);
+  } catch (_) {
+    retryAfter = const Duration(minutes: 1);
+  }
+  if (revision != _driverCommunityLookupRevision) return;
+  _driverCommunityLookupInFlight = false;
+  _driverCommunityLookupAfter = DateTime.now().add(retryAfter);
+  final profile = _driverCommunityProfile.value;
+  if (profile == null ||
+      profile.ownerId != ownerId ||
+      client.auth.currentUser?.id != ownerId) {
+    return;
+  }
+  _driverCommunityProfile.value = (
+    ownerId: ownerId,
+    phoneEnding: profile.phoneEnding,
+    invite: invite,
+  );
 }
 
 String _driverCommunityWelcomeKey(String userId) =>
@@ -66,13 +136,7 @@ void _queueDriverCommunityWelcome(MarketplaceRegistrationReceipt receipt) {
   if (!kIsWeb || receipt.outcome != MarketplaceRegistrationOutcome.approved) {
     return;
   }
-  final account = Supabase.instance.client.auth.currentUser;
-  if (account?.id != receipt.userId ||
-      marketplaceDriverCommunityInviteUri(
-        account?.appMetadata[_driverCommunityInviteMetadataKey],
-      ) == null) {
-    return;
-  }
+  if (Supabase.instance.client.auth.currentUser?.id != receipt.userId) return;
   final box = Hive.box(_metaBox);
   final key = _driverCommunityWelcomeKey(receipt.userId);
   if (box.get(key) == _driverCommunityConsumed) return;
@@ -107,14 +171,11 @@ class _MarketplaceDriverCommunityState
 
   Future<void> _openInvite(_DriverCommunityProfile state, Uri expected) async {
     final session = Supabase.instance.client.auth.currentUser;
-    final current = marketplaceDriverCommunityInviteUri(
-      session?.appMetadata[_driverCommunityInviteMetadataKey],
-    );
     if (!widget.store.conductorAgencyAccessAllowed ||
         widget.store.user?.id != state.ownerId ||
         session?.id != state.ownerId ||
         _driverCommunityProfile.value != state ||
-        current != expected) {
+        state.invite != expected) {
       return;
     }
     try {
@@ -143,9 +204,7 @@ class _MarketplaceDriverCommunityState
         valueListenable: _driverCommunityProfile,
         builder: (context, state, _) {
           final session = Supabase.instance.client.auth.currentUser;
-          final invite = marketplaceDriverCommunityInviteUri(
-            session?.appMetadata[_driverCommunityInviteMetadataKey],
-          );
+          final invite = state?.invite;
           if (state == null ||
               invite == null ||
               !marketplaceDriverCommunityCanShow(
