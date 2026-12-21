@@ -1,8 +1,8 @@
 # Invitación al grupo oficial en TukTuk Conductor WebApp
 
 - El aviso en Inicio se muestra tras una finalización del alta aprobada por el servidor. «Ahora no» o abrir el enlace retira el aviso en esa cuenta y navegador, sin alterar el alta ni registrar afiliación.
-- Más → Comunidad conserva el enlace para todos los conductores activos con alta completa, aunque hubieran terminado el registro antes de esta versión o descartado la bienvenida.
-- La app solo muestra los cuatro últimos dígitos del WhatsApp del propio perfil. Se pide usar esa cuenta; un administrador comprueba el número al aprobar en WhatsApp. No hay autoingreso ni autoaprobación.
+- Más → Comunidad conserva el enlace para todos los conductores activos, aunque hubieran terminado el registro antes de esta versión o descartado la bienvenida.
+- La app solo muestra los cuatro últimos dígitos del WhatsApp del propio perfil. Si falta el número, la tarjeta Comunidad indica cómo completarlo y mantiene la invitación desactivada. Se pide usar esa cuenta; un administrador comprueba el número al aprobar en WhatsApp. No hay autoingreso ni autoaprobación.
 - Solo WebApp. No altera Android, registro, foto, verificación, radar ni elegibilidad operativa.
 
 ## Configuración central
@@ -20,4 +20,5 @@ En un entorno aislado, usar una configuración con grupo de prueba y aprobación
 3. Pulsar «Ahora no» y recargar. El aviso ya no aparece para esa cuenta, pero el enlace sigue en Más → Comunidad.
 4. Abrir el enlace y comprobar que corresponde al grupo de prueba. Volver sin solicitar ingreso: la app no debe registrar una afiliación.
 5. Repetir con un conductor activo registrado previamente: Más → Comunidad aparece sin forzar una bienvenida retroactiva.
-6. Cambiar a una cuenta anónima o no elegible y comprobar que el enlace y la terminación anterior no aparecen. Confirmar que no hay cambio en Android.
+6. Probar con un conductor activo sin WhatsApp: ve Comunidad, pero no puede abrir el enlace hasta guardar su número.
+7. Cambiar a una cuenta anónima o no elegible y comprobar que el enlace y la terminación anterior no aparecen. Confirmar que no hay cambio en Android.
