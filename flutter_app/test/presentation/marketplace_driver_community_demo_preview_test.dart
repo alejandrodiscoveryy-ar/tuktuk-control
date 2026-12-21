@@ -54,7 +54,6 @@ void main() {
 
   testWidgets('renders the actual welcome visual using demo-only button callbacks', (tester) async {
     var joins = 0;
-    var dismissals = 0;
     const captureKey = ValueKey('community-demo-capture');
     final capture = Platform.environment['TUKTUK_CAPTURE_COMMUNITY_DEMO'] == '1';
     if (capture) {
@@ -94,7 +93,6 @@ void main() {
                 ),
                 marketplaceDriverCommunityDemoCardForTesting(
                   onJoin: () => joins++,
-                  onDismiss: () => dismissals++,
                 ),
               ],
             ),
@@ -133,9 +131,8 @@ void main() {
       });
     }
     await tester.tap(find.text('Unirme al grupo'));
-    await tester.tap(find.text('Ahora no'));
+    expect(find.text('Ahora no'), findsNothing);
     expect(joins, 1);
-    expect(dismissals, 1);
     expect(tester.takeException(), isNull);
   });
 }
