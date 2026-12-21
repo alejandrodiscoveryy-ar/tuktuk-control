@@ -69,6 +69,7 @@ part 'data/marketplace_image.dart';
 part 'presentation/marketplace_shell.dart';
 part 'presentation/marketplace_driver_promotion.dart';
 part 'presentation/marketplace_driver_business_card.dart';
+part 'presentation/marketplace_driver_community.dart';
 part 'presentation/marketplace_onboarding.dart';
 part 'presentation/marketplace_jobs.dart';
 part 'presentation/marketplace_scheduled_assignments.dart';
