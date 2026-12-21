@@ -258,7 +258,7 @@ void main() {
     await tester.tap(button(), warnIfMissed: false);
     expect(joins, 2);
 
-    await mount('Más', incomplete, width: 320, height: 315, textScale: 1.35);
+    await mount('Más', incomplete, width: 320, height: 360, textScale: 1.35);
     verifyMoreLayout();
     expect(find.text(missingPrompt), findsOneWidget);
     expect(tester.widget<FilledButton>(button()).onPressed, isNull);

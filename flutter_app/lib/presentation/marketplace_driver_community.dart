@@ -373,27 +373,23 @@ class _DriverCommunityMoreCard extends StatelessWidget {
                   color: _driverCommunityIconColor(context),
                 ),
                 const SizedBox(width: 18),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const _DriverCommunityTitle(),
-                      if (needsWhatsApp || inviteUnavailable) ...[
-                        const SizedBox(height: 5),
-                        Text(
-                          needsWhatsApp
-                              ? 'Registra tu WhatsApp en el perfil para solicitar ingreso.'
-                              : 'El enlace del grupo no está disponible en este momento.',
-                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                color: colors.onSurfaceVariant,
-                              ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
+                const Expanded(child: _DriverCommunityTitle()),
               ],
             ),
+            if (needsWhatsApp || inviteUnavailable) ...[
+              const SizedBox(height: 5),
+              Text(
+                needsWhatsApp
+                    ? 'Registra tu WhatsApp en el perfil para solicitar ingreso.'
+                    : 'El enlace del grupo no está disponible en este momento.',
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      fontFamily: 'Roboto',
+                      fontSize: 14,
+                      height: 1.3,
+                    ),
+              ),
+            ],
             const SizedBox(height: 5),
             Align(
               alignment: AlignmentDirectional.centerEnd,
