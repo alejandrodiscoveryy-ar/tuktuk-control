@@ -903,7 +903,7 @@ class _MarketplaceOnboardingScreenState
     final registrationUserId = widget.store.user?.id;
     if (registrationUserId == null) return;
     final beforeRegistration = _data;
-    final mayBeFirstActivation = kIsWeb &&
+    final mayBeFirstActivation = _driverCommunityPlatformEnabled &&
         beforeRegistration != null &&
         !beforeRegistration.driverSuspended &&
         beforeRegistration.driverStatus != 'suspended' &&
@@ -1026,7 +1026,9 @@ class _MarketplaceOnboardingScreenState
           _syncDriverCommunityProfile(registrationUserId, confirmed);
           if (mayBeFirstActivation) {
             firstApprovalObservedAt =
-                access?.serverTime ?? confirmed.serverTime ?? DateTime.now().toUtc();
+                access?.serverTime ??
+                confirmed.serverTime ??
+                (kIsWeb ? DateTime.now().toUtc() : null);
           }
         }
         if (outcome == MarketplaceRegistrationOutcome.incomplete) {

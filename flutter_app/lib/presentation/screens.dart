@@ -1941,7 +1941,7 @@ class _DashboardScreenState extends State<DashboardScreen>
             },
           ),
         ),
-        if (kIsWeb)
+        if (_driverCommunityPlatformEnabled)
           _MarketplaceDriverCommunity(store: widget.store, welcome: true),
         if (widget.registrationReceipt != null) ...[
           MarketplaceRegistrationStatusCard(

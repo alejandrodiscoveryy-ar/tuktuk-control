@@ -1,4 +1,5 @@
 import 'package:control_tuk_tuk/main.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -99,10 +100,30 @@ void main() {
     expect(eligible(exists: false), isFalse);
   });
 
+  test('production community stays restricted to web and native Android', () {
+    for (final platform in TargetPlatform.values) {
+      expect(
+        marketplaceDriverCommunityPlatformEnabled(
+          web: false,
+          targetPlatform: platform,
+        ),
+        platform == TargetPlatform.android,
+      );
+      expect(
+        marketplaceDriverCommunityPlatformEnabled(
+          web: true,
+          targetPlatform: platform,
+        ),
+        isTrue,
+      );
+    }
+  });
+
   test('Más accepts incomplete records but Inicio requires active and a valid URL', () {
     final invite = Uri.parse(link);
     bool canShow({
       bool web = true,
+      TargetPlatform platform = TargetPlatform.iOS,
       bool accessAllowed = true,
       bool welcome = false,
       bool active = true,
@@ -112,7 +133,10 @@ void main() {
       bool hasConfig = true,
     }) =>
         marketplaceDriverCommunityCanShow(
-          web: web,
+          platformEnabled: marketplaceDriverCommunityPlatformEnabled(
+            web: web,
+            targetPlatform: platform,
+          ),
           accessAllowed: accessAllowed,
           welcome: welcome,
           driverActive: active,
@@ -129,6 +153,14 @@ void main() {
     expect(canShow(welcome: true, active: false), isFalse);
     expect(canShow(welcome: true, hasConfig: false), isFalse);
     expect(canShow(web: false), isFalse);
+    expect(canShow(web: false, platform: TargetPlatform.android), isTrue);
+    expect(canShow(web: false, platform: TargetPlatform.android, active: false), isTrue);
+    expect(canShow(web: false, platform: TargetPlatform.android, session: null), isFalse);
+    expect(canShow(web: false, platform: TargetPlatform.android, session: 'other'), isFalse);
+    expect(canShow(web: false, platform: TargetPlatform.android, accessAllowed: false), isFalse);
+    expect(canShow(web: false, platform: TargetPlatform.android, welcome: true), isTrue);
+    expect(canShow(web: false, platform: TargetPlatform.android, welcome: true, active: false), isFalse);
+    expect(canShow(web: false, platform: TargetPlatform.android, welcome: true, hasConfig: false), isFalse);
     expect(canShow(accessAllowed: false), isFalse);
     expect(canShow(storeUser: 'driver-b'), isFalse);
     expect(canShow(session: 'driver-b'), isFalse);

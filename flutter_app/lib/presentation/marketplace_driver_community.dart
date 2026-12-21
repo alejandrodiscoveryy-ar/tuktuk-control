@@ -30,8 +30,20 @@ bool marketplaceDriverCommunityProfileEligible(MarketplaceOnboarding data) =>
     data.driverStatus != 'suspended' &&
     data.driverStatus != 'blocked';
 
-bool marketplaceDriverCommunityCanShow({
+bool marketplaceDriverCommunityPlatformEnabled({
   required bool web,
+  required TargetPlatform targetPlatform,
+}) =>
+    web || targetPlatform == TargetPlatform.android;
+
+bool get _driverCommunityPlatformEnabled =>
+    marketplaceDriverCommunityPlatformEnabled(
+      web: kIsWeb,
+      targetPlatform: defaultTargetPlatform,
+    );
+
+bool marketplaceDriverCommunityCanShow({
+  required bool platformEnabled,
   required bool accessAllowed,
   required bool welcome,
   required bool driverActive,
@@ -40,7 +52,7 @@ bool marketplaceDriverCommunityCanShow({
   required String? sessionUserId,
   required Uri? invite,
 }) =>
-    web &&
+    platformEnabled &&
     accessAllowed &&
     (!welcome || (driverActive && invite != null)) &&
     profileOwnerId != null &&
@@ -75,7 +87,7 @@ void _resetDriverCommunityLookup(String? ownerId) {
 }
 
 void _syncDriverCommunityProfile(String ownerId, MarketplaceOnboarding data) {
-  if (!kIsWeb) return;
+  if (!_driverCommunityPlatformEnabled) return;
   final client = Supabase.instance.client;
   if (client.auth.currentUser?.id != ownerId) return;
 
@@ -177,7 +189,8 @@ bool marketplaceDriverCommunityWelcomeCanShow({
     !dismissedInView;
 
 void _queueDriverCommunityWelcome(MarketplaceRegistrationReceipt receipt) {
-  if (!kIsWeb || receipt.outcome != MarketplaceRegistrationOutcome.approved) {
+  if (!_driverCommunityPlatformEnabled ||
+      receipt.outcome != MarketplaceRegistrationOutcome.approved) {
     return;
   }
   if (Supabase.instance.client.auth.currentUser?.id != receipt.userId) return;
@@ -526,28 +539,37 @@ class _MarketplaceDriverCommunityState
   String? _consumedInThisView;
   int? _scheduledDeadline;
   Timer? _welcomeExpiry;
-  String? _moreProfileReadOwner;
+  String? _profileReadOwner;
   String? _dismissedDemoKey;
 
   bool get _accessAllowed => widget.welcome
       ? widget.store.conductorAgencyAccessAllowed
       : !widget.store.conductorAppAccessGateVisible;
 
-  void _readMissingMoreProfile() {
+  void _readMissingProfile() {
     final client = Supabase.instance.client;
     final ownerId = client.auth.currentUser?.id;
     if (ownerId == null) {
-      _moreProfileReadOwner = null;
+      _profileReadOwner = null;
       return;
     }
-    if (widget.welcome ||
-        !_accessAllowed ||
+    if (widget.welcome) {
+      // Android restarts on Inicio. Rehydrate an outstanding welcome without
+      // waiting for the driver to open Más or Trabajos. Keep Web's existing
+      // refresh path and do not fetch for historical/dismissed welcomes.
+      if (kIsWeb) return;
+      final saved = Hive.box(_metaBox).get(_driverCommunityWelcomeKey(ownerId));
+      if (saved is! int || saved <= _driverCommunityNow().millisecondsSinceEpoch) {
+        return;
+      }
+    }
+    if (!_accessAllowed ||
         widget.store.user?.id != ownerId ||
         _driverCommunityProfile.value?.ownerId == ownerId ||
-        _moreProfileReadOwner == ownerId) {
+        _profileReadOwner == ownerId) {
       return;
     }
-    _moreProfileReadOwner = ownerId;
+    _profileReadOwner = ownerId;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted ||
           widget.store.user?.id != ownerId ||
@@ -568,7 +590,7 @@ class _MarketplaceDriverCommunityState
         }
         _syncDriverCommunityProfile(ownerId, data);
       } catch (_) {
-        // Keep the unverified profile hidden. Reopening Más can retry.
+        // Keep the unverified profile hidden; reopening the view can retry.
       }
     });
   }
@@ -595,7 +617,7 @@ class _MarketplaceDriverCommunityState
   }
 
   Widget? _welcomeDemo() {
-    if (!widget.welcome) return null;
+    if (!kIsWeb || !widget.welcome) return null;
     final session = Supabase.instance.client.auth.currentUser;
     final owner = widget.store.user?.id;
     final now = DateTime.now().toUtc();
@@ -672,7 +694,7 @@ class _MarketplaceDriverCommunityState
       final opened = await launchUrl(
         expected,
         mode: LaunchMode.externalApplication,
-        webOnlyWindowName: '_blank',
+        webOnlyWindowName: kIsWeb ? '_blank' : null,
       );
       if (!mounted ||
           widget.store.user?.id != state.ownerId ||
@@ -697,7 +719,7 @@ class _MarketplaceDriverCommunityState
 
   @override
   Widget build(BuildContext context) {
-    if (!kIsWeb) return const SizedBox.shrink();
+    if (!_driverCommunityPlatformEnabled) return const SizedBox.shrink();
     return StreamBuilder<AuthState>(
       stream: Supabase.instance.client.auth.onAuthStateChange,
       builder: (context, _) => ValueListenableBuilder<_DriverCommunityProfile?>(
@@ -705,12 +727,12 @@ class _MarketplaceDriverCommunityState
         builder: (context, state, _) {
           final demo = _welcomeDemo();
           if (demo != null) return demo;
-          _readMissingMoreProfile();
+          _readMissingProfile();
           final session = Supabase.instance.client.auth.currentUser;
           final invite = state?.invite;
           if (state == null ||
               !marketplaceDriverCommunityCanShow(
-                web: kIsWeb,
+                platformEnabled: _driverCommunityPlatformEnabled,
                 accessAllowed: _accessAllowed,
                 welcome: widget.welcome,
                 driverActive: state.driverActive,
