@@ -37,6 +37,20 @@ void main() {
     expect(marketplaceDriverCommunityPhoneEnding(null), isNull);
   });
 
+  test('welcome requires a pending registration and its own valid number', () {
+    bool show(Object? state, {String? ending = '0123', bool dismissed = false}) =>
+        marketplaceDriverCommunityWelcomeCanShow(
+          phoneEnding: ending,
+          storedState: state,
+          dismissedInView: dismissed,
+        );
+    expect(show('pending'), isTrue);
+    expect(show('pending', ending: null), isFalse);
+    expect(show('pending', dismissed: true), isFalse);
+    expect(show('consumed'), isFalse);
+    expect(show(null), isFalse);
+  });
+
   test('web, configured invite and the same eligible account are required', () {
     final invite = Uri.parse(link);
     bool canShow({
