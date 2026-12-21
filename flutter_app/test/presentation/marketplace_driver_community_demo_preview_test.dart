@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:control_tuk_tuk/main.dart';
@@ -49,11 +51,15 @@ void main() {
         final fontFile = File(Platform.environment['TUKTUK_PREVIEW_FONT_FILE']!);
         final font = await fontFile.readAsBytes();
         await (FontLoader('Roboto')..addFont(Future.value(ByteData.sublistView(font)))).load();
-        final icon = await rootBundle.load(
-          'packages/font_awesome_flutter/lib/fonts/fa-brands-400.ttf',
-        );
-        await (FontLoader('packages/font_awesome_flutter/FontAwesomeBrands')
-          ..addFont(Future.value(icon))).load();
+        final manifest = jsonDecode(await rootBundle.loadString('FontManifest.json')) as List;
+        for (final spec in manifest.whereType<Map>()) {
+          final family = spec['family'] as String?;
+          if (family == null || !family.contains('FontAwesomeBrands')) continue;
+          final assets = spec['fonts'] as List;
+          final asset = (assets.first as Map)['asset'] as String;
+          final icon = await rootBundle.load(asset);
+          await (FontLoader(family)..addFont(Future.value(icon))).load();
+        }
       });
     }
     tester.view.physicalSize = const Size(420, 540);
