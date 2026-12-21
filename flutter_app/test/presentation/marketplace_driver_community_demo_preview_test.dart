@@ -67,7 +67,10 @@ void main() {
         final manifest = jsonDecode(await rootBundle.loadString('FontManifest.json')) as List;
         for (final spec in manifest.whereType<Map>()) {
           final family = spec['family'] as String?;
-          if (family == null || !family.contains('FontAwesomeBrands')) continue;
+          if (family == null ||
+              (family != 'MaterialIcons' && !family.contains('FontAwesomeBrands'))) {
+            continue;
+          }
           final assets = spec['fonts'] as List;
           final asset = (assets.first as Map)['asset'] as String;
           final icon = await rootBundle.load(asset);
