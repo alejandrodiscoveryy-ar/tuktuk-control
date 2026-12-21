@@ -356,11 +356,13 @@ enum MarketplaceRegistrationOutcome { approved, incomplete, unconfirmed }
 class MarketplaceRegistrationReceipt {
   const MarketplaceRegistrationReceipt({
     required this.userId, required this.outcome, this.issues = const [],
+    this.firstApprovalObservedAt,
   });
 
   final String userId;
   final MarketplaceRegistrationOutcome outcome;
   final List<String> issues;
+  final DateTime? firstApprovalObservedAt;
 }
 
 MarketplaceRegistrationOutcome marketplaceRegistrationOutcome({
@@ -900,6 +902,15 @@ class _MarketplaceOnboardingScreenState
     if (_registrationSubmitting || !_canEdit) return;
     final registrationUserId = widget.store.user?.id;
     if (registrationUserId == null) return;
+    final beforeRegistration = _data;
+    final mayBeFirstActivation = kIsWeb &&
+        beforeRegistration != null &&
+        !beforeRegistration.driverSuspended &&
+        beforeRegistration.driverStatus != 'suspended' &&
+        !beforeRegistration.vehicles.any(
+          (vehicle) => vehicle.onboardingComplete &&
+              vehicle.marketplaceStatus == 'active',
+        );
     // No borrar el borrador si queda un envío anterior en vuelo.
     for (var i = 0; i < 100 && _draftBusy; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 60));
@@ -1001,6 +1012,7 @@ class _MarketplaceOnboardingScreenState
       }
       MarketplaceRegistrationOutcome outcome = MarketplaceRegistrationOutcome.unconfirmed;
       List<String> resultIssues = const [];
+      DateTime? firstApprovalObservedAt;
       try {
         final confirmed = await _service.onboarding();
         MarketplaceVehicle? selected;
@@ -1012,6 +1024,10 @@ class _MarketplaceOnboardingScreenState
         outcome = marketplaceRegistrationOutcome(profile: confirmed, vehicle: selected, access: access);
         if (outcome == MarketplaceRegistrationOutcome.approved) {
           _syncDriverCommunityProfile(registrationUserId, confirmed);
+          if (mayBeFirstActivation) {
+            firstApprovalObservedAt =
+                access?.serverTime ?? confirmed.serverTime ?? DateTime.now().toUtc();
+          }
         }
         if (outcome == MarketplaceRegistrationOutcome.incomplete) {
           resultIssues = [
@@ -1035,6 +1051,7 @@ class _MarketplaceOnboardingScreenState
       });
       widget.onRegistrationFinished?.call(MarketplaceRegistrationReceipt(
         userId: registrationUserId, outcome: outcome, issues: List.unmodifiable(resultIssues),
+        firstApprovalObservedAt: firstApprovalObservedAt,
       ));
     } catch (_) {
       if (mounted) {
