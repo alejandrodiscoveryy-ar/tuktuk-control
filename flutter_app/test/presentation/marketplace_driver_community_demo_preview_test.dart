@@ -40,6 +40,18 @@ void main() {
     expect(check(), isNull);
   });
 
+  test('only a successful launch in Inicio dismisses the welcome card', () {
+    expect(marketplaceDriverCommunityShouldDismissAfterLaunch(
+      welcome: true, opened: true,
+    ), isTrue);
+    expect(marketplaceDriverCommunityShouldDismissAfterLaunch(
+      welcome: true, opened: false,
+    ), isFalse);
+    expect(marketplaceDriverCommunityShouldDismissAfterLaunch(
+      welcome: false, opened: true,
+    ), isFalse);
+  });
+
   testWidgets('renders the actual welcome visual using demo-only button callbacks', (tester) async {
     var joins = 0;
     var dismissals = 0;
@@ -94,6 +106,18 @@ void main() {
     expect(find.text('Vista de prueba · datos ficticios'), findsOneWidget);
     expect(find.text('Únete al grupo oficial de conductores'), findsOneWidget);
     expect(find.textContaining('terminado en 0000'), findsOneWidget);
+    expect(
+      find.textContaining('Si coincide, un administrador te dará acceso.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Unirte es opcional'), findsNothing);
+    final cta = tester.widget<FilledButton>(find.ancestor(
+      of: find.text('Unirme al grupo'),
+      matching: find.byWidgetPredicate((widget) => widget is FilledButton),
+    ));
+    expect(cta.style?.backgroundColor?.resolve(const <WidgetState>{}),
+        const Color(0xFF075B6B));
+    expect(cta.style?.foregroundColor?.resolve(const <WidgetState>{}), Colors.white);
     if (capture) {
       final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(captureKey));
       await tester.runAsync(() async {

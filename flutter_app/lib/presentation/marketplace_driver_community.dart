@@ -55,7 +55,8 @@ typedef _DriverCommunityProfile = ({
 });
 
 final _driverCommunityProfile = ValueNotifier<_DriverCommunityProfile?>(null);
-const _driverCommunityAccent = Color(0xFF2DD4A3);
+const _driverCommunityAccent = Color(0xFF168091);
+const _driverCommunityButton = Color(0xFF075B6B);
 String? _driverCommunityLookupOwner;
 int _driverCommunityLookupRevision = 0;
 DateTime? _driverCommunityLookupAfter;
@@ -148,6 +149,11 @@ String _driverCommunityWelcomeKey(String userId) =>
     'driver-community-welcome-v1:$userId';
 
 const _driverCommunityConsumed = 'consumed';
+
+bool marketplaceDriverCommunityShouldDismissAfterLaunch({
+  required bool welcome,
+  required bool opened,
+}) => welcome && opened;
 
 int? marketplaceDriverCommunityNewWelcomeDeadline({
   required DateTime? firstApprovalObservedAt,
@@ -360,19 +366,21 @@ class _MarketplaceDriverCommunityState
       return null;
     }
     _watchExpiry(expiryMs, now);
+    void dismissDemo() {
+      if (widget.store.user?.id != owner ||
+          Supabase.instance.client.auth.currentUser?.id != owner) {
+        return;
+      }
+      setState(() => _dismissedDemoKey = '$key:$expiryMs');
+      unawaited(Hive.box(_metaBox).put(key, expiryMs).catchError((Object _) {}));
+    }
+
     return _DriverCommunityDemoCard(
-      onJoin: () => toast(
-        context,
-        'Esta es una vista de prueba. No se abrió WhatsApp.',
-      ),
-      onDismiss: () {
-        if (widget.store.user?.id != owner ||
-            Supabase.instance.client.auth.currentUser?.id != owner) {
-          return;
-        }
-        setState(() => _dismissedDemoKey = '$key:$expiryMs');
-        unawaited(Hive.box(_metaBox).put(key, expiryMs).catchError((Object _) {}));
+      onJoin: () {
+        toast(context, 'Esta es una vista de prueba. No se abrió WhatsApp.');
+        dismissDemo();
       },
+      onDismiss: dismissDemo,
     );
   }
 
@@ -417,9 +425,21 @@ class _MarketplaceDriverCommunityState
         mode: LaunchMode.externalApplication,
         webOnlyWindowName: '_blank',
       );
-      if (!mounted || widget.store.user?.id != state.ownerId) return;
-      // Opening the link does not confirm a request or actual membership.
-      if (opened) return;
+      if (!mounted ||
+          widget.store.user?.id != state.ownerId ||
+          Supabase.instance.client.auth.currentUser?.id != state.ownerId) {
+        return;
+      }
+      if (opened) {
+        // Record only visual dismissal, never a request or group membership.
+        if (marketplaceDriverCommunityShouldDismissAfterLaunch(
+          welcome: widget.welcome,
+          opened: opened,
+        )) {
+          _consume(state.ownerId);
+        }
+        return;
+      }
     } catch (_) {
       if (!mounted || widget.store.user?.id != state.ownerId) return;
     }
@@ -515,17 +535,32 @@ class _DriverCommunityInvitationContent extends StatelessWidget {
         children: [
           Text(
             'Únete al grupo oficial de conductores',
-            style: Theme.of(context).textTheme.titleMedium,
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
           ),
           const SizedBox(height: 8),
-          Text(
-            phoneEnding == null
-                ? 'Registra tu número de WhatsApp en tu perfil para solicitar '
-                    'el ingreso al grupo. Unirte es opcional.'
-                : 'Solicita unirte desde el WhatsApp que registraste en TukTuk '
-                    '(terminado en $phoneEnding). Un administrador revisará que '
-                    'coincida. Unirte es opcional.',
-          ),
+          if (phoneEnding == null)
+            const Text('Registra tu WhatsApp en el perfil para solicitar ingreso.')
+          else
+            Text.rich(
+              TextSpan(
+                children: [
+                  const TextSpan(
+                    text: 'Solicita unirte desde el WhatsApp que registraste '
+                        'en TukTuk, terminado en ',
+                  ),
+                  TextSpan(
+                    text: phoneEnding,
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  const TextSpan(
+                    text: '. Si coincide, un administrador te dará acceso.',
+                  ),
+                ],
+              ),
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.35),
+            ),
           if (phoneEnding != null && inviteUnavailable) ...[
             const SizedBox(height: 6),
             const Text('El enlace del grupo no está disponible en este momento.'),
@@ -538,6 +573,11 @@ class _DriverCommunityInvitationContent extends StatelessWidget {
             children: [
               FilledButton.icon(
                 onPressed: onJoin,
+                style: FilledButton.styleFrom(
+                  backgroundColor: _driverCommunityButton,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size(48, 48),
+                ),
                 icon: const FaIcon(FontAwesomeIcons.whatsapp),
                 label: const Text('Unirme al grupo'),
               ),
