@@ -243,6 +243,7 @@ class _DriverCommunityDemoCard extends StatelessWidget {
               const SizedBox(height: 6),
               _DriverCommunityInvitationContent(
                 phoneEnding: '0000',
+                showWelcome: true,
                 inviteUnavailable: false,
                 onJoin: onJoin,
               ),
@@ -483,6 +484,7 @@ class _MarketplaceDriverCommunityState
           }
           final body = _DriverCommunityInvitationContent(
             phoneEnding: state.phoneEnding,
+            showWelcome: widget.welcome,
             inviteUnavailable: invite == null,
             onJoin: state.phoneEnding == null || invite == null
                 ? null
@@ -512,11 +514,13 @@ class _DriverCommunityInvitationContent extends StatelessWidget {
   const _DriverCommunityInvitationContent({
     required this.phoneEnding,
     required this.onJoin,
+    required this.showWelcome,
     required this.inviteUnavailable,
   });
 
   final String? phoneEnding;
   final VoidCallback? onJoin;
+  final bool showWelcome;
   final bool inviteUnavailable;
 
   @override
@@ -524,15 +528,18 @@ class _DriverCommunityInvitationContent extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Únete al grupo oficial de conductores',
+            showWelcome
+                ? 'Únete al grupo TukTuk Conductores'
+                : 'Únete al grupo oficial de conductores',
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.w800,
                 ),
           ),
-          const SizedBox(height: 8),
-          if (phoneEnding == null)
-            const Text('Registra tu WhatsApp en el perfil para solicitar ingreso.')
-          else
+          if (phoneEnding == null) ...[
+            const SizedBox(height: 8),
+            const Text('Registra tu WhatsApp en el perfil para solicitar ingreso.'),
+          ] else if (!showWelcome) ...[
+            const SizedBox(height: 8),
             Text.rich(
               TextSpan(
                 children: [
@@ -551,6 +558,7 @@ class _DriverCommunityInvitationContent extends StatelessWidget {
               ),
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.35),
             ),
+          ],
           if (phoneEnding != null && inviteUnavailable) ...[
             const SizedBox(height: 6),
             const Text('El enlace del grupo no está disponible en este momento.'),
