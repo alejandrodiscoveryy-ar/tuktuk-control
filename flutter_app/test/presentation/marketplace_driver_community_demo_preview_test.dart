@@ -149,8 +149,11 @@ void main() {
       });
     }
 
-    Finder button() => find.ancestor(
-      of: find.text('Unirme al grupo'),
+    const moreTitle = 'Únete al grupo de conductores';
+    const moreJoin = 'Únete al grupo';
+
+    Finder button([String label = 'Unirme al grupo']) => find.ancestor(
+      of: find.text(label),
       matching: find.byWidgetPredicate((widget) => widget is FilledButton),
     );
 
@@ -218,18 +221,20 @@ void main() {
       expect(tester.getSize(find.byIcon(Icons.forum_outlined)).width, 34);
       expect(find.byIcon(Icons.chevron_right_rounded), findsNothing);
       expect(find.byType(ListTile), findsNothing);
-      expect(find.text(inviteTitle), findsOneWidget);
-      expect(button(), findsOneWidget);
-      expect(tester.getSize(button()).height, greaterThanOrEqualTo(48));
-      final title = tester.getRect(find.text(inviteTitle));
-      final cta = tester.getRect(button());
+      expect(find.text(moreTitle), findsOneWidget);
+      expect(find.text(inviteTitle), findsNothing);
+      expect(find.text('Unirme al grupo'), findsNothing);
+      expect(button(moreJoin), findsOneWidget);
+      expect(tester.getSize(button(moreJoin)).height, greaterThanOrEqualTo(48));
+      final title = tester.getRect(find.text(moreTitle));
+      final cta = tester.getRect(button(moreJoin));
       final viewport = tester.view.physicalSize;
       expect(cta.top, greaterThan(title.bottom));
       expect(cta.right, greaterThan(viewport.width - 60));
       expect(cta.right, lessThanOrEqualTo(viewport.width - 20));
       expect(cta.bottom, lessThanOrEqualTo(viewport.height - 16));
       expect(tester.takeException(), isNull);
-      if (capture) expect(textLines('Unirme al grupo'), 1);
+      if (capture) expect(textLines(moreJoin), 1);
     }
 
     final complete = marketplaceDriverCommunityMoreForTesting(
@@ -237,12 +242,12 @@ void main() {
     );
     await mount('Más', complete, height: 225);
     verifyMoreLayout();
-    expect(tester.widget<FilledButton>(button()).onPressed, isNotNull);
+    expect(tester.widget<FilledButton>(button(moreJoin)).onPressed, isNotNull);
     await snap('mas-directa');
-    await tester.tap(button());
+    await tester.tap(button(moreJoin));
     await tester.pumpAndSettle();
     expect(joins, 2);
-    expect(button(), findsOneWidget);
+    expect(button(moreJoin), findsOneWidget);
 
     await mount('Más', complete, width: 320, height: 270, textScale: 1.35);
     verifyMoreLayout();
@@ -255,15 +260,21 @@ void main() {
     await mount('Más', incomplete, width: 320, height: 280);
     const missingPrompt = 'Registra tu WhatsApp en el perfil para solicitar ingreso.';
     verifyMoreLayout();
-    expect(find.text(missingPrompt), findsOneWidget);
-    expect(tester.widget<FilledButton>(button()).onPressed, isNull);
+    expect(find.text(missingPrompt), findsNothing);
+    expect(tester.widget<FilledButton>(button(moreJoin)).onPressed, isNull);
     await snap('mas-sin-whatsapp');
-    await tester.tap(button(), warnIfMissed: false);
+    await tester.tap(button(moreJoin), warnIfMissed: false);
     expect(joins, 2);
 
     await mount('Más', incomplete, width: 320, height: 360, textScale: 1.35);
     verifyMoreLayout();
-    expect(find.text(missingPrompt), findsOneWidget);
-    expect(tester.widget<FilledButton>(button()).onPressed, isNull);
+    expect(find.text(missingPrompt), findsNothing);
+    expect(tester.widget<FilledButton>(button(moreJoin)).onPressed, isNull);
+
+    await mount('Más', marketplaceDriverCommunityMoreForTesting(onJoin: null));
+    verifyMoreLayout();
+    expect(find.text('El enlace del grupo no está disponible en este momento.'),
+        findsOneWidget);
+    expect(tester.widget<FilledButton>(button(moreJoin)).onPressed, isNull);
   });
 }

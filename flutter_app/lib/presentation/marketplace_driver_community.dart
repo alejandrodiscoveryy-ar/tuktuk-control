@@ -373,15 +373,17 @@ class _DriverCommunityMoreCard extends StatelessWidget {
                   color: _driverCommunityIconColor(context),
                 ),
                 const SizedBox(width: 18),
-                const Expanded(child: _DriverCommunityTitle()),
+                const Expanded(
+                  child: _DriverCommunityTitle(
+                    label: 'Únete al grupo de conductores',
+                  ),
+                ),
               ],
             ),
-            if (needsWhatsApp || inviteUnavailable) ...[
+            if (!needsWhatsApp && inviteUnavailable) ...[
               const SizedBox(height: 5),
               Text(
-                needsWhatsApp
-                    ? 'Registra tu WhatsApp en el perfil para solicitar ingreso.'
-                    : 'El enlace del grupo no está disponible en este momento.',
+                'El enlace del grupo no está disponible en este momento.',
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       color: colors.onSurfaceVariant,
                       fontFamily: 'Roboto',
@@ -393,7 +395,15 @@ class _DriverCommunityMoreCard extends StatelessWidget {
             const SizedBox(height: 5),
             Align(
               alignment: AlignmentDirectional.centerEnd,
-              child: _DriverCommunityJoinButton(onJoin: onJoin),
+              child: Semantics(
+                hint: needsWhatsApp
+                    ? 'Registra tu WhatsApp en el perfil para solicitar ingreso.'
+                    : null,
+                child: _DriverCommunityJoinButton(
+                  onJoin: onJoin,
+                  label: 'Únete al grupo',
+                ),
+              ),
             ),
           ],
         ),
@@ -403,13 +413,15 @@ class _DriverCommunityMoreCard extends StatelessWidget {
 }
 
 class _DriverCommunityTitle extends StatelessWidget {
-  const _DriverCommunityTitle();
+  const _DriverCommunityTitle({this.label = 'Únete al grupo TukTuk Conductores'});
+
+  final String label;
 
   @override
   Widget build(BuildContext context) => Semantics(
         header: true,
         child: Text(
-          'Únete al grupo TukTuk Conductores',
+          label,
           style: Theme.of(context).textTheme.titleMedium?.copyWith(
                 fontSize: 16,
                 fontFamily: 'Roboto',
@@ -421,9 +433,13 @@ class _DriverCommunityTitle extends StatelessWidget {
 }
 
 class _DriverCommunityJoinButton extends StatelessWidget {
-  const _DriverCommunityJoinButton({required this.onJoin});
+  const _DriverCommunityJoinButton({
+    required this.onJoin,
+    this.label = _driverCommunityJoinLabel,
+  });
 
   final VoidCallback? onJoin;
+  final String label;
 
   @override
   Widget build(BuildContext context) {
@@ -442,7 +458,7 @@ class _DriverCommunityJoinButton extends StatelessWidget {
         textStyle: _driverCommunityJoinStyle,
       ),
       icon: const FaIcon(FontAwesomeIcons.whatsapp, size: 17),
-      label: const Text(_driverCommunityJoinLabel),
+      label: Text(label),
     );
   }
 }
