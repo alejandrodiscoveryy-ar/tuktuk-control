@@ -220,18 +220,13 @@ DateTime? marketplaceDriverCommunityPreviewDeadline({
 
 Widget marketplaceDriverCommunityDemoCardForTesting({
   required VoidCallback onJoin,
-  required VoidCallback onDismiss,
 }) =>
-    _DriverCommunityDemoCard(onJoin: onJoin, onDismiss: onDismiss);
+    _DriverCommunityDemoCard(onJoin: onJoin);
 
 class _DriverCommunityDemoCard extends StatelessWidget {
-  const _DriverCommunityDemoCard({
-    required this.onJoin,
-    required this.onDismiss,
-  });
+  const _DriverCommunityDemoCard({required this.onJoin});
 
   final VoidCallback onJoin;
-  final VoidCallback onDismiss;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -250,7 +245,6 @@ class _DriverCommunityDemoCard extends StatelessWidget {
                 phoneEnding: '0000',
                 inviteUnavailable: false,
                 onJoin: onJoin,
-                onDismiss: onDismiss,
               ),
             ],
           ),
@@ -380,7 +374,6 @@ class _MarketplaceDriverCommunityState
         toast(context, 'Esta es una vista de prueba. No se abrió WhatsApp.');
         dismissDemo();
       },
-      onDismiss: dismissDemo,
     );
   }
 
@@ -494,7 +487,6 @@ class _MarketplaceDriverCommunityState
             onJoin: state.phoneEnding == null || invite == null
                 ? null
                 : () => unawaited(_openInvite(state, invite)),
-            onDismiss: widget.welcome ? () => _consume(state.ownerId) : null,
           );
           return Padding(
             padding: const EdgeInsets.only(bottom: 12),
@@ -521,13 +513,11 @@ class _DriverCommunityInvitationContent extends StatelessWidget {
     required this.phoneEnding,
     required this.onJoin,
     required this.inviteUnavailable,
-    this.onDismiss,
   });
 
   final String? phoneEnding;
   final VoidCallback? onJoin;
   final bool inviteUnavailable;
-  final VoidCallback? onDismiss;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -566,24 +556,15 @@ class _DriverCommunityInvitationContent extends StatelessWidget {
             const Text('El enlace del grupo no está disponible en este momento.'),
           ],
           const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              FilledButton.icon(
-                onPressed: onJoin,
-                style: FilledButton.styleFrom(
-                  backgroundColor: _driverCommunityButton,
-                  foregroundColor: Colors.white,
-                  minimumSize: const Size(48, 48),
-                ),
-                icon: const FaIcon(FontAwesomeIcons.whatsapp),
-                label: const Text('Unirme al grupo'),
-              ),
-              if (onDismiss != null)
-                TextButton(onPressed: onDismiss, child: const Text('Ahora no')),
-            ],
+          FilledButton.icon(
+            onPressed: onJoin,
+            style: FilledButton.styleFrom(
+              backgroundColor: _driverCommunityButton,
+              foregroundColor: Colors.white,
+              minimumSize: const Size(48, 48),
+            ),
+            icon: const FaIcon(FontAwesomeIcons.whatsapp),
+            label: const Text('Unirme al grupo'),
           ),
         ],
       );
