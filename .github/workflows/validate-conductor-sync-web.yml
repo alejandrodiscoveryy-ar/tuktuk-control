@@ -26,6 +26,7 @@ on:
       - 'flutter_app/test/domain/marketplace_models_test.dart'
       - 'flutter_app/lib/presentation/marketplace_driver_community.dart'
       - 'flutter_app/test/domain/marketplace_driver_community_test.dart'
+      - 'flutter_app/test/presentation/marketplace_driver_community_demo_preview_test.dart'
       - 'flutter_app/lib/presentation/marketplace_jobs.dart'
       - 'flutter_app/lib/data/marketplace_map_service.dart'
       - 'flutter_app/lib/presentation/marketplace_driver_map.dart'
@@ -84,6 +85,23 @@ jobs:
       - name: Analyze
         working-directory: flutter_app
         run: flutter analyze --no-fatal-infos
+      - name: Render the private community demo for review
+        working-directory: flutter_app
+        run: |
+          sdk_artifacts="$(dirname "$(readlink -f "$(command -v flutter)")")/cache/artifacts"
+          font="$(find "$sdk_artifacts" /usr/share/fonts -name Roboto-Regular.ttf -print -quit 2>/dev/null || true)"
+          if [ -z "$font" ]; then
+            font="$(find /usr/share/fonts -name DejaVuSans.ttf -print -quit)"
+          fi
+          test -n "$font"
+          TUKTUK_CAPTURE_COMMUNITY_DEMO=1 TUKTUK_PREVIEW_FONT_FILE="$font" \
+            flutter test test/presentation/marketplace_driver_community_demo_preview_test.dart
+      - name: Preserve rendered private demo
+        uses: actions/upload-artifact@v4
+        with:
+          name: conductor-community-welcome-demo
+          path: flutter_app/_preview_output/conductor-comunidad-inicio-demo.png
+          if-no-files-found: error
       - name: Run sync and manual record regression tests
         working-directory: flutter_app
         run: |
