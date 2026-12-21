@@ -26,6 +26,21 @@ String? marketplaceDriverCommunityPhoneEnding(String? phone) {
       : null;
 }
 
+bool marketplaceDriverCommunityCanShow({
+  required bool web,
+  required bool agencyAllowed,
+  required String? profileOwnerId,
+  required String? activeStoreUserId,
+  required String? sessionUserId,
+  required Uri? invite,
+}) =>
+    web &&
+    agencyAllowed &&
+    invite != null &&
+    profileOwnerId != null &&
+    profileOwnerId == activeStoreUserId &&
+    profileOwnerId == sessionUserId;
+
 typedef _DriverCommunityProfile = ({String ownerId, String phoneEnding});
 
 final _driverCommunityProfile = ValueNotifier<_DriverCommunityProfile?>(null);
@@ -133,9 +148,14 @@ class _MarketplaceDriverCommunityState
           );
           if (state == null ||
               invite == null ||
-              !widget.store.conductorAgencyAccessAllowed ||
-              state.ownerId != session?.id ||
-              state.ownerId != widget.store.user?.id) {
+              !marketplaceDriverCommunityCanShow(
+                web: kIsWeb,
+                agencyAllowed: widget.store.conductorAgencyAccessAllowed,
+                profileOwnerId: state.ownerId,
+                activeStoreUserId: widget.store.user?.id,
+                sessionUserId: session?.id,
+                invite: invite,
+              )) {
             return const SizedBox.shrink();
           }
           if (widget.welcome &&
