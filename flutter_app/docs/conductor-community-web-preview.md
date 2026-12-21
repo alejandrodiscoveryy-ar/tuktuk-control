@@ -1,18 +1,23 @@
-# Invitación a la comunidad de conductores en la WebApp
+# Invitación al grupo oficial en TukTuk Conductor WebApp
 
-- Alcance: WebApp Conductor. No altera Android, verificación, foto, registro o elegibilidad operativa.
-- El aviso en Inicio se habilita solo tras una finalización aprobada por el servidor, si está configurado el piloto en ese momento. «Ahora no» o abrir el enlace lo retira. La preferencia es local a la cuenta y al navegador; no prueba pertenencia al grupo.
-- En Más → Comunidad, un conductor elegible conserva acceso al enlace aunque descarte la bienvenida.
-- La app solo muestra los cuatro últimos dígitos del número guardado en el perfil de esa misma cuenta. La revisión del número al aprobar ocurre en el grupo.
+- El aviso en Inicio se muestra tras una finalización del alta aprobada por el servidor. «Ahora no» o abrir el enlace retira el aviso en esa cuenta y navegador, sin alterar el alta ni registrar afiliación.
+- Más → Comunidad conserva el enlace para todos los conductores activos con alta completa, aunque hubieran terminado el registro antes de esta versión o descartado la bienvenida.
+- La app solo muestra los cuatro últimos dígitos del WhatsApp del propio perfil. Se pide usar esa cuenta; un administrador comprueba el número al aprobar en WhatsApp. No hay autoingreso ni autoaprobación.
+- Solo WebApp. No altera Android, registro, foto, verificación, radar ni elegibilidad operativa.
 
-## Prueba controlada
+## Configuración central
 
-Usar una cuenta WebApp de prueba. Configurar exclusivamente en su metadata de aplicación administrada por el servidor la propiedad `tuktuk_conductor_group_invite_url` con un enlace de un grupo de prueba de WhatsApp; renovar la sesión para obtener el cambio. El valor no se fija en el repositorio, y sin configuración válida no hay tarjeta. No usar metadata editable por el conductor. No incluir el enlace de producción en la configuración de prueba.
+La WebApp espera que el proyecto devuelva texto o NULL en la RPC autenticada `get_my_tuktuk_conductor_group_invite_v1()`. El servidor debe comprobar con `auth.uid()` que sea el propio conductor activo y nunca devolver el enlace a usuarios anónimos u otras cuentas. Si no hay configuración, la consulta falla o devuelve un enlace no válido, no se muestra la invitación. El enlace real no pertenece al código, metadata individual, configuración pública, caché persistente ni compilación.
 
-1. Con esa cuenta, entrar con Google y guardar un borrador incompleto. Inicio no debe mostrar invitación.
-2. Terminar el alta de prueba y verificar que Inicio muestre el aviso con la terminación del WhatsApp de la ficha.
-3. Pulsar «Ahora no», recargar y comprobar que no vuelve a mostrarse para esa cuenta, pero sigue accesible en Más → Comunidad.
-4. Abrir el enlace, comprobar que corresponde al grupo de prueba y volver sin solicitar ingreso. La app no debe registrar una afiliación.
-5. Cambiar a una cuenta sin configuración y comprobar que no aparece ningún dato de la cuenta anterior ni la invitación. Confirmar que no hay cambio en Android.
+La WebApp reutiliza el ciclo del alta y de carga del perfil, sin sondeos periódicos adicionales; conserva el enlace solo en memoria de la cuenta activa. El servidor configura un solo valor independientemente del número de conductores. La configuración real debe mantenerse fuera del repositorio.
 
-El piloto no activa ni verifica solicitudes de ingreso en WhatsApp ni habilita cuentas reales. Antes de un despliegue general, definir cómo se administrará el enlace del grupo oficial de forma centralizada para cuentas elegibles.
+## Validación WebApp
+
+En un entorno aislado, usar una configuración con grupo de prueba y aprobación de nuevos miembros. Comprobar que el enlace aparece sin configurar metadata individual:
+
+1. Entrar con Google y guardar un borrador incompleto. Inicio no debe mostrar invitación.
+2. Terminar el alta de prueba y comprobar que Inicio muestra la terminación del WhatsApp de esa ficha.
+3. Pulsar «Ahora no» y recargar. El aviso ya no aparece para esa cuenta, pero el enlace sigue en Más → Comunidad.
+4. Abrir el enlace y comprobar que corresponde al grupo de prueba. Volver sin solicitar ingreso: la app no debe registrar una afiliación.
+5. Repetir con un conductor activo registrado previamente: Más → Comunidad aparece sin forzar una bienvenida retroactiva.
+6. Cambiar a una cuenta anónima o no elegible y comprobar que el enlace y la terminación anterior no aparecen. Confirmar que no hay cambio en Android.
