@@ -262,10 +262,11 @@ class _DriverCommunityWelcomeCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: iconColor.withValues(alpha: .30)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final inline = constraints.maxWidth >= 326 &&
+              MediaQuery.textScalerOf(context).scale(16) <= 17.6;
+          final title = Row(
             children: [
               ExcludeSemantics(
                 child: Container(
@@ -281,19 +282,37 @@ class _DriverCommunityWelcomeCard extends StatelessWidget {
               const SizedBox(width: 10),
               const Expanded(child: _DriverCommunityTitle()),
             ],
-          ),
-          if (demo) ...[
-            const SizedBox(height: 5),
-            Text(
-              'Vista de prueba · datos ficticios',
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-          const SizedBox(height: 9),
-          _DriverCommunityJoinButton(onJoin: onJoin),
-        ],
+          );
+          final button = _DriverCommunityJoinButton(onJoin: onJoin);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (inline)
+                Row(
+                  children: [
+                    Expanded(child: title),
+                    const SizedBox(width: 8),
+                    button,
+                  ],
+                )
+              else
+                title,
+              if (demo) ...[
+                const SizedBox(height: 5),
+                Text(
+                  'Vista de prueba · datos ficticios',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+              if (!inline) ...[
+                const SizedBox(height: 8),
+                Align(alignment: AlignmentDirectional.centerEnd, child: button),
+              ],
+            ],
+          );
+        },
       ),
     );
   }
@@ -382,7 +401,10 @@ class _DriverCommunityMoreCardState extends State<_DriverCommunityMoreCard> {
                       ),
                     ],
                     const SizedBox(height: 9),
-                    _DriverCommunityJoinButton(onJoin: widget.onJoin),
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: _DriverCommunityJoinButton(onJoin: widget.onJoin),
+                    ),
                   ],
                 ),
               ),
@@ -428,6 +450,7 @@ class _DriverCommunityJoinButton extends StatelessWidget {
         disabledForegroundColor:
             dark ? const Color(0xFFA8C1C8) : const Color(0xFF49616A),
         minimumSize: const Size(48, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
       ),
       icon: const FaIcon(FontAwesomeIcons.whatsapp, size: 18),
       label: const Text('Unirme al grupo'),
