@@ -85,6 +85,12 @@ class MarketplaceOpenScheduledOffer {
     final origin = _marketText(map['origin_area']);
     final destination = _marketText(map['destination_area']);
     final vehicle = _marketText(map['vehicle_code']);
+    // This flow is certified only for ordinary physical categories. Never
+    // reinterpret a commercial-tier offer as an ordinary light car.
+    if (_marketText(map['commercial_tier']) != null ||
+        vehicle == 'comfort' || vehicle == 'confort') {
+      return null;
+    }
     final passengers = _openScheduledInteger(map['passenger_count']);
     final stops = _openScheduledInteger(map['stop_count']);
     final km = double.tryParse(map['distance_km']?.toString() ?? '');

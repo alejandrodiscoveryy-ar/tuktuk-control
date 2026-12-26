@@ -102,7 +102,7 @@ class _AssignedJobCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  _marketplaceJobServiceLabel(job.serviceCode),
+                  _marketplaceJobServiceLabel(job.serviceCode, isComfort: job.isComfort),
                   style: const TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w900,
@@ -509,7 +509,7 @@ class MarketplaceConfirmedReservationCard extends StatelessWidget {
                 minimumSize: const Size(0, 46)),
             ),
           const SizedBox(height: 8),
-          Text(_marketplaceJobServiceLabel(job.serviceCode),
+          Text(_marketplaceJobServiceLabel(job.serviceCode, isComfort: job.isComfort),
             style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
           _RidePaymentLabel(
             key: ValueKey('work-assigned-payment-${job.id}'),
