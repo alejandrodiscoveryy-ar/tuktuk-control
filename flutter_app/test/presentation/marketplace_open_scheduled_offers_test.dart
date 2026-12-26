@@ -166,7 +166,7 @@ class _EntryService extends Fake implements MarketplaceService {
 const idForFixture = offerId;
 
 class _ComfortWebFixture extends MarketplaceService {
-  _ComfortWebFixture(SupabaseClient client) : super(client);
+  _ComfortWebFixture(super.client);
   @override
   bool get supportsComfortOffers => true;
 }
