@@ -64,7 +64,7 @@ void main() {
       ),
     ));
     await tester.pump();
-    final action = find.widgetWithText(OutlinedButton, 'Finalizar carrera');
+    final action = find.byKey(const ValueKey('work-map-private-manual-finish'));
     expect(tester.widget<OutlinedButton>(action).onPressed, isNull);
     expect(tester.getTopLeft(action).dy, greaterThan(
       tester.getTopLeft(find.text('Tocar claxon')).dy,
