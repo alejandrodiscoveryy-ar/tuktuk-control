@@ -62,6 +62,7 @@ part 'data/supabase_license_service.dart';
 part 'data/supabase_sync_gateway.dart';
 part 'data/whatsapp_settings_service.dart';
 part 'data/marketplace_service.dart';
+part 'data/marketplace_open_scheduled_offers.dart';
 part 'data/marketplace_customer_service.dart';
 part 'data/marketplace_customer_request.dart';
 part 'data/marketplace_map_service.dart';
@@ -73,6 +74,7 @@ part 'presentation/marketplace_driver_community.dart';
 part 'presentation/marketplace_onboarding.dart';
 part 'presentation/marketplace_jobs.dart';
 part 'presentation/marketplace_scheduled_assignments.dart';
+part 'presentation/marketplace_open_scheduled_offers.dart';
 part 'presentation/marketplace_assigned_job_card.dart';
 part 'presentation/marketplace_work_map_primitives.dart';
 part 'presentation/marketplace_android_alert_setup.dart';
@@ -111,6 +113,7 @@ const _projectId = String.fromEnvironment(
   defaultValue: 'dfb41cea-a812-46f2-b511-7a60bd3d78af',
 );
 final _scheduledAssignmentPushId = ValueNotifier<String?>(null);
+final _openScheduledOfferPushId = ValueNotifier<String?>(null);
 final _marketplacePushJobId = ValueNotifier<String?>(null);
 
 const kBg = Color(0xFF080D14);
@@ -219,6 +222,9 @@ void main() async {
   if (kIsWeb && _marketplacePrivateReservationsEnabled) {
     _scheduledAssignmentPushId.value = scheduledAssignmentIdFromUrl(Uri.base);
   }
+  if (marketplaceOpenScheduledOffersBuildEnabled) {
+    _openScheduledOfferPushId.value = openScheduledOfferIdFromUrl(Uri.base);
+  }
   final webPushJobId = kIsWeb ? marketplaceJobIdFromUrl(Uri.base) : null;
   if (webPushJobId != null) _marketplacePushJobId.value = webPushJobId;
   final pushTokenCoordinator = PushTokenRegistrationCoordinator.supabase(
@@ -243,6 +249,10 @@ void main() async {
           if (_marketplacePrivateReservationsEnabled) {
             final assignmentId = scheduledAssignmentIdFromPush(data);
             if (assignmentId != null) _scheduledAssignmentPushId.value = assignmentId;
+          }
+          if (marketplaceOpenScheduledOffersBuildEnabled) {
+            final offerId = openScheduledOfferIdFromPush(data);
+            if (offerId != null) _openScheduledOfferPushId.value = offerId;
           }
           final jobId = marketplaceJobIdFromPush(data);
           if (jobId != null) _marketplacePushJobId.value = jobId;
