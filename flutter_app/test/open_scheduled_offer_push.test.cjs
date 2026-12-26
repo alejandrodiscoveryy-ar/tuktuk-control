@@ -44,9 +44,8 @@ test('service worker no expone datos privados y usa etiqueta estable para reserv
   }};
   onMessage(payload);
   onMessage(payload);
-  assert.equal(notes.length, 2); // browser replaces same tag without renotify
+  assert.equal(notes.length, 1); // same worker suppresses duplicate delivery
   assert.equal(notes[0].options.tag, 'tuktuk-open-scheduled-' + id);
-  assert.equal(notes[1].options.tag, notes[0].options.tag);
   assert.equal(notes[0].options.renotify, false);
   assert.equal(notes[0].options.requireInteraction, false);
   assert.equal(notes[0].title, 'Reserva programada disponible');
@@ -55,7 +54,7 @@ test('service worker no expone datos privados y usa etiqueta estable para reserv
     JSON.stringify({kind: 'marketplace_scheduled_open_offer', open_scheduled_offer_id: id}));
   onMessage({data: {...payload.data, open_scheduled_offer_id: 'bad'}});
   onMessage({data: {...payload.data, claim_deadline: '2000-01-01T12:00:00Z'}});
-  assert.equal(notes.length, 2);
+  assert.equal(notes.length, 1);
   click({notification: {close() {}, data: notes[0].options.data}, waitUntil(promise) {return promise;}});
   const url = new URL(opened[0]);
   assert.equal(url.pathname, '/tuktuk/app/');
