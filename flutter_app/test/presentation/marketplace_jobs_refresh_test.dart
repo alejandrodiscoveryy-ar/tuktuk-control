@@ -93,6 +93,11 @@ class _JobsService extends MarketplaceService {
   bool successfulAccept = false;
   int atomicAcceptCalls = 0;
   int legacyAcceptCalls = 0;
+  bool comfortSupport = false;
+  int comfortAcceptCalls = 0;
+  @override
+  bool get supportsComfortOffers => comfortSupport;
+
   int advanceCalls = 0;
   int finishCalls = 0;
   int ratingCalls = 0;
@@ -248,6 +253,24 @@ class _JobsService extends MarketplaceService {
       'job_id': jobId,
       'status': 'en_route',
       'final_price': 100,
+      'currency': 'CUP',
+    });
+  }
+
+  @override
+  Future<MarketplaceJob> acceptComfortAndStart(
+    String jobId, String vehicleId, String key,
+  ) async {
+    comfortAcceptCalls++;
+    if (!successfulAccept) {
+      throw StateError('COMFORT_VEHICLE_NOT_APPROVED');
+    }
+    return MarketplaceJob.fromMap({
+      'job_id': jobId,
+      'status': 'en_route',
+      'service_code': 'passenger',
+      'commercial_tier': 'comfort',
+      'final_price': 1500,
       'currency': 'CUP',
     });
   }
@@ -638,7 +661,35 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Confort offer and confirmed active job are labeled without changing accept', (tester) async {
+  testWidgets('legacy/native and unknown tiers cannot enter Trabajos as Auto', (tester) async {
+    service.availableJobs = [
+      MarketplaceAvailableJob.fromMap({
+        'job_id': 'comfort-hidden',
+        'service_code': 'passenger',
+        'commercial_tier': 'comfort',
+      }),
+      MarketplaceAvailableJob.fromMap({
+        'job_id': 'alias-hidden',
+        'service_code': 'passenger',
+        'vehicle_category_code': 'comfort',
+      }),
+      MarketplaceAvailableJob.fromMap({
+        'job_id': 'unknown-hidden',
+        'service_code': 'passenger',
+        'commercial_tier': 'other',
+      }),
+      offer,
+    ];
+    await open(tester);
+    expect(find.text('Auto Confort'), findsNothing);
+    expect(find.text('Pasajeros'), findsOneWidget);
+    expect(find.byKey(ValueKey('work-map-offer-${offer.id}')), findsOneWidget);
+    expect(find.byKey(const ValueKey('work-map-offer-navigation')), findsNothing);
+    expect(service.comfortAcceptCalls, 0);
+  });
+
+  testWidgets('Confort offer and confirmed active job use only the versioned accept', (tester) async {
+    service.comfortSupport = true;
     service.availableJobs = [
       MarketplaceAvailableJob.fromMap({
         'job_id': offer.id,
@@ -666,7 +717,8 @@ void main() {
     service.successfulAccept = true;
     await tester.tap(find.byKey(ValueKey('work-map-offer-accept-${offer.id}')));
     await pumpJobs(tester);
-    expect(service.atomicAcceptCalls, 1);
+    expect(service.comfortAcceptCalls, 1);
+    expect(service.atomicAcceptCalls, 0);
     expect(service.legacyAcceptCalls, 0);
     expect(find.byKey(const ValueKey('work-active-comfort-tier')), findsOneWidget);
     expect(find.text('Auto Confort'), findsOneWidget);

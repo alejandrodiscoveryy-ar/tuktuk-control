@@ -17,6 +17,15 @@ int marketplaceAgencyReservationCount(
 
 String marketplaceAcceptErrorMessage(Object error) {
   final code = error.toString().toUpperCase();
+  if (code.contains('COMFORT_VEHICLE_NOT_APPROVED')) {
+    return 'Este vehículo no está homologado para Auto Confort.';
+  }
+  if (code.contains('COMFORT_NOT_AVAILABLE')) {
+    return 'Esta carrera Auto Confort ya no está disponible.';
+  }
+  if (code.contains('COMFORT_CLIENT_VERSION_REQUIRED')) {
+    return 'Auto Confort requiere la versión web compatible.';
+  }
   if (code.contains('MARKETPLACE_DEBT_PENDING')) {
     return 'Tienes una deuda de comisiones pendiente. Recarga la billetera de trabajo antes de aceptar otra carrera.';
   }
@@ -367,9 +376,14 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     _setMarketplaceAvailableJobCount(_available.length);
   }
 
+  bool _supportsAvailableOffer(MarketplaceAvailableJob job) =>
+      !job.hasCommercialTier ||
+      (_service.supportsComfortOffers && job.isComfort &&
+          _marketplaceJobStartsNow(job));
+
   bool _offerCurrent(MarketplaceAvailableJob job) =>
       !_offersPending && _sameWorkingDriver && _workAccess != null &&
-      _available.contains(job) && _scopeErrors['active'] == null &&
+      _available.contains(job) && _supportsAvailableOffer(job) && _scopeErrors['active'] == null &&
       _scopeErrors['scheduled'] == null;
 
   List<MarketplaceJob> _active = const [];
@@ -1784,7 +1798,11 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     final requestUserId = widget.store.user?.id;
     final epoch = _offerEpoch;
     try {
-      final jobs = await _service.available(vehicleId).timeout(const Duration(seconds: 15));
+      final serverJobs =
+          await _service.available(vehicleId).timeout(const Duration(seconds: 15));
+      // Also filter at the UI boundary (legacy/native clients never present a
+      // commercial row even if a malformed response were to include one).
+      final jobs = serverJobs.where(_supportsAvailableOffer).toList();
 
       if (!mounted ||
           vehicleId != _selectedVehicleId ||
@@ -2398,7 +2416,9 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
         toast(context, 'La oferta cambió. Actualiza y vuelve a comprobarla.');
         return;
       }
-      if (_marketplaceJobStartsNow(job)) {
+      if (job.isComfort) {
+        await _service.acceptComfortAndStart(job.id, vehicleId, key);
+      } else if (_marketplaceJobStartsNow(job)) {
         await _service.acceptAndStart(job.id, vehicleId, key);
       } else {
         await _service.accept(job.id, vehicleId, key);

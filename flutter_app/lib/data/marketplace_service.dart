@@ -544,6 +544,7 @@ class MarketplaceAvailableJob {
     required this.currency,
     this.ridePaymentMethod,
     this.commercialTier,
+    this.hasCommercialVehicleAlias = false,
     this.commissionRate,
     this.commissionAmount,
     this.missingBalance,
@@ -600,6 +601,9 @@ class MarketplaceAvailableJob {
   final String? ridePaymentMethod;
   /// Descriptive server metadata, not a grant to receive or accept work.
   final String? commercialTier;
+  final bool hasCommercialVehicleAlias;
+  bool get hasCommercialTier =>
+      commercialTier != null || hasCommercialVehicleAlias;
   bool get isComfort => serviceCode == 'passenger' && commercialTier == 'comfort';
   final double? commissionRate;
   final double? commissionAmount;
@@ -621,6 +625,11 @@ class MarketplaceAvailableJob {
         status: _marketText(map['status']),
         serviceCode: _marketText(map['service_code']) ?? '',
         commercialTier: _marketText(map['commercial_tier']),
+        hasCommercialVehicleAlias: const {'comfort', 'confort'}.contains(
+          _marketText(map['vehicle_category_code']),
+        ) || const {'comfort', 'confort'}.contains(
+          _marketText(map['pricing_vehicle_category_code']),
+        ),
         originText: _marketText(map['origin_text']),
         destinationText: _marketText(map['destination_text']),
         originLat:
@@ -1618,10 +1627,62 @@ class MarketplaceService {
         'target_request_idempotency_key': idempotencyKey,
       }).then(MarketplaceTopup.fromMap);
 
-  Future<List<MarketplaceAvailableJob>> available(String vehicleId) => _list(
-        'list_my_marketplace_available_jobs_with_details',
-        {'target_vehicle_id': vehicleId},
-      ).then((items) => items.map(MarketplaceAvailableJob.fromMap).toList());
+  // Commercial capability is web-only for this release. Native builds remain
+  // on the ordinary-offer RPC, even when they understand the display metadata.
+  bool get supportsComfortOffers => kIsWeb;
+
+  static const _availableLegacyRpc =
+      'list_my_marketplace_available_jobs_with_details';
+  static const _availableComfortRpc =
+      'list_my_marketplace_available_jobs_with_details_v2';
+  static const _acceptComfortRpc = 'accept_and_start_my_marketplace_job_v2';
+  DateTime? _comfortListRetryAfter;
+
+  Future<List<MarketplaceAvailableJob>> available(String vehicleId) async {
+    final params = {'target_vehicle_id': vehicleId};
+    if (supportsComfortOffers &&
+        !(_comfortListRetryAfter?.isAfter(DateTime.now()) ?? false)) {
+      try {
+        final rows = await _list(_availableComfortRpc, params);
+        return rows
+            .map(MarketplaceAvailableJob.fromMap)
+            .where((job) => !job.hasCommercialTier ||
+                (job.isComfort && _marketplaceJobStartsNow(job)))
+            .toList();
+      } on PostgrestException catch (error) {
+        // An old backend is compatible, but permission, network and unknown
+        // errors must not silently change the result or retry through v1.
+        if (error.code != 'PGRST202' ||
+            !error.message.contains('public.$_availableComfortRpc(')) {
+          rethrow;
+        }
+        // Avoid making two requests per poll until the schema rolls out.
+        _comfortListRetryAfter = DateTime.now().add(const Duration(minutes: 1));
+      }
+    }
+    final rows = await _list(_availableLegacyRpc, params);
+    return rows
+        .map(MarketplaceAvailableJob.fromMap)
+        .where((job) => !job.hasCommercialTier)
+        .toList();
+  }
+
+  Future<MarketplaceJob> acceptComfortAndStart(
+    String jobId,
+    String vehicleId,
+    String idempotencyKey,
+  ) async {
+    if (!supportsComfortOffers) {
+      throw StateError('COMFORT_CLIENT_VERSION_REQUIRED');
+    }
+    // Never downgrade a commercial acceptance to a legacy write, even if
+    // the RPC is absent or the result timed out. The server is the authority.
+    return _one(_acceptComfortRpc, {
+      'target_job_id': jobId,
+      'target_vehicle_id': vehicleId,
+      'target_idempotency_key': idempotencyKey,
+    }).then(MarketplaceJob.fromMap);
+  }
 
   Future<List<MarketplaceJob>> jobs(String scope) => jobsPage(scope);
 

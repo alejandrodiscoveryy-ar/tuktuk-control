@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:control_tuk_tuk/main.dart';
 import 'package:control_tuk_tuk/services/push_notification_service.dart';
@@ -6,7 +7,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart'
-    show User, Supabase, FlutterAuthClientOptions, EmptyLocalStorage;
+    show User, Supabase, SupabaseClient, PostgrestException, AuthClientOptions, FlutterAuthClientOptions, EmptyLocalStorage;
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -164,6 +165,48 @@ class _EntryService extends Fake implements MarketplaceService {
 
 const idForFixture = offerId;
 
+class _ComfortWebFixture extends MarketplaceService {
+  _ComfortWebFixture(SupabaseClient client) : super(client);
+  @override
+  bool get supportsComfortOffers => true;
+}
+const _availableV1 = 'list_my_marketplace_available_jobs_with_details';
+const _availableV2 = 'list_my_marketplace_available_jobs_with_details_v2';
+const _comfortAcceptV2 = 'accept_and_start_my_marketplace_job_v2';
+const _standardJobRow = {
+  'job_id': 'ordinary', 'service_code': 'passenger', 'final_price': 800,
+};
+const _comfortJobRow = {
+  'job_id': 'comfort', 'service_code': 'passenger',
+  'commercial_tier': 'comfort', 'final_price': 1500,
+};
+const _aliasJobRow = {
+  'job_id': 'ambiguous', 'service_code': 'passenger',
+  'vehicle_category_code': 'comfort',
+};
+const _unknownTierRow = {
+  'job_id': 'unknown', 'service_code': 'passenger',
+  'commercial_tier': 'future',
+};
+
+http.Response _rpcResponse(http.Request request, Object content, int status) =>
+    http.Response(jsonEncode(content), status, request: request,
+      headers: {'content-type': 'application/json'});
+
+Map<String, Object?> _rpcMissing(String name) => {
+  'code': 'PGRST202',
+  'message': 'Could not find the function public.$name(target_vehicle_id) in the schema cache',
+  'details': null,
+  'hint': null,
+};
+
+SupabaseClient _comfortClient(MockClient client) => SupabaseClient(
+    'https://example.supabase.co', 'test-key',
+    authOptions: const AuthClientOptions(autoRefreshToken: false),
+    httpClient: client,
+  );
+
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
@@ -194,6 +237,117 @@ void main() {
   test('la compilación sin Web y define nunca expone reservas abiertas', () {
     expect(marketplaceOpenScheduledOffersBuildEnabled,
       kIsWeb && const bool.fromEnvironment('TUKTUK_OPEN_SCHEDULED_OFFERS_ENABLED'));
+  });
+
+  test('actual platform opts into v2 only in WebApp; native filters tiers', () async {
+    final requests = <String>[];
+    final client = _comfortClient(MockClient((request) async {
+      requests.add(request.url.pathSegments.last);
+      expect(jsonDecode(request.body), {'target_vehicle_id': 'vehicle-fixture'});
+      return _rpcResponse(request, [
+        _standardJobRow, _comfortJobRow, _aliasJobRow, _unknownTierRow,
+        {
+          ..._comfortJobRow, 'job_id': 'future-comfort',
+          'scheduled_for': '2099-01-01T00:00:00Z',
+        },
+      ], 200);
+    }));
+    addTearDown(client.dispose);
+    final service = MarketplaceService(client);
+    expect(service.supportsComfortOffers, kIsWeb);
+    final rows = await service.available('vehicle-fixture');
+    expect(requests, [kIsWeb ? _availableV2 : _availableV1]);
+    expect(rows.map((row) => row.id),
+        kIsWeb ? ['ordinary', 'comfort'] : ['ordinary']);
+    if (!kIsWeb) {
+      await expectLater(
+        service.acceptComfortAndStart('job', 'vehicle', 'key'),
+        throwsStateError,
+      );
+      expect(requests, [_availableV1]);
+    }
+  });
+
+  test('WebApp falls back only on missing v2 read and legacy excludes tiers', () async {
+    final requests = <String>[];
+    final client = _comfortClient(MockClient((request) async {
+      final rpc = request.url.pathSegments.last;
+      requests.add(rpc);
+      return rpc == _availableV2
+          ? _rpcResponse(request, _rpcMissing(_availableV2), 404)
+          : _rpcResponse(request, [
+              _standardJobRow, _comfortJobRow, _aliasJobRow, _unknownTierRow,
+            ], 200);
+    }));
+    addTearDown(client.dispose);
+    final service = _ComfortWebFixture(client);
+    for (var i = 0; i < 2; i++) {
+      expect((await service.available('vehicle-fixture')).map((row) => row.id),
+          ['ordinary']);
+    }
+    expect(requests, [_availableV2, _availableV1, _availableV1]);
+  });
+
+  test('nonmissing read errors never downgrade commercial listing', () async {
+    for (final body in [
+      {'code': '42501', 'message': 'denied'},
+      _rpcMissing('different_function'),
+      {'code': 'PGRST200', 'message': 'server failure'},
+    ]) {
+      final requests = <String>[];
+      final client = _comfortClient(MockClient((request) async {
+        requests.add(request.url.pathSegments.last);
+        return _rpcResponse(request, body, 400);
+      }));
+      addTearDown(client.dispose);
+      await expectLater(_ComfortWebFixture(client).available('vehicle-fixture'),
+          throwsA(isA<PostgrestException>()));
+      expect(requests, [_availableV2]);
+    }
+  });
+
+  test('standard Auto accepts retain original atomic and scheduled RPCs', () async {
+    final requests = <String>[];
+    final client = _comfortClient(MockClient((request) async {
+      requests.add(request.url.pathSegments.last);
+      expect(jsonDecode(request.body), {
+        'target_job_id': 'job', 'target_vehicle_id': 'vehicle',
+        'target_idempotency_key': 'key',
+      });
+      return _rpcResponse(request, {
+        ..._standardJobRow, 'job_id': 'job', 'status': 'accepted',
+      }, 200);
+    }));
+    addTearDown(client.dispose);
+    final service = _ComfortWebFixture(client);
+    expect((await service.acceptAndStart('job', 'vehicle', 'key')).isComfort, isFalse);
+    expect((await service.accept('job', 'vehicle', 'key')).isComfort, isFalse);
+    expect(requests, ['accept_and_start_my_marketplace_job', 'accept_job']);
+  });
+
+  test('Confort acceptance uses exactly one versioned write, never legacy', () async {
+    final requests = <String>[];
+    final client = _comfortClient(MockClient((request) async {
+      final rpc = request.url.pathSegments.last;
+      requests.add(rpc);
+      expect(jsonDecode(request.body), {
+        'target_job_id': 'job', 'target_vehicle_id': 'vehicle',
+        'target_idempotency_key': 'key',
+      });
+      if (requests.length == 1) {
+        return _rpcResponse(request, {
+          ..._comfortJobRow, 'job_id': 'job', 'status': 'en_route',
+        }, 200);
+      }
+      return _rpcResponse(request, _rpcMissing(_comfortAcceptV2), 404);
+    }));
+    addTearDown(client.dispose);
+    final service = _ComfortWebFixture(client);
+    final accepted = await service.acceptComfortAndStart('job', 'vehicle', 'key');
+    expect(accepted.isComfort, isTrue);
+    await expectLater(service.acceptComfortAndStart('job', 'vehicle', 'key'),
+        throwsA(isA<PostgrestException>()));
+    expect(requests, [_comfortAcceptV2, _comfortAcceptV2]);
   });
 
   test('modelo sólo campos generales, precio entero y horario UTC comprobable', () {
