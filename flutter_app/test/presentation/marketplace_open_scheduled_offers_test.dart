@@ -152,9 +152,9 @@ class _EntryService extends Fake implements MarketplaceService {
   }
 
   @override
-  Future<Map<String, DateTime>> myOpenScheduledClaimMarkers() async {
+  Future<Map<String, MarketplaceOpenScheduledClaimMarker>> myOpenScheduledClaimMarkers() async {
     markerReads++;
-    return claimed ? {jobId: pickup} : {};
+    return claimed ? {jobId: MarketplaceOpenScheduledClaimMarker(assignmentId: assignmentId, pickupAt: pickup, pickupLocal: '2030-01-02 09:00', waypoints: const [])} : {};
   }
 }
 
@@ -205,11 +205,25 @@ void main() {
     final markers = marketplaceOpenScheduledClaimMarkers([
       {'job_id': jobId, 'assignment_id': assignmentId, 'pickup_at': pickup.toIso8601String()},
     ], now);
-    bool blocks(List<MarketplaceJob> jobs, Map<String, DateTime> known, DateTime time) =>
+    bool blocks(List<MarketplaceJob> jobs, Map<String, MarketplaceOpenScheduledClaimMarker> known, DateTime time) =>
         marketplaceHasBlockingScheduledJobs(
           jobs: jobs, verifiedOpenClaims: known, now: time,
         );
     expect(blocks([job()], markers, now), isFalse);
+    final stops = marketplaceOpenScheduledClaimMarkers([
+      {'job_id': jobId, 'assignment_id': assignmentId, 'pickup_at': pickup.toIso8601String(),
+        'pickup_local': '2030-01-02 09:00', 'waypoints': [
+          {'lat': 23.1, 'lon': -82.4, 'label': 'Parada uno'},
+          {'lat': 23.2, 'lon': -82.3, 'label': 'Parada dos'},
+        ]},
+    ], now);
+    expect(stops[jobId]!.waypoints!.map((p) => p.label), ['Parada uno', 'Parada dos']);
+    expect(stops[jobId]!.pickupLocal, '2030-01-02 09:00');
+    final malformed = marketplaceOpenScheduledClaimMarkers([
+      {'job_id': jobId, 'assignment_id': assignmentId, 'pickup_at': pickup.toIso8601String(),
+        'waypoints': [{'lat': 200, 'lon': -82.4, 'label': 'Parada'}]},
+    ], now);
+    expect(malformed[jobId]?.waypoints, isNull);
     expect(blocks([job()], const {}, now), isTrue);
     expect(blocks([job(), job(id: otherId)], markers, now), isTrue);
     expect(blocks([job(status: 'en_route')], markers, now), isTrue);
