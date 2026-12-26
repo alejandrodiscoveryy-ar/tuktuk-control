@@ -1057,6 +1057,8 @@ void main() {
   testWidgets('private scheduled finish requires confirmation before rating', (
     tester,
   ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     service.active = [
       MarketplaceJob.fromMap({
         'job_id': offer.id,
@@ -1091,7 +1093,11 @@ void main() {
     expect(service.privateFinishCalls, 0);
     await tester.ensureVisible(confirmation);
     await tester.tap(confirmation);
-    await tester.tap(find.byTooltip('5 estrellas'));
+    await tester.pump();
+    final stars = find.byTooltip('5 estrellas');
+    await tester.ensureVisible(stars);
+    await tester.tap(stars);
+    await tester.pump();
     await tester.ensureVisible(submit);
     await tester.tap(submit);
     await pumpJobs(tester);
