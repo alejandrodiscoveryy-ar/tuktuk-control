@@ -2653,6 +2653,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
                         ],
                         const SizedBox(height: 16),
                         FilledButton.icon(
+                          key: const ValueKey('marketplace-submit-customer-rating'),
                           onPressed:
                               sending || (manualScheduledFinish && !confirmedCompleted)
                                   ? null
