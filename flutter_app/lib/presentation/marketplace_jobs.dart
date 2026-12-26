@@ -5563,7 +5563,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
   List<MarketplaceOpenScheduledOffer> _openScheduledOffers = const [];
 
   String? _verifiedOpenScheduledClaimOwner;
-  Map<String, DateTime> _verifiedOpenScheduledClaims = const {};
+  Map<String, MarketplaceOpenScheduledClaimMarker> _verifiedOpenScheduledClaims = const {};
 
   bool get _hasBlockingScheduledJobs => marketplaceHasBlockingScheduledJobs(
         jobs: _scheduled,
@@ -6026,16 +6026,31 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
                   final reservation = showAgenda && _privateReservationsReady
                       ? marketplaceAcceptedReservationForJob(job.id, _privateAgenda)
                       : null;
+                  final ownMarker = scope == 'scheduled' &&
+                      _verifiedOpenScheduledClaimOwner == widget.store.user?.id
+                      ? _verifiedOpenScheduledClaims[job.id] : null;
+                  final openMarker = ownMarker != null &&
+                      ownMarker.pickupAt.isAfter(DateTime.now().toUtc()) &&
+                      job.scheduledFor?.isAtSameMomentAs(ownMarker.pickupAt) == true &&
+                      job.status == 'accepted' ? ownMarker : null;
+                  final waypoints = openMarker?.waypoints;
+                  final completeItinerary = openMarker != null &&
+                      waypoints != null && waypoints.length == (job.stopCount ?? 0);
                   return Padding(
                   padding: const EdgeInsets.only(bottom: 12),
                   child: _AssignedJobCard(
-                    agencyReservation: reservation != null,
-                    onPreview: _confirmedReservationMap(reservation),
+                    agencyReservation: reservation != null || openMarker != null,
+                    scheduledWaypoints: completeItinerary ? waypoints : null,
+                    incompleteItinerary: openMarker != null && !completeItinerary,
+                    onPreview: openMarker == null || (completeItinerary && waypoints?.isEmpty == true)
+                        ? _confirmedReservationMap(reservation) : null,
                     job: job,
                     scope: scope,
-                    scheduledCubaLabel: showAgenda
-                        ? marketplaceScheduledJobHavanaLabel(job.id, _privateAgenda)
-                        : null,
+                    scheduledCubaLabel: openMarker?.pickupLocal != null
+                        ? '${openMarker!.pickupLocal} · Cuba'
+                        : showAgenda
+                          ? marketplaceScheduledJobHavanaLabel(job.id, _privateAgenda)
+                          : null,
                     cancellationDetail: _cancellationDetails[job.id],
                     busy: _busyJobId == job.id ||
                         _autoEnRouteInFlight.contains(job.id),
