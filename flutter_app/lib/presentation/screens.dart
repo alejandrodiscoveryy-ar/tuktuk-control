@@ -892,7 +892,9 @@ class _AppShellState extends State<AppShell> {
   void _openOpenScheduledOfferPush() {
     if (!marketplaceOpenScheduledOffersBuildEnabled || !mounted ||
         !store.conductorAgencyAccessAllowed || _routingOpenScheduledPush ||
-        _openScheduledOfferPushId.value == null) return;
+        _openScheduledOfferPushId.value == null) {
+      return;
+    }
     unawaited(_routeAuthenticatedOpenScheduledPush());
   }
 
