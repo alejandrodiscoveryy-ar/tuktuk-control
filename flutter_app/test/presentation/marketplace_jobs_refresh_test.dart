@@ -631,6 +631,48 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('ordinary passenger offer keeps the existing label', (tester) async {
+    await open(tester);
+    expect(find.text('Pasajeros'), findsOneWidget);
+    expect(find.text('Auto Confort'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Confort offer and confirmed active job are labeled without changing accept', (tester) async {
+    service.availableJobs = [
+      MarketplaceAvailableJob.fromMap({
+        'job_id': offer.id,
+        'service_code': 'passenger',
+        'commercial_tier': 'comfort',
+        'vehicle_category_code': 'light_car',
+        'final_price': 1500,
+        'currency': 'CUP',
+      }),
+    ];
+    await open(tester);
+    expect(find.text('Auto Confort'), findsOneWidget);
+    expect(find.text('Pasajeros'), findsNothing);
+
+    service.active = [
+      MarketplaceJob.fromMap({
+        'job_id': offer.id,
+        'status': 'en_route',
+        'service_code': 'passenger',
+        'commercial_tier': 'comfort',
+        'final_price': 1500,
+        'currency': 'CUP',
+      }),
+    ];
+    service.successfulAccept = true;
+    await tester.tap(find.byKey(ValueKey('work-map-offer-accept-${offer.id}')));
+    await pumpJobs(tester);
+    expect(service.atomicAcceptCalls, 1);
+    expect(service.legacyAcceptCalls, 0);
+    expect(find.byKey(const ValueKey('work-active-comfort-tier')), findsOneWidget);
+    expect(find.text('Auto Confort'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('la oferta muestra transferencia antes de aceptar y la carrera conserva el método', (tester) async {
     service.availableJobs = [
       const MarketplaceAvailableJob(

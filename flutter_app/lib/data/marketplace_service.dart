@@ -543,6 +543,7 @@ class MarketplaceAvailableJob {
     required this.finalPrice,
     required this.currency,
     this.ridePaymentMethod,
+    this.commercialTier,
     this.commissionRate,
     this.commissionAmount,
     this.missingBalance,
@@ -597,6 +598,9 @@ class MarketplaceAvailableJob {
   final double finalPrice;
   final String currency;
   final String? ridePaymentMethod;
+  /// Descriptive server metadata, not a grant to receive or accept work.
+  final String? commercialTier;
+  bool get isComfort => serviceCode == 'passenger' && commercialTier == 'comfort';
   final double? commissionRate;
   final double? commissionAmount;
   final double? missingBalance;
@@ -616,6 +620,7 @@ class MarketplaceAvailableJob {
         id: _marketText(map['job_id'] ?? map['id']) ?? '',
         status: _marketText(map['status']),
         serviceCode: _marketText(map['service_code']) ?? '',
+        commercialTier: _marketText(map['commercial_tier']),
         originText: _marketText(map['origin_text']),
         destinationText: _marketText(map['destination_text']),
         originLat:
@@ -678,6 +683,7 @@ class MarketplaceJob {
     required this.finalPrice,
     required this.currency,
     this.ridePaymentMethod,
+    this.commercialTier,
     this.isTest,
     this.vehicleName,
     this.vehicleRegistration,
@@ -751,6 +757,9 @@ class MarketplaceJob {
   final double finalPrice;
   final String currency;
   final String? ridePaymentMethod;
+  /// Descriptive server metadata, not a grant to receive or accept work.
+  final String? commercialTier;
+  bool get isComfort => serviceCode == 'passenger' && commercialTier == 'comfort';
   final String? vehicleId;
   final MarketplaceBillingMode billingMode;
   final double? commissionAmountSnapshot;
@@ -794,6 +803,7 @@ class MarketplaceJob {
         vehicleName: _marketText(map['vehicle_name']),
         vehicleRegistration: _marketText(map['vehicle_registration']),
         serviceCode: _marketText(map['service_code']),
+        commercialTier: _marketText(map['commercial_tier']),
         originText: _marketText(map['origin_text']),
         destinationText: _marketText(map['destination_text']),
         originLat:

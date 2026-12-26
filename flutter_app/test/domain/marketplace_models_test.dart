@@ -5,6 +5,37 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
 
+  test('Confort only uses explicit passenger tier, preserving legacy Auto', () {
+    for (final payload in <Map<String, dynamic>>[
+      {'service_code': 'passenger', 'vehicle_category_code': 'light_car'},
+      {'service_code': 'passenger', 'commercial_tier': null},
+      {'service_code': 'passenger', 'vehicle_name': 'Confort'},
+      {'service_code': 'passenger', 'commercial_tier': 'future'},
+      {'service_code': 'cargo', 'commercial_tier': 'comfort'},
+    ]) {
+      expect(MarketplaceAvailableJob.fromMap(payload).isComfort, isFalse);
+      expect(MarketplaceJob.fromMap(payload).isComfort, isFalse);
+    }
+    final payload = <String, dynamic>{
+      'service_code': 'passenger',
+      'commercial_tier': 'comfort',
+      'final_price': 2400,
+      'currency': 'CUP',
+      'can_accept': true,
+      'vehicle_category_code': 'light_car',
+    };
+    final offer = MarketplaceAvailableJob.fromMap(payload);
+    final assigned = MarketplaceJob.fromMap(payload);
+    expect(offer.isComfort, isTrue);
+    expect(assigned.isComfort, isTrue);
+    expect(offer.serviceCode, 'passenger');
+    expect(assigned.serviceCode, 'passenger');
+    expect(offer.finalPrice, 2400);
+    expect(assigned.finalPrice, 2400);
+    expect(offer.canAccept, isTrue);
+  });
+
+
   test('oferta: crédito inicial solo cuando servidor autoriza y hay comisión', () {
     final eligible = MarketplaceAvailableJob.fromMap({
       'job_id': 'j1', 'service_code': 'passenger', 'final_price': 2000,

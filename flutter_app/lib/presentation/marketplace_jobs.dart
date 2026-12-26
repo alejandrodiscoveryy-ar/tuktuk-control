@@ -140,7 +140,8 @@ void _setMarketplaceJobsVisible(bool visible) {
   }
 }
 
-String _marketplaceJobServiceLabel(String? code) {
+String _marketplaceJobServiceLabel(String? code, {bool isComfort = false}) {
+  if (code == 'passenger' && isComfort) return 'Auto Confort';
   return switch (code) {
     'passenger' => 'Pasajeros',
     'cargo' => 'Carga',
@@ -5067,6 +5068,15 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
                                   ),
                                 ],
                               ),
+                              if (active.isComfort)
+                                const Text(
+                                  'Auto Confort',
+                                  key: ValueKey('work-active-comfort-tier'),
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFFFFD326),
+                                  ),
+                                ),
                               const SizedBox(height: 5),
                               _RidePaymentLabel(
                                 key: const ValueKey('work-active-payment'),
@@ -6462,9 +6472,11 @@ class _AvailableJobCardState extends State<_AvailableJobCard> {
         children: [
           Row(
             children: [
-              const Icon(
-                Icons.local_taxi_rounded,
-                color: Color(0xFF68B4FF),
+              Icon(
+                job.isComfort ? Icons.diamond_outlined : Icons.local_taxi_rounded,
+                color: job.isComfort
+                    ? const Color(0xFFFFD326)
+                    : const Color(0xFF68B4FF),
                 size: 24,
               ),
               const SizedBox(width: 8),
@@ -6473,7 +6485,7 @@ class _AvailableJobCardState extends State<_AvailableJobCard> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      _marketplaceJobServiceLabel(job.serviceCode),
+                      _marketplaceJobServiceLabel(job.serviceCode, isComfort: job.isComfort),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(

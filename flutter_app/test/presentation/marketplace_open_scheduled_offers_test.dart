@@ -213,6 +213,22 @@ void main() {
     expect(marketplaceCurrentOpenScheduledOffers([parsed], now: deadline, vehicle: vehicle()), isEmpty);
   });
 
+  test('unprogrammed comfort tier must never become ordinary scheduled Auto', () {
+    final regularAuto = {...offerRow(), 'vehicle_code': 'light_car'};
+    final parsed = MarketplaceOpenScheduledOffer.fromMap(regularAuto);
+    expect(parsed, isNotNull);
+    expect(parsed!.compatibleWith(vehicle(code: 'light_car')), isTrue);
+    expect(MarketplaceOpenScheduledOffer.fromMap({
+      ...regularAuto, 'commercial_tier': 'comfort',
+    }), isNull);
+    expect(MarketplaceOpenScheduledOffer.fromMap({
+      ...regularAuto, 'vehicle_code': 'comfort',
+    }), isNull);
+    expect(MarketplaceOpenScheduledOffer.fromMap({
+      ...regularAuto, 'commercial_tier': 'future_tier',
+    }), isNull);
+  });
+
   test('idempotencia estable por actor, oferta y vehículo, validación de éxito', () {
     String key(String actor, String id, String v) =>
         marketplaceOpenScheduledClaimKey(driverId: actor, offerId: id, vehicleId: v);
