@@ -342,7 +342,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
         widget.store.user?.id == _workOnboardingUserId &&
         _vehicleReadyForWork(vehicle) &&
         vehicle?.isAvailable == true && vehicle?.acceptingJobs == true &&
-        _active.isEmpty && _scheduled.isEmpty;
+        _active.isEmpty && !_hasBlockingScheduledJobs;
   }
 
   void _offersUnavailable(Object cause, String message) {
@@ -456,6 +456,16 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     WidgetsBinding.instance.addObserver(this);
     marketplaceJobRefreshRequests.addListener(_refreshAvailability);
     _scheduledAssignmentPushId.addListener(_refreshPrivateReservationAccess);
+    if (marketplaceOpenScheduledOffersBuildEnabled) {
+      marketplaceOpenScheduledRefreshRequests.addListener(_refreshOpenScheduledOffersSignal);
+      _openScheduledOfferPushId.addListener(_refreshOpenScheduledOffersSignal);
+      _openScheduledPoll = Timer.periodic(const Duration(seconds: 60), (_) {
+        if (mounted && widget.isVisible &&
+            _operationalLifecycleState == AppLifecycleState.resumed) {
+          unawaited(_refreshOpenScheduledOffers());
+        }
+      });
+    }
     _presenceHeartbeatTimer = motionConfig.periodic('presence_heartbeat_seconds', (_) {
       unawaited(_sendPresenceHeartbeat());
     });
@@ -469,6 +479,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _refreshPrivateReservationAccess();
+        unawaited(_refreshOpenScheduledOffers());
         unawaited(_load());
       }
     });
@@ -480,6 +491,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
 
     if (!oldWidget.isVisible && widget.isVisible) {
       _refreshPrivateReservationAccess();
+      unawaited(_refreshOpenScheduledOffers());
       if (_workMapVisual == null) unawaited(_prepareWorkMap());
       unawaited(_load(refreshHistory: false));
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -504,6 +516,9 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     WidgetsBinding.instance.removeObserver(this);
     marketplaceJobRefreshRequests.removeListener(_refreshAvailability);
     _scheduledAssignmentPushId.removeListener(_refreshPrivateReservationAccess);
+    marketplaceOpenScheduledRefreshRequests.removeListener(_refreshOpenScheduledOffersSignal);
+    _openScheduledOfferPushId.removeListener(_refreshOpenScheduledOffersSignal);
+    _openScheduledPoll?.cancel();
     _tabController.removeListener(_onMarketplaceTabChanged);
     _tabController.dispose();
     super.dispose();
@@ -615,6 +630,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
 
     if (state == AppLifecycleState.resumed) {
       if (!_privateReservationScreenOpen) unawaited(_reloadPrivateAgenda());
+      unawaited(_refreshOpenScheduledOffers());
       if (widget.isVisible && _workMapVisual == null) unawaited(_prepareWorkMap());
       _refreshAvailability();
       unawaited(_sendPresenceHeartbeat());
@@ -1508,6 +1524,11 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
         _resetGpsRejections();
         _onboarding = null;
         _workOnboardingUserId = null;
+        _openScheduledRevision++;
+        _openScheduledApprovedUser = null;
+        _openScheduledOffers = const [];
+        _verifiedOpenScheduledClaimOwner = null;
+        _verifiedOpenScheduledClaims = const {};
         _workDrawerVerificationRevision++;
         _workDrawerVerificationUserId = null;
         _workDrawerIdentityVerified = false;
@@ -1570,6 +1591,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
         setState(() => _loading = false);
         return;
       }
+      _maybeOpenScheduledOfferFromPush();
       await _loadWorkAccess(vehicleId);
       if (!mounted || widget.store.user?.id != userId) return;
 
@@ -1648,7 +1670,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
       return;
     }
     if (_active.isNotEmpty ||
-        _scheduled.isNotEmpty ||
+        _hasBlockingScheduledJobs ||
         _scopeErrors.containsKey('active') ||
         _scopeErrors.containsKey('scheduled') ||
         _workOnboardingUserId != widget.store.user?.id) {
@@ -1688,7 +1710,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
         vehicle?.isAvailable != true ||
         vehicle?.acceptingJobs != true ||
         _active.isNotEmpty ||
-        _scheduled.isNotEmpty) {
+        _hasBlockingScheduledJobs) {
       return;
     }
     for (final job in jobs) {
@@ -1714,7 +1736,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
       });
 
   Future<void> _fetchAvailable() async {
-    if (_active.isNotEmpty || _scheduled.isNotEmpty) {
+    if (_active.isNotEmpty || _hasBlockingScheduledJobs) {
       configureMarketplaceWebJobAlerts(false);
       if (!mounted) return;
 
@@ -1841,6 +1863,8 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
 
           case 'scheduled':
             _scheduled = jobs;
+            _verifiedOpenScheduledClaimOwner = null;
+            _verifiedOpenScheduledClaims = const {};
             break;
 
           case 'history':
@@ -1861,6 +1885,9 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
         _scopeErrors.remove(scope);
       });
 
+      if (scope == 'scheduled') {
+        await _refreshOpenScheduledClaimMarkers(requestUserId);
+      }
       if (scope == 'active') {
         for (final job in jobs) {
           if (job.status == 'accepted' &&
@@ -1882,6 +1909,10 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
 
       setState(() {
         _loadingScopes.remove(scope);
+        if (scope == 'scheduled') {
+          _verifiedOpenScheduledClaimOwner = null;
+          _verifiedOpenScheduledClaims = const {};
+        }
         _scopeErrors[scope] =
             'No se pudieron actualizar los trabajos de esta sección.';
       });
@@ -3736,7 +3767,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
         emptyTitle: 'No tienes servicios activos',
         emptyMessage: 'Las nuevas solicitudes aparecerán aquí.',
       );
-    } else if (_scheduled.isNotEmpty) {
+    } else if (_hasBlockingScheduledJobs) {
       content = ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -4112,6 +4143,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
                             ),
                           // Las carreras se gestionan desde el mapa principal.
                           _workMenuItem(Icons.event_outlined, 'Programados', 1),
+                          if (_openScheduledOffersReady) _openScheduledOffersTile(),
                           _workMenuItem(Icons.history_rounded, 'Historial', 2),
                           _workMenuItem(
                             Icons.star_outline_rounded,
@@ -4311,9 +4343,8 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
 
   // TUKTUK Trabajo V3: avatar y estado premium sobre la cartografia.
   Widget _workPremiumAvatar(String? photo) {
-    return Tooltip(
-      message: 'Abrir menú de Trabajo',
-      child: DecoratedBox(
+    final count = _openScheduledOfferCount;
+    final avatar = DecoratedBox(
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           boxShadow: [
@@ -4354,7 +4385,18 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
             ),
           ),
         ),
-      ),
+      );
+    return Tooltip(
+      message: count > 0
+          ? 'Abrir menú de Trabajo · $count reservas disponibles'
+          : 'Abrir menú de Trabajo',
+      child: count == 0
+          ? avatar
+          : Badge(
+              label: Text(count > 99 ? '99+' : '$count',
+                key: const ValueKey('open-scheduled-badge')),
+              child: avatar,
+            ),
     );
   }
 
@@ -5185,7 +5227,10 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
               IconButton(
                 tooltip: 'Actualizar',
                 onPressed: () {
-                  if (panel == 1) unawaited(_reloadPrivateAgenda());
+                  if (panel == 1) {
+                    unawaited(_reloadPrivateAgenda());
+                    unawaited(_refreshOpenScheduledOffers());
+                  }
                   unawaited(_load());
                 },
                 icon: const Icon(Icons.refresh_rounded),
@@ -5508,6 +5553,214 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     );
   }
 
+  // Open scheduled bookings are independent from the immediate radar and the
+  // private reservation inbox. No reads or notifications on native builds.
+  Timer? _openScheduledPoll;
+  bool _openScheduledScreenOpen = false;
+  bool _openScheduledRefreshing = false;
+  int _openScheduledRevision = 0;
+  String? _openScheduledApprovedUser;
+  List<MarketplaceOpenScheduledOffer> _openScheduledOffers = const [];
+
+  String? _verifiedOpenScheduledClaimOwner;
+  Map<String, DateTime> _verifiedOpenScheduledClaims = const {};
+
+  bool get _hasBlockingScheduledJobs => marketplaceHasBlockingScheduledJobs(
+        jobs: _scheduled,
+        verifiedOpenClaims: marketplaceOpenScheduledOffersBuildEnabled &&
+                _verifiedOpenScheduledClaimOwner == widget.store.user?.id
+            ? _verifiedOpenScheduledClaims : const {},
+        now: DateTime.now(),
+      );
+
+  Future<void> _refreshOpenScheduledClaimMarkers(String? actor) async {
+    // A failed read leaves the existing fail-closed rule for all scheduled jobs.
+    if (!marketplaceOpenScheduledOffersBuildEnabled || actor == null ||
+        _scheduled.isEmpty || widget.store.user?.id != actor) return;
+    try {
+      final claims = await _service.myOpenScheduledClaimMarkers();
+      if (!mounted || widget.store.user?.id != actor) return;
+      setState(() {
+        _verifiedOpenScheduledClaimOwner = actor;
+        _verifiedOpenScheduledClaims = claims;
+      });
+    } catch (_) {
+      if (!mounted || widget.store.user?.id != actor) return;
+      setState(() {
+        _verifiedOpenScheduledClaimOwner = null;
+        _verifiedOpenScheduledClaims = const {};
+      });
+    }
+  }
+
+  bool get _openScheduledOffersReady =>
+      marketplaceOpenScheduledOffersBuildEnabled &&
+      widget.isVisible &&
+      widget.store.conductorAgencyAccessAllowed &&
+      widget.store.user?.id != null &&
+      widget.store.user?.id == _openScheduledApprovedUser;
+
+  List<MarketplaceOpenScheduledOffer> get _compatibleOpenScheduledOffers {
+    final vehicle = _vehicleById(_selectedVehicleId);
+    if (!_openScheduledOffersReady || vehicle == null) return const [];
+    return marketplaceCurrentOpenScheduledOffers(
+      _openScheduledOffers, now: DateTime.now(), vehicle: vehicle,
+    );
+  }
+
+  int get _openScheduledOfferCount => _compatibleOpenScheduledOffers.length;
+
+  void _refreshOpenScheduledOffersSignal() =>
+      unawaited(_refreshOpenScheduledOffers());
+
+  Future<void> _refreshOpenScheduledOffers() async {
+    if (!marketplaceOpenScheduledOffersBuildEnabled || !mounted ||
+        !widget.isVisible || _openScheduledRefreshing ||
+        _openScheduledScreenOpen) return;
+    final actor = widget.store.user?.id;
+    if (actor == null || !widget.store.conductorAgencyAccessAllowed) {
+      if (_openScheduledApprovedUser != null || _openScheduledOffers.isNotEmpty) {
+        setState(() {
+          _openScheduledApprovedUser = null;
+          _openScheduledOffers = const [];
+        });
+      }
+      return;
+    }
+    final revision = ++_openScheduledRevision;
+    _openScheduledRefreshing = true;
+    bool current() => mounted && widget.isVisible &&
+        revision == _openScheduledRevision && widget.store.user?.id == actor &&
+        widget.store.conductorAgencyAccessAllowed;
+    try {
+      final ready = await _service.openScheduledOffersReady();
+      if (!current()) return;
+      if (!ready) {
+        setState(() {
+          _openScheduledApprovedUser = null;
+          _openScheduledOffers = const [];
+        });
+        return;
+      }
+      final rows = await _service.openScheduledOffers();
+      if (!current()) return;
+      setState(() {
+        _openScheduledApprovedUser = actor;
+        _openScheduledOffers = rows;
+      });
+      _maybeOpenScheduledOfferFromPush();
+    } catch (_) {
+      if (!current()) return;
+      setState(() {
+        _openScheduledApprovedUser = null;
+        _openScheduledOffers = const [];
+      });
+    } finally {
+      _openScheduledRefreshing = false;
+    }
+  }
+
+  void _maybeOpenScheduledOfferFromPush() {
+    final id = _openScheduledOfferPushId.value;
+    if (id == null || !_openScheduledOffersReady ||
+        _openScheduledScreenOpen || _selectedVehicleId == null ||
+        _workOnboardingUserId != widget.store.user?.id) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_openScheduledOffersReady ||
+          _openScheduledScreenOpen || _openScheduledOfferPushId.value != id) return;
+      unawaited(_openAvailableScheduledOffers(targetId: id));
+    });
+  }
+
+  Widget _openScheduledOffersTile() {
+    final count = _openScheduledOfferCount;
+    return ListTile(
+      key: const ValueKey('open-scheduled-offers-entry'),
+      leading: const Icon(Icons.event_available_outlined, color: kPrimary),
+      title: const Text('Reservas disponibles',
+        style: TextStyle(fontWeight: FontWeight.w800)),
+      subtitle: Text(count == 0
+          ? 'Consulta los servicios programados'
+          : '$count ${count == 1 ? "reserva compatible" : "reservas compatibles"}'),
+      trailing: Badge(
+        isLabelVisible: count > 0,
+        label: Text(count > 99 ? '99+' : '$count'),
+        child: const Icon(Icons.chevron_right_rounded),
+      ),
+      onTap: () => unawaited(_openAvailableScheduledOffers()),
+    );
+  }
+
+  Future<void> _openAvailableScheduledOffers({String? targetId}) async {
+    if (!_openScheduledOffersReady || _openScheduledScreenOpen) return;
+    final actor = widget.store.user?.id;
+    final vehicle = _vehicleById(_selectedVehicleId);
+    bool current() => mounted && _openScheduledOffersReady &&
+        widget.store.user?.id == actor &&
+        _selectedVehicleId == vehicle?.id;
+    _openScheduledScreenOpen = true;
+    MarketplaceOpenScheduledOfferClaim? result;
+    try {
+      if (!await _service.openScheduledOffersReady() || !current()) return;
+      if (_workDrawerOpen && mounted) setState(() => _workDrawerOpen = false);
+      if (targetId != null && _openScheduledOfferPushId.value == targetId) {
+        _openScheduledOfferPushId.value = null;
+      }
+      result = await Navigator.of(context).push<MarketplaceOpenScheduledOfferClaim>(
+        MaterialPageRoute<MarketplaceOpenScheduledOfferClaim>(
+          builder: (screenContext) => MarketplaceOpenScheduledOffersScreen(
+            targetId: targetId,
+            vehicle: vehicle,
+            accessCurrent: current,
+            loadOffers: () async {
+              if (!current() || !await _service.openScheduledOffersReady()) {
+                if (mounted && widget.store.user?.id == actor) {
+                  setState(() {
+                    _openScheduledApprovedUser = null;
+                    _openScheduledOffers = const [];
+                  });
+                }
+                throw StateError('Acceso a reservas no confirmado.');
+              }
+              final rows = await _service.openScheduledOffers();
+              if (!current()) throw StateError('La sesión cambió.');
+              return rows;
+            },
+            claimOffer: (offerId) async {
+              if (!current() || vehicle == null) {
+                throw StateError('Selecciona un vehículo activo en Trabajos.');
+              }
+              try {
+                return await _service.claimOpenScheduledOffer(offerId, vehicle.id);
+              } catch (_) {
+                // A timeout may have committed. Never announce success from an
+                // error, but reload the authoritative agenda for reconciliation.
+                if (mounted && widget.store.user?.id == actor) {
+                  unawaited(_loadScope('scheduled'));
+                }
+                rethrow;
+              }
+            },
+            onAccepted: (claim) {
+              if (current()) Navigator.of(screenContext).pop(claim);
+            },
+          ),
+        ),
+      );
+      if (result != null && current()) {
+        await _loadScope('scheduled');
+        if (!mounted || widget.store.user?.id != actor) return;
+        unawaited(_reloadPrivateAgenda());
+        unawaited(_loadAvailable());
+        _openWorkPanel(1);
+        toast(context, 'Reserva confirmada. Consulta Programados.');
+      }
+    } finally {
+      _openScheduledScreenOpen = false;
+      if (mounted) unawaited(_refreshOpenScheduledOffers());
+    }
+  }
+
   List<Map<String, dynamic>>? _privateAgenda;
   bool _agendaFailed = false;
   int _agendaRevision = 0;
@@ -5676,12 +5929,17 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     return RefreshIndicator(
       onRefresh: () async {
         if (showAgenda) unawaited(_reloadPrivateAgenda());
+        if (scope == 'scheduled') unawaited(_refreshOpenScheduledOffers());
         await _loadScope(scope);
       },
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(16),
         children: [
+          if (scope == 'scheduled' && _openScheduledOffersReady) ...[
+            GlassCard(child: _openScheduledOffersTile()),
+            const SizedBox(height: 12),
+          ],
           if (showAgenda && agencyCount > 0) ...[
             _BookingAgenda(
               key: const ValueKey('work-private-scheduled-assignments'),
