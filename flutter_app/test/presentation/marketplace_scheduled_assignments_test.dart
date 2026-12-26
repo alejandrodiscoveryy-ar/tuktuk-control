@@ -24,6 +24,76 @@ Map<String, dynamic> _mapped(String status) => {
 };
 
 void main() {
+  test('el reloj del servidor controla la espera del cierre privado', () {
+    const base = {
+      'eligible_at': '2099-01-01T10:01:00Z',
+      'server_now': '2099-01-01T10:00:00Z',
+    };
+    final waiting = MarketplaceScheduledManualFinishPolicy.fromMap({
+      ...base, 'allowed': false,
+    });
+    expect(waiting?.allowed, false);
+    expect(waiting?.wait, const Duration(minutes: 1));
+    expect(MarketplaceScheduledManualFinishPolicy.fromMap({
+      ...base, 'allowed': true,
+    }), isNull);
+    expect(MarketplaceScheduledManualFinishPolicy.fromMap({}), isNull);
+  });
+
+  testWidgets('en una reserva privada vuelve a consultar antes de habilitar Finalizar', (tester) async {
+    var checks = 0;
+    var opens = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Column(
+          children: [
+            const Text('Tocar claxon'),
+            MarketplaceScheduledManualFinishButton(
+              loadPolicy: () async {
+                checks++;
+                return MarketplaceScheduledManualFinishPolicy(
+                  allowed: checks > 1,
+                  wait: const Duration(seconds: 5),
+                );
+              },
+              onFinish: () => opens++,
+              busy: false,
+            ),
+          ],
+        ),
+      ),
+    ));
+    await tester.pump();
+    final action = find.widgetWithText(OutlinedButton, 'Finalizar carrera');
+    expect(tester.widget<OutlinedButton>(action).onPressed, isNull);
+    expect(tester.getTopLeft(action).dy, greaterThan(
+      tester.getTopLeft(find.text('Tocar claxon')).dy,
+    ));
+    expect(checks, 1);
+    await tester.pump(const Duration(seconds: 5));
+    expect(tester.widget<OutlinedButton>(action).onPressed, isNull);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(checks, 2);
+    expect(tester.widget<OutlinedButton>(action).onPressed, isNotNull);
+    await tester.tap(action);
+    expect(opens, 1);
+  });
+
+  testWidgets('un servidor sin reserva privada elegible no muestra el botón', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: MarketplaceScheduledManualFinishButton(
+          loadPolicy: () async => null,
+          onFinish: () => fail('No se debe intentar un cierre sin permiso'),
+          busy: false,
+        ),
+      ),
+    ));
+    await tester.pump();
+    expect(find.text('Finalizar carrera'), findsNothing);
+  });
+
   test('el AAB firmado activa las reservas privadas', () {
     final workflow = [
       File('../.github/workflows/flutter-android.yml'),
