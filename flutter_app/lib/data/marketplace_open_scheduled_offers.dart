@@ -219,10 +219,42 @@ class MarketplaceOpenScheduledOfferClaim {
 
 /// Markers are separate from the shared jobs API and from the availability
 /// of new offers. Invalid/missing markers preserve the former blocking rule.
-Map<String, DateTime> marketplaceOpenScheduledClaimMarkers(
+class MarketplaceOpenScheduledClaimMarker {
+  const MarketplaceOpenScheduledClaimMarker({
+    required this.assignmentId,
+    required this.pickupAt,
+    this.pickupLocal,
+    this.waypoints,
+  });
+
+  final String assignmentId;
+  final DateTime pickupAt;
+  final String? pickupLocal;
+  final List<MarketplaceMapPoint>? waypoints;
+}
+
+List<MarketplaceMapPoint>? _openScheduledWaypoints(Object? raw) {
+  if (raw is! List || raw.length > 20) return null;
+  final result = <MarketplaceMapPoint>[];
+  for (final value in raw) {
+    if (value is! Map) return null;
+    final label = _marketText(value['label']);
+    final lat = double.tryParse(value['lat']?.toString() ?? '');
+    final lon = double.tryParse(value['lon']?.toString() ?? '');
+    if (label == null || label.isEmpty || label.length > 240 ||
+        lat == null || !lat.isFinite || lat.abs() > 90 ||
+        lon == null || !lon.isFinite || lon.abs() > 180) {
+      return null;
+    }
+    result.add(MarketplaceMapPoint(label: label, lat: lat, lon: lon));
+  }
+  return List.unmodifiable(result);
+}
+
+Map<String, MarketplaceOpenScheduledClaimMarker> marketplaceOpenScheduledClaimMarkers(
   List<Map<String, dynamic>> rows, DateTime now,
 ) {
-  final result = <String, DateTime>{};
+  final result = <String, MarketplaceOpenScheduledClaimMarker>{};
   final inconsistent = <String>{};
   for (final row in rows) {
     final id = _marketText(row['job_id']);
@@ -230,16 +262,22 @@ Map<String, DateTime> marketplaceOpenScheduledClaimMarkers(
     final pickup = _openScheduledInstant(row['pickup_at']);
     if (id == null ||
         !_openScheduledUuid(id) ||
+        reservationId == null ||
         !_openScheduledUuid(reservationId) ||
         pickup == null ||
         !pickup.isAfter(now.toUtc())) {
       continue;
     }
     final previous = result[id];
-    if (previous != null && !previous.isAtSameMomentAs(pickup)) {
+    if (previous != null) {
       inconsistent.add(id);
     } else {
-      result[id] = pickup;
+      result[id] = MarketplaceOpenScheduledClaimMarker(
+        assignmentId: reservationId,
+        pickupAt: pickup,
+        pickupLocal: _openScheduledLocalLabel(row['pickup_local']),
+        waypoints: _openScheduledWaypoints(row['waypoints']),
+      );
     }
   }
   for (final id in inconsistent) {
@@ -250,7 +288,7 @@ Map<String, DateTime> marketplaceOpenScheduledClaimMarkers(
 
 bool marketplaceHasBlockingScheduledJobs({
   required List<MarketplaceJob> jobs,
-  required Map<String, DateTime> verifiedOpenClaims,
+  required Map<String, MarketplaceOpenScheduledClaimMarker> verifiedOpenClaims,
   required DateTime now,
 }) =>
     jobs.any((job) {
@@ -259,7 +297,7 @@ bool marketplaceHasBlockingScheduledJobs({
       return job.status != 'accepted' ||
           pickup == null ||
           marker == null ||
-          !marker.isAtSameMomentAs(pickup) ||
+          !marker.pickupAt.isAtSameMomentAs(pickup) ||
           !pickup.isAfter(now.toUtc());
     });
 
