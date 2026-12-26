@@ -56,3 +56,14 @@ jobs:
         working-directory: flutter_app
         run: |
           flutter build web --release --base-href /tuktuk/app/ --dart-define=TUKTUK_PRIVATE_RESERVATIONS_ENABLED=true --dart-define=TUKTUK_OPEN_SCHEDULED_OFFERS_ENABLED=true --dart-define=SUPABASE_URL=http://127.0.0.1:54321 --dart-define=SUPABASE_PUBLISHABLE_KEY=synthetic-fixture --no-tree-shake-icons
+          for rpc in \
+              driver_marketplace_open_scheduled_ready \
+              driver_list_marketplace_open_scheduled_offers \
+              driver_list_my_open_scheduled_reservations \
+              driver_claim_marketplace_open_scheduled_offer \
+              driver_marketplace_scheduled_assignments_ready \
+              driver_marketplace_scheduled_manual_finish_policy \
+              driver_finish_private_scheduled_job_with_rating; do
+            grep -Fq "$rpc" "build/web/main.dart.js"
+          done
+          echo "WEB_RESERVATION_GATES_ARTIFACT=OK"
