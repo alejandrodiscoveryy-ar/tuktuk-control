@@ -88,7 +88,40 @@ typedef ExternalUrlLauncher = Future<bool> Function(Uri uri);
 final marketplaceJobRefreshRequests = ValueNotifier<int>(0);
 final marketplaceJobPushPending = ValueNotifier<bool>(false);
 
+// Independent preview switch. The native app cannot opt in with a dart define.
+const marketplaceOpenScheduledOffersBuildEnabled = kIsWeb &&
+    bool.fromEnvironment('TUKTUK_OPEN_SCHEDULED_OFFERS_ENABLED', defaultValue: false);
+final marketplaceOpenScheduledRefreshRequests = ValueNotifier<int>(0);
+
+bool isOpenScheduledOfferPushKind(Object? kind) =>
+    kind == 'marketplace_scheduled_open_offer';
+
+String? openScheduledOfferIdFromPush(Map<String, dynamic> data, {DateTime? now}) {
+  if (!isOpenScheduledOfferPushKind(data['kind'])) return null;
+  if (data['claim_deadline'] != null) {
+    final deadline = DateTime.tryParse(data['claim_deadline'].toString());
+    if (deadline == null || !deadline.isAfter(now ?? DateTime.now())) return null;
+  }
+  return marketplaceJobIdFromPush({
+    'kind': 'marketplace_job_available',
+    'job_id': data['open_scheduled_offer_id'],
+  });
+}
+
+String? openScheduledOfferIdFromUrl(Uri uri) => openScheduledOfferIdFromPush({
+  'kind': uri.queryParameters['open_scheduled_offer_kind'],
+  'open_scheduled_offer_id': uri.queryParameters['open_scheduled_offer_id'],
+});
+
 void handleForegroundPushData(Map<String, dynamic> data) {
+  if (isOpenScheduledOfferPushKind(data['kind'])) {
+    // Refresh the independent booking list, never the immediate radar or GPS.
+    if (marketplaceOpenScheduledOffersBuildEnabled &&
+        openScheduledOfferIdFromPush(data) != null) {
+      marketplaceOpenScheduledRefreshRequests.value++;
+    }
+    return;
+  }
   // A cancellation invalidates the active trip, but is never a new offer.
   if (data['kind'] == 'marketplace_job_cancelled') {
     final id = marketplaceJobIdFromPush({...data, 'kind': 'marketplace_job_available'});
@@ -495,6 +528,18 @@ class PushNotificationService {
 
   Future<void> _showForegroundMessage(RemoteMessage message) async {
     handleForegroundPushData(message.data);
+    if (isOpenScheduledOfferPushKind(message.data['kind'])) {
+      final offerId = openScheduledOfferIdFromPush(message.data);
+      if (marketplaceOpenScheduledOffersBuildEnabled && offerId != null) {
+        showWebForegroundNotification(
+          title: 'Reserva programada disponible',
+          body: 'Abre Reservas disponibles en Trabajos.',
+          openScheduledOfferId: offerId,
+        );
+      }
+      // No shared immediate-job alert and no Android notification for this kind.
+      return;
+    }
     final title =
         message.notification?.title ?? message.data['title']?.toString();
     final body = message.notification?.body ?? message.data['body']?.toString();
