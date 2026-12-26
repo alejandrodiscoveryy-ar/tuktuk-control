@@ -1117,6 +1117,78 @@ class MarketplaceService {
         : const [];
   }
 
+  Future<bool> openScheduledOffersReady() async {
+    final user = _client.auth.currentUser?.id;
+    if (!marketplaceOpenScheduledOffersBuildEnabled || user == null) return false;
+    try {
+      final ready = await _client
+          .rpc('driver_marketplace_open_scheduled_ready')
+          .timeout(const Duration(seconds: 8));
+      return ready == true && _client.auth.currentUser?.id == user;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<List<MarketplaceOpenScheduledOffer>> openScheduledOffers() async {
+    final user = _client.auth.currentUser?.id;
+    if (!marketplaceOpenScheduledOffersBuildEnabled || user == null) {
+      throw StateError('Acceso a reservas disponibles no confirmado.');
+    }
+    final rows = await _list('driver_list_marketplace_open_scheduled_offers')
+        .timeout(const Duration(seconds: 12));
+    if (_client.auth.currentUser?.id != user) {
+      throw StateError('La sesión de conductor cambió.');
+    }
+    return rows.map(MarketplaceOpenScheduledOffer.fromMap)
+        .whereType<MarketplaceOpenScheduledOffer>()
+        .toList();
+  }
+
+  Future<Map<String, DateTime>> myOpenScheduledClaimMarkers() async {
+    final user = _client.auth.currentUser?.id;
+    if (!marketplaceOpenScheduledOffersBuildEnabled || user == null) {
+      return const {};
+    }
+    // This read is intentionally independent from the new-offer readiness
+    // flag: existing accepted bookings must still obey their departure time.
+    final rows = await _list('driver_list_my_open_scheduled_reservations')
+        .timeout(const Duration(seconds: 8));
+    if (_client.auth.currentUser?.id != user) return const {};
+    return marketplaceOpenScheduledClaimMarkers(rows, DateTime.now());
+  }
+
+  Future<MarketplaceOpenScheduledOfferClaim> claimOpenScheduledOffer(
+    String offerId,
+    String vehicleId,
+  ) async {
+    final user = _client.auth.currentUser?.id;
+    if (!marketplaceOpenScheduledOffersBuildEnabled ||
+        user == null ||
+        vehicleId.isEmpty ||
+        !_openScheduledUuid(offerId) ||
+        !await openScheduledOffersReady() ||
+        _client.auth.currentUser?.id != user) {
+      throw StateError('La sesión o el vehículo ya no están autorizados.');
+    }
+    final operationKey = marketplaceOpenScheduledClaimKey(
+      driverId: user, offerId: offerId, vehicleId: vehicleId,
+    );
+    final value = await _one('driver_claim_marketplace_open_scheduled_offer', {
+      'p_offer_id': offerId,
+      'p_vehicle_id': vehicleId,
+      'p_idempotency_key': operationKey,
+    }).timeout(const Duration(seconds: 20));
+    if (_client.auth.currentUser?.id != user) {
+      throw StateError('La sesión de conductor cambió.');
+    }
+    final result = MarketplaceOpenScheduledOfferClaim.fromMap(value, offerId);
+    if (result == null) {
+      throw StateError('No se confirmó la reserva programada.');
+    }
+    return result;
+  }
+
   Future<bool> scheduledAssignmentsReady() async {
     final user = _client.auth.currentUser?.id;
     if (user == null) return false;
