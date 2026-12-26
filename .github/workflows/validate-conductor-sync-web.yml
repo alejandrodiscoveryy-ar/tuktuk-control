@@ -116,6 +116,7 @@ jobs:
           flutter test test/presentation/marketplace_records_read_only_test.dart
           flutter test test/presentation/marketplace_more_layout_test.dart test/presentation/conductor_play_update_card_test.dart
           flutter test test/presentation/marketplace_jobs_refresh_test.dart
+          flutter test --dart-define=TUKTUK_PRIVATE_RESERVATIONS_ENABLED=true --plain-name 'private scheduled finish requires confirmation before rating' test/presentation/marketplace_jobs_refresh_test.dart
           flutter test test/presentation/marketplace_scheduled_assignments_test.dart
           flutter test test/domain/marketplace_map_visual_style_test.dart
           flutter test test/presentation/marketplace_map_offer_price_pins_contract_test.dart

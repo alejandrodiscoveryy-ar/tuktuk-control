@@ -68,6 +68,9 @@ class _Store extends Fake implements RecordStore {
   );
 
   @override
+  bool get conductorAgencyAccessAllowed => signedIn;
+
+  @override
   VehicleProfile? get activeVehicle => null;
 
   @override
@@ -93,6 +96,9 @@ class _JobsService extends MarketplaceService {
   int advanceCalls = 0;
   int finishCalls = 0;
   int ratingCalls = 0;
+  int privateFinishCalls = 0;
+  bool? privateFinishConfirmed;
+  MarketplaceScheduledManualFinishPolicy? privateFinishPolicy;
   bool failRating = false;
   final ratingKeys = <String>[];
   final ratedJobs = <String>{};
@@ -244,6 +250,35 @@ class _JobsService extends MarketplaceService {
       'final_price': 100,
       'currency': 'CUP',
     });
+  }
+
+  @override
+  Future<MarketplaceScheduledManualFinishPolicy?> scheduledManualFinishPolicy(
+    String jobId,
+  ) async => privateFinishPolicy;
+
+  @override
+  Future<void> finishPrivateScheduledWithRating({
+    required String jobId,
+    required int stars,
+    required String idempotencyKey,
+    required bool confirmedCompleted,
+    String? internalNote,
+  }) async {
+    privateFinishCalls++;
+    privateFinishConfirmed = confirmedCompleted;
+    expect(confirmedCompleted, isTrue);
+    expect(stars, 5);
+    history = [
+      MarketplaceJob.fromMap({
+        'job_id': jobId,
+        'status': 'settled',
+        'is_test': false,
+        'assigned_vehicle_id': 'assigned-vehicle',
+        'final_price': 100,
+      }),
+    ];
+    active = active.where((job) => job.id != jobId).toList();
   }
 
   @override
@@ -1018,6 +1053,62 @@ void main() {
       expect(find.text('Tocar claxon'), findsOneWidget);
     },
   );
+
+  testWidgets('private scheduled finish requires confirmation before rating', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    service.active = [
+      MarketplaceJob.fromMap({
+        'job_id': offer.id,
+        'status': 'en_route',
+        'next_driver_action': 'mark_pickup',
+        'scheduled_for': '2026-12-01T21:30:00Z',
+        'service_code': 'passenger',
+        'origin_text': 'Origen de prueba',
+        'destination_text': 'Destino de prueba',
+        'final_price': 100,
+        'currency': 'CUP',
+      }),
+    ];
+    service.privateFinishPolicy = const MarketplaceScheduledManualFinishPolicy(
+      allowed: true,
+      wait: Duration.zero,
+    );
+
+    await open(tester);
+    expect(find.text('Tocar claxon'), findsOneWidget);
+    final finish = find.byKey(const ValueKey('work-map-private-manual-finish'));
+    await tester.ensureVisible(finish);
+    await tester.tap(finish);
+    await pumpJobs(tester);
+
+    final submit = find.byKey(const ValueKey('marketplace-submit-customer-rating'));
+    final confirmation = find.byKey(
+      const ValueKey('confirm-private-scheduled-completed'),
+    );
+    expect(confirmation, findsOneWidget);
+    expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+    expect(service.privateFinishCalls, 0);
+    await tester.ensureVisible(confirmation);
+    await tester.tap(confirmation);
+    await tester.pump();
+    final stars = find.byTooltip('5 estrellas');
+    await tester.ensureVisible(stars);
+    await tester.tap(stars);
+    await tester.pump();
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await pumpJobs(tester);
+
+    expect(service.privateFinishCalls, 1);
+    expect(service.privateFinishConfirmed, isTrue);
+    expect(service.ratingCalls, 0);
+    expect(service.advanceCalls, 0);
+    expect(service.finishCalls, 0);
+    expect(store.incomes[offer.id], 'assigned-vehicle');
+  }, skip: !const bool.fromEnvironment('TUKTUK_PRIVATE_RESERVATIONS_ENABLED'));
 
   testWidgets('legacy pickup remains finishable without extra visual steps', (
     tester,

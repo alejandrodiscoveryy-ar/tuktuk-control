@@ -2471,14 +2471,18 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     }
   }
 
-  Future<void> _showCustomerRatingSurvey(String jobId,
-      {bool forFinishing = false}) async {
+  Future<void> _showCustomerRatingSurvey(
+    String jobId, {
+    bool forFinishing = false,
+    bool manualScheduledFinish = false,
+  }) async {
     final noteController = TextEditingController();
     final requestUserId = widget.store.user?.id;
     ModalRoute<void>? ratingRoute;
 
     var stars = 0;
     var sending = false;
+    var confirmedCompleted = false;
     String? error;
 
     try {
@@ -2492,6 +2496,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
           return StatefulBuilder(
             builder: (context, setSheetState) {
               Future<void> submit() async {
+                if (manualScheduledFinish && !confirmedCompleted) return;
                 if (stars < 1 || stars > 5) {
                   setSheetState(
                     () => error = 'Selecciona entre 1 y 5 estrellas.',
@@ -2507,15 +2512,26 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
                 try {
                   if (widget.store.user?.id != requestUserId) return;
                   final note = noteController.text.trim();
-                  final ratingAction = 'rating:${jsonEncode([stars, note])}';
+                  final kind = manualScheduledFinish ? 'manual-finish' : 'rating';
+                  final ratingAction = '$kind:${jsonEncode([stars, note])}';
                   final idempotencyKey = _operationKey(jobId, ratingAction);
 
-                  await _service.rateCustomer(
-                    jobId: jobId,
-                    stars: stars,
-                    internalNote: note.isEmpty ? null : note,
-                    idempotencyKey: idempotencyKey,
-                  );
+                  if (manualScheduledFinish) {
+                    await _service.finishPrivateScheduledWithRating(
+                      jobId: jobId,
+                      stars: stars,
+                      internalNote: note.isEmpty ? null : note,
+                      idempotencyKey: idempotencyKey,
+                      confirmedCompleted: confirmedCompleted,
+                    );
+                  } else {
+                    await _service.rateCustomer(
+                      jobId: jobId,
+                      stars: stars,
+                      internalNote: note.isEmpty ? null : note,
+                      idempotencyKey: idempotencyKey,
+                    );
+                  }
 
                   if (mounted && widget.store.user?.id == requestUserId) {
                     setState(() => _ratedHistoryJobs.add(jobId));
@@ -2571,6 +2587,20 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
                                   fontSize: 12, color: Color(0xFF98F7DE)),
                             ),
                           ),
+                        if (manualScheduledFinish)
+                          CheckboxListTile(
+                            contentPadding: EdgeInsets.zero,
+                            key: const ValueKey('confirm-private-scheduled-completed'),
+                            value: confirmedCompleted,
+                            onChanged: sending
+                                ? null
+                                : (value) => setSheetState(
+                                      () => confirmedCompleted = value == true,
+                                    ),
+                            title: const Text(
+                              'Ya recogí al cliente, lo llevé al destino y la carrera terminó.',
+                            ),
+                          ),
                         const SizedBox(height: 18),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -2623,7 +2653,11 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
                         ],
                         const SizedBox(height: 16),
                         FilledButton.icon(
-                          onPressed: sending ? null : submit,
+                          key: const ValueKey('marketplace-submit-customer-rating'),
+                          onPressed:
+                              sending || (manualScheduledFinish && !confirmedCompleted)
+                                  ? null
+                                  : submit,
                           icon: sending
                               ? const SizedBox(
                                   width: 18,
@@ -2665,6 +2699,60 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
       setState(
         () => _incomeError = widget.store.marketplaceIncomeReconciliationError,
       );
+    }
+  }
+
+  Widget? _manualFinishAction(MarketplaceJob? job) {
+    final userId = widget.store.user?.id;
+    if (!_marketplacePrivateReservationsEnabled ||
+        !widget.store.conductorAgencyAccessAllowed ||
+        userId == null ||
+        job == null ||
+        job.scheduledFor == null ||
+        (job.status != 'accepted' && job.status != 'en_route')) {
+      return null;
+    }
+    return MarketplaceScheduledManualFinishButton(
+      key: ValueKey('private-finish:$userId:${job.id}:${job.status}'),
+      busy: _busyJobId != null || _autoEnRouteInFlight.contains(job.id),
+      loadPolicy: () => _service.scheduledManualFinishPolicy(job.id),
+      onFinish: () => unawaited(_finishPrivateScheduled(job)),
+    );
+  }
+
+  Future<void> _finishPrivateScheduled(MarketplaceJob job) async {
+    final userId = widget.store.user?.id;
+    if (userId == null || _busyJobId != null ||
+        _autoEnRouteInFlight.contains(job.id)) {
+      return;
+    }
+    setState(() => _busyJobId = job.id);
+    try {
+      final policy = await _service.scheduledManualFinishPolicy(job.id);
+      if (!mounted || widget.store.user?.id != userId) return;
+      if (policy?.allowed != true) {
+        toast(context, 'Todavía no está disponible el cierre manual.');
+        return;
+      }
+      await _showCustomerRatingSurvey(
+        job.id,
+        forFinishing: true,
+        manualScheduledFinish: true,
+      );
+      _ratingsLoaded = false;
+      if (mounted && widget.store.user?.id == userId) {
+        await _refreshAfterJobMutation();
+        if (mounted && _active.isEmpty && _workPanelIndex == 0) {
+          setState(() => _workPanelIndex = -1);
+        }
+        await _refreshIncome();
+      }
+    } catch (_) {
+      if (mounted && widget.store.user?.id == userId) {
+        toast(context, 'No pudimos verificar el cierre. Actualiza Trabajos antes de reintentar.');
+      }
+    } finally {
+      if (mounted) setState(() => _busyJobId = null);
     }
   }
 
@@ -4674,6 +4762,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
                 active.nextAction == 'start_en_route') ||
             (active.status == 'en_route' &&
                 active.nextAction == 'mark_pickup'));
+    final manualFinishAction = _manualFinishAction(active);
     final canCancel = active != null && _marketplaceJobCanDriverCancel(active);
     final busy = active != null &&
         (_busyJobId == active.id || _autoEnRouteInFlight.contains(active.id));
@@ -5050,6 +5139,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
                                 ),
                                 const SizedBox(height: 8),
                               ],
+                              if (manualFinishAction != null) manualFinishAction,
                               SizedBox(
                                 width: double.infinity,
                                 height: 48,
@@ -5761,6 +5851,9 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
                     busy: _busyJobId == job.id ||
                         _autoEnRouteInFlight.contains(job.id),
                     showMap: scope == 'active',
+                    manualFinishAction: scope == 'active'
+                        ? _manualFinishAction(job)
+                        : null,
                     onContact:
                         scope == 'history' ? null : () => _contactJob(job),
                     onAdvance: scope == 'active' &&
