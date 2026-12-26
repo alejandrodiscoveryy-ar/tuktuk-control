@@ -6042,7 +6042,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
                     agencyReservation: reservation != null || openMarker != null,
                     scheduledWaypoints: completeItinerary ? waypoints : null,
                     incompleteItinerary: openMarker != null && !completeItinerary,
-                    onPreview: openMarker == null || (completeItinerary && waypoints?.isEmpty == true)
+                    onPreview: openMarker == null || (completeItinerary && waypoints.isEmpty)
                         ? _confirmedReservationMap(reservation) : null,
                     job: job,
                     scope: scope,
