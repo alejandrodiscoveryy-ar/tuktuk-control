@@ -5,6 +5,8 @@ import 'package:control_tuk_tuk/services/push_notification_service.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show User;
+import 'package:intl/date_symbol_data_local.dart';
 
 const offerId = '10000000-0000-4000-8000-000000000001';
 const otherId = '10000000-0000-4000-8000-000000000002';
@@ -65,6 +67,98 @@ MarketplaceOpenScheduledOfferClaim claim({String id = offerId}) =>
     MarketplaceOpenScheduledOfferClaim(
       offerId: id, assignmentId: assignmentId, jobId: jobId, repeated: false,
     );
+
+class _EntryStore extends Fake implements RecordStore {
+  @override
+  User? get user => const User(
+    id: 'fixture-driver', appMetadata: {}, userMetadata: {},
+    aud: 'authenticated', createdAt: '2026-01-01',
+  );
+  @override
+  bool get conductorAgencyAccessAllowed => true;
+  @override
+  VehicleProfile? get activeVehicle => null;
+  @override
+  String? get marketplaceIncomeReconciliationError => null;
+  @override
+  Future<void> reconcileMarketplaceIncomes(MarketplaceService service) async {}
+}
+
+class _EntryService extends Fake implements MarketplaceService {
+  int listReads = 0;
+  int claimCalls = 0;
+  int markerReads = 0;
+  bool claimed = false;
+
+  @override
+  Future<MarketplaceOnboarding> onboarding() async =>
+      MarketplaceOnboarding.fromMap({
+        'driver_profile_exists': true,
+        'driver_status': 'active',
+        'display_name': 'Conductor fixture',
+        'phone': '+5350000000',
+        'driver_photo_asset_id': 'fixture-no-asset',
+        'vehicles': [{
+          'vehicle_id': 'vehicle-synthetic',
+          'name': 'Triciclo fixture',
+          'category_code': 'tricycle',
+          'services': ['passenger'],
+          'passenger_capacity': 6,
+          'marketplace_status': 'active',
+          'onboarding_complete': true,
+          'is_active': true,
+          'is_available': false,
+          'accepting_jobs': false,
+        }],
+      });
+
+  @override
+  Future<MarketplaceWorkAccess> access(String vehicleId) async =>
+      MarketplaceWorkAccess.fromMap({
+        'onboarding_complete': true, 'driver_active': true,
+        'suite_active': true, 'vehicle_available': false,
+        'can_accept_new_job': false, 'trial_active': true,
+        'next_billing_mode': 'trial_free',
+      });
+
+  @override
+  Future<double> walletDebtCup() async => 0;
+
+  @override
+  Future<List<MarketplaceJob>> jobs(String scope) async =>
+      scope == 'scheduled' && claimed ? [job()] : [];
+
+  @override
+  Future<List<MarketplaceAvailableJob>> available(String vehicleId) async => [];
+
+  @override
+  Future<bool> openScheduledOffersReady() async => true;
+
+  @override
+  Future<List<MarketplaceOpenScheduledOffer>> openScheduledOffers() async {
+    listReads++;
+    return claimed ? [] : [offer(), offer()];
+  }
+
+  @override
+  Future<MarketplaceOpenScheduledOfferClaim> claimOpenScheduledOffer(
+    String offerId, String vehicleId,
+  ) async {
+    expect(offerId, idForFixture);
+    expect(vehicleId, 'vehicle-synthetic');
+    claimCalls++;
+    claimed = true;
+    return claim();
+  }
+
+  @override
+  Future<Map<String, DateTime>> myOpenScheduledClaimMarkers() async {
+    markerReads++;
+    return claimed ? {jobId: pickup} : {};
+  }
+}
+
+const idForFixture = offerId;
 
 void main() {
   test('la compilación sin Web y define nunca expone reservas abiertas', () {
@@ -240,6 +334,43 @@ void main() {
     expect(find.text('Aceptar reserva'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets('Web real: Trabajos → menú → reserva disponible → Programados',
+      (tester) async {
+    await initializeDateFormatting('es');
+    final service = _EntryService();
+    tester.view.physicalSize = const Size(412, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    // No Supabase initialization or network client; every marketplace read is
+    // a fake. Any optional map/auth lookup remains unavailable and fail-closed.
+    await tester.pumpWidget(MaterialApp(home: MarketplaceJobsScreen(
+      store: _EntryStore(), service: service,
+    )));
+    await tester.pumpAndSettle();
+    expect(service.listReads, greaterThan(0));
+    expect(find.byKey(const ValueKey('open-scheduled-badge')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('work-map-open-menu')));
+    await tester.pumpAndSettle();
+    final entry = find.byKey(const ValueKey('open-scheduled-offers-entry'));
+    await tester.ensureVisible(entry);
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+    expect(find.text('Reservas disponibles'), findsWidgets);
+    expect(find.text('2500 CUP'), findsOneWidget);
+    final accept = find.byKey(const ValueKey('open-scheduled-accept-$offerId'));
+    await tester.ensureVisible(accept);
+    await tester.tap(accept);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('open-scheduled-confirm')));
+    await tester.pumpAndSettle();
+    expect(service.claimCalls, 1);
+    expect(service.markerReads, greaterThan(0));
+    expect(find.text('Programados'), findsWidgets);
+    expect(find.byKey(const ValueKey('open-scheduled-accept-$offerId')), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  }, skip: !marketplaceOpenScheduledOffersBuildEnabled);
 
   testWidgets('cambio de acceso mientras confirma no muta', (tester) async {
     var allowed = true;
