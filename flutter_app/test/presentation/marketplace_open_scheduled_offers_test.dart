@@ -5,7 +5,10 @@ import 'package:control_tuk_tuk/services/push_notification_service.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' show User;
+import 'package:supabase_flutter/supabase_flutter.dart'
+    show User, Supabase, FlutterAuthClientOptions, EmptyLocalStorage;
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
 const offerId = '10000000-0000-4000-8000-000000000001';
@@ -162,6 +165,32 @@ class _EntryService extends Fake implements MarketplaceService {
 const idForFixture = offerId;
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    if (!marketplaceOpenScheduledOffersBuildEnabled) return;
+    await initializeDateFormatting('es');
+    // Core Work also reads the community and optional visual configuration
+    // through Supabase.instance. A synthetic authenticated store alone does
+    // not initialize that singleton. MockClient rejects ALL network access.
+    await Supabase.initialize(
+      url: 'http://127.0.0.1:54321',
+      publishableKey: 'test-only',
+      authOptions: const FlutterAuthClientOptions(
+        autoRefreshToken: false,
+        detectSessionInUri: false,
+        localStorage: EmptyLocalStorage(),
+      ),
+      httpClient: MockClient((request) async =>
+        http.Response('{"message":"fixture offline"}', 503,
+          headers: {'content-type': 'application/json'})),
+    );
+  });
+  tearDownAll(() async {
+    if (marketplaceOpenScheduledOffersBuildEnabled) {
+      await Supabase.instance.dispose();
+    }
+  });
+
   test('la compilación sin Web y define nunca expone reservas abiertas', () {
     expect(marketplaceOpenScheduledOffersBuildEnabled,
       kIsWeb && const bool.fromEnvironment('TUKTUK_OPEN_SCHEDULED_OFFERS_ENABLED'));
@@ -355,14 +384,13 @@ void main() {
     try {
     // ignore: avoid_print
     print('WORK FIXTURE begin');
-    await initializeDateFormatting('es');
     final service = _EntryService();
     tester.view.physicalSize = const Size(412, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    // No Supabase initialization or network client; every marketplace read is
-    // a fake. Any optional map/auth lookup remains unavailable and fail-closed.
+    // All marketplace reads are fakes; optional map/community requests use
+    // the mock offline Supabase singleton, never a real service.
     Future<void> pumpWork() async {
       for (var i = 0; i < 20; i++) {
         await tester.pump(const Duration(milliseconds: 50));
