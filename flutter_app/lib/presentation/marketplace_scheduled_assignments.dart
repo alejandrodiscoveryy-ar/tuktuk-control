@@ -7,6 +7,120 @@ const _marketplacePrivateReservationsEnabled = bool.fromEnvironment(
 
 /// This screen reads only the signed-in driver's private reservations. It is
 /// loaded on demand, separate from the live jobs poller and the GPS lifecycle.
+class MarketplaceScheduledManualFinishPolicy {
+  const MarketplaceScheduledManualFinishPolicy({
+    required this.allowed,
+    required this.wait,
+  });
+
+  final bool allowed;
+
+  /// Difference derived from the server's own timestamps, not the phone clock.
+  final Duration wait;
+
+  static MarketplaceScheduledManualFinishPolicy? fromMap(
+    Map<String, dynamic> map,
+  ) {
+    final eligibleAt = _marketDate(map['eligible_at']);
+    final serverNow = _marketDate(map['server_now']);
+    if (eligibleAt == null || serverNow == null || map['allowed'] is! bool) {
+      return null;
+    }
+    final wait = eligibleAt.difference(serverNow);
+    if (map['allowed'] == true) {
+      if (wait > Duration.zero) return null;
+      return const MarketplaceScheduledManualFinishPolicy(
+        allowed: true,
+        wait: Duration.zero,
+      );
+    }
+    if (wait <= Duration.zero) return null;
+    return MarketplaceScheduledManualFinishPolicy(allowed: false, wait: wait);
+  }
+}
+
+/// This action does not change pickup or GPS history. The backend decides
+/// whether the assigned driver can explicitly attest to a completed ride.
+class MarketplaceScheduledManualFinishButton extends StatefulWidget {
+  const MarketplaceScheduledManualFinishButton({
+    required this.loadPolicy,
+    required this.onFinish,
+    required this.busy,
+    super.key,
+  });
+
+  final Future<MarketplaceScheduledManualFinishPolicy?> Function() loadPolicy;
+  final VoidCallback onFinish;
+  final bool busy;
+
+  @override
+  State<MarketplaceScheduledManualFinishButton> createState() =>
+      _MarketplaceScheduledManualFinishButtonState();
+}
+
+class _MarketplaceScheduledManualFinishButtonState
+    extends State<MarketplaceScheduledManualFinishButton> {
+  Timer? _eligibilityTimer;
+  MarketplaceScheduledManualFinishPolicy? _policy;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_refresh());
+  }
+
+  Future<void> _refresh() async {
+    MarketplaceScheduledManualFinishPolicy? policy;
+    try {
+      policy = await widget.loadPolicy();
+    } catch (_) {
+      // Missing deployment, unavailable route or uncertain access: fail closed.
+    }
+    if (!mounted) return;
+    setState(() => _policy = policy);
+    _eligibilityTimer?.cancel();
+    if (policy != null && !policy.allowed) {
+      // Re-confirm server eligibility after the expected time, even if the
+      // phone clock was changed. Cap delayed refresh for suspended web tabs.
+      final delay = policy.wait > const Duration(hours: 1)
+          ? const Duration(hours: 1)
+          : policy.wait + const Duration(seconds: 1);
+      _eligibilityTimer = Timer(delay, () => unawaited(_refresh()));
+    }
+  }
+
+  @override
+  void dispose() {
+    _eligibilityTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final policy = _policy;
+    if (policy == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          OutlinedButton.icon(
+            key: const ValueKey('work-map-private-manual-finish'),
+            onPressed: policy.allowed && !widget.busy ? widget.onFinish : null,
+            icon: const Icon(Icons.check_circle_outline_rounded),
+            label: const Text('Finalizar carrera'),
+          ),
+          if (!policy.allowed)
+            Text(
+              'Disponible al terminar el tiempo previsto de la reserva.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class MarketplaceScheduledAssignmentsScreen extends StatefulWidget {
   const MarketplaceScheduledAssignmentsScreen({
     super.key,
