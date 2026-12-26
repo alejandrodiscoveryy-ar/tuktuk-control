@@ -5576,7 +5576,9 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
   Future<void> _refreshOpenScheduledClaimMarkers(String? actor) async {
     // A failed read leaves the existing fail-closed rule for all scheduled jobs.
     if (!marketplaceOpenScheduledOffersBuildEnabled || actor == null ||
-        _scheduled.isEmpty || widget.store.user?.id != actor) return;
+        _scheduled.isEmpty || widget.store.user?.id != actor) {
+      return;
+    }
     try {
       final claims = await _service.myOpenScheduledClaimMarkers();
       if (!mounted || widget.store.user?.id != actor) return;
@@ -5616,7 +5618,9 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
   Future<void> _refreshOpenScheduledOffers() async {
     if (!marketplaceOpenScheduledOffersBuildEnabled || !mounted ||
         !widget.isVisible || _openScheduledRefreshing ||
-        _openScheduledScreenOpen) return;
+        _openScheduledScreenOpen) {
+      return;
+    }
     final actor = widget.store.user?.id;
     if (actor == null || !widget.store.conductorAgencyAccessAllowed) {
       if (_openScheduledApprovedUser != null || _openScheduledOffers.isNotEmpty) {
@@ -5665,11 +5669,15 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     if (id == null || !_openScheduledOffersReady ||
         _openScheduledScreenOpen || _privateReservationScreenOpen ||
         _selectedVehicleId == null ||
-        _workOnboardingUserId != widget.store.user?.id) return;
+        _workOnboardingUserId != widget.store.user?.id) {
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_openScheduledOffersReady ||
           _openScheduledScreenOpen || _privateReservationScreenOpen ||
-          _openScheduledOfferPushId.value != id) return;
+          _openScheduledOfferPushId.value != id) {
+        return;
+      }
       unawaited(_openAvailableScheduledOffers(targetId: id));
     });
   }
@@ -5695,7 +5703,9 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
 
   Future<void> _openAvailableScheduledOffers({String? targetId}) async {
     if (!_openScheduledOffersReady || _openScheduledScreenOpen ||
-        _privateReservationScreenOpen) return;
+        _privateReservationScreenOpen) {
+      return;
+    }
     final actor = widget.store.user?.id;
     final vehicle = _vehicleById(_selectedVehicleId);
     bool current() => mounted && _openScheduledOffersReady &&
@@ -5704,7 +5714,8 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     _openScheduledScreenOpen = true;
     MarketplaceOpenScheduledOfferClaim? result;
     try {
-      if (!await _service.openScheduledOffersReady() || !current()) return;
+      if (!await _service.openScheduledOffersReady()) return;
+      if (!mounted || !current()) return;
       if (_workDrawerOpen && mounted) setState(() => _workDrawerOpen = false);
       if (targetId != null && _openScheduledOfferPushId.value == targetId) {
         _openScheduledOfferPushId.value = null;
@@ -5885,7 +5896,9 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
 
   Future<void> _openPrivateReservations({String? targetId, bool confirmedOnly = false}) async {
     if (_privateReservationScreenOpen || _openScheduledScreenOpen ||
-        !_privateReservationsReady) return;
+        !_privateReservationsReady) {
+      return;
+    }
     _privateReservationScreenOpen = true;
     try {
       if (!await _verifyPrivateReservationAccess(openPending: false) || !mounted) {
