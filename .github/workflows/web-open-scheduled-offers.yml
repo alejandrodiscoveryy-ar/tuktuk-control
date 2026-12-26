@@ -52,6 +52,7 @@ jobs:
           CHROME_EXECUTABLE: /usr/bin/google-chrome
         run: flutter test --reporter expanded --platform chrome --dart-define=TUKTUK_OPEN_SCHEDULED_OFFERS_ENABLED=true test/presentation/marketplace_open_scheduled_offers_test.dart
       - name: Compile isolated Web with opt-in gate (no deploy, no APK)
+        if: ${{ !cancelled() }}
         working-directory: flutter_app
         run: |
           flutter build web --release --base-href /tuktuk/app/ --dart-define=TUKTUK_PRIVATE_RESERVATIONS_ENABLED=true --dart-define=TUKTUK_OPEN_SCHEDULED_OFFERS_ENABLED=true --dart-define=SUPABASE_URL=http://127.0.0.1:54321 --dart-define=SUPABASE_PUBLISHABLE_KEY=synthetic-fixture --no-tree-shake-icons
