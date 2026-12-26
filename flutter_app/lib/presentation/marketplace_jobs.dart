@@ -4750,6 +4750,37 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     );
   }
 
+  Widget _activeRideDetailsLayout({
+    required bool scrollInCard,
+    required List<Widget> children,
+  }) {
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    );
+    if (scrollInCard) return content;
+    return Flexible(
+      fit: FlexFit.loose,
+      child: SingleChildScrollView(primary: false, child: content),
+    );
+  }
+
+  Widget _activeRideCardLayout({
+    required bool scrollAll,
+    required List<Widget> children,
+  }) {
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    );
+    // Make the entire card scroll when the extra private action is present,
+    // so the button never clips on short screens or with larger text.
+    return scrollAll
+        ? SingleChildScrollView(primary: false, child: content)
+        : content;
+  }
+
   Widget _buildWorkMapHome(BuildContext context) {
     final vehicle = _vehicleById(_selectedVehicleId);
     final valid = _vehicleReadyForWork(vehicle);
@@ -4944,9 +4975,8 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
                               width: 1.1,
                             ),
                           ),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                          child: _activeRideCardLayout(
+                            scrollAll: manualFinishAction != null,
                             children: [
                               Row(
                                 children: [
@@ -5001,99 +5031,92 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
                                 method: active.ridePaymentMethod,
                               ),
                               const Divider(height: 16),
-                              Flexible(
-                                fit: FlexFit.loose,
-                                child: SingleChildScrollView(
-                                  primary: false,
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      _WorkMapLocationRow(
-                                        pickup: true,
-                                        address: active.originText ??
-                                            'Sin dirección',
-                                        expanded: _workRideDetailsExpanded,
-                                      ),
-                                      const SizedBox(height: 6),
-                                      _WorkMapLocationRow(
-                                        pickup: false,
-                                        address: active.destinationText ??
-                                            'Sin dirección',
-                                        expanded: _workRideDetailsExpanded,
-                                      ),
-                                      if (_workRideDetailsExpanded)
-                                        _CustomerServiceSpecifications(
-                                          notes: active.customerNotes,
-                                          passengers: active.passengerCount,
-                                          weight: active.cargoWeightKg,
-                                          volume: active.cargoVolumeM3,
-                                          length: active.cargoLengthCm,
-                                          width: active.cargoWidthCm,
-                                          height: active.cargoHeightCm,
-                                          bodyType: active.requiredBodyType,
-                                          loadHelp: active.loadHelp,
-                                          unloadHelp: active.unloadHelp,
-                                          urgent: active.urgent,
-                                          stopCount: active.stopCount,
-                                        ),
-                                      TextButton.icon(
-                                        key: const ValueKey(
-                                          'work-map-toggle-details',
-                                        ),
-                                        onPressed: () => setState(
-                                          () => _workRideDetailsExpanded =
-                                              !_workRideDetailsExpanded,
-                                        ),
-                                        icon: Icon(
-                                          _workRideDetailsExpanded
-                                              ? Icons.expand_less_rounded
-                                              : Icons.expand_more_rounded,
-                                        ),
-                                        label: Text(
-                                          _workRideDetailsExpanded
-                                              ? 'Ocultar detalles'
-                                              : active.customerNotes?.trim().isNotEmpty == true
-                                                  ? 'Ver detalles y notas del cliente'
-                                                  : 'Ver detalles de la ruta',
-                                        ),
-                                        style: TextButton.styleFrom(
-                                          foregroundColor: const Color(
-                                            0xFF98F7DE,
-                                          ),
-                                          alignment: Alignment.centerLeft,
-                                          visualDensity: VisualDensity.compact,
-                                        ),
-                                      ),
-                                      if (_workRideDetailsExpanded && canCancel)
-                                        Align(
-                                          alignment: Alignment.centerRight,
-                                          child: TextButton.icon(
-                                            key: const ValueKey(
-                                              'work-map-cancel-job',
-                                            ),
-                                            onPressed: busy
-                                                ? null
-                                                : () => unawaited(
-                                                      _cancelJob(active),
-                                                    ),
-                                            icon: const Icon(
-                                              Icons.cancel_outlined,
-                                              size: 18,
-                                            ),
-                                            label: const Text(
-                                              'Cancelar servicio',
-                                            ),
-                                            style: TextButton.styleFrom(
-                                              foregroundColor: const Color(
-                                                0xFFCFDEE6,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                    ],
+                              _activeRideDetailsLayout(
+                                scrollInCard: manualFinishAction != null,
+                                children: [
+                                _WorkMapLocationRow(
+                                  pickup: true,
+                                  address: active.originText ??
+                                      'Sin dirección',
+                                  expanded: _workRideDetailsExpanded,
+                                ),
+                                const SizedBox(height: 6),
+                                _WorkMapLocationRow(
+                                  pickup: false,
+                                  address: active.destinationText ??
+                                      'Sin dirección',
+                                  expanded: _workRideDetailsExpanded,
+                                ),
+                                if (_workRideDetailsExpanded)
+                                  _CustomerServiceSpecifications(
+                                    notes: active.customerNotes,
+                                    passengers: active.passengerCount,
+                                    weight: active.cargoWeightKg,
+                                    volume: active.cargoVolumeM3,
+                                    length: active.cargoLengthCm,
+                                    width: active.cargoWidthCm,
+                                    height: active.cargoHeightCm,
+                                    bodyType: active.requiredBodyType,
+                                    loadHelp: active.loadHelp,
+                                    unloadHelp: active.unloadHelp,
+                                    urgent: active.urgent,
+                                    stopCount: active.stopCount,
+                                  ),
+                                TextButton.icon(
+                                  key: const ValueKey(
+                                    'work-map-toggle-details',
+                                  ),
+                                  onPressed: () => setState(
+                                    () => _workRideDetailsExpanded =
+                                        !_workRideDetailsExpanded,
+                                  ),
+                                  icon: Icon(
+                                    _workRideDetailsExpanded
+                                        ? Icons.expand_less_rounded
+                                        : Icons.expand_more_rounded,
+                                  ),
+                                  label: Text(
+                                    _workRideDetailsExpanded
+                                        ? 'Ocultar detalles'
+                                        : active.customerNotes?.trim().isNotEmpty == true
+                                            ? 'Ver detalles y notas del cliente'
+                                            : 'Ver detalles de la ruta',
+                                  ),
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: const Color(
+                                      0xFF98F7DE,
+                                    ),
+                                    alignment: Alignment.centerLeft,
+                                    visualDensity: VisualDensity.compact,
                                   ),
                                 ),
+                                if (_workRideDetailsExpanded && canCancel)
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: TextButton.icon(
+                                      key: const ValueKey(
+                                        'work-map-cancel-job',
+                                      ),
+                                      onPressed: busy
+                                          ? null
+                                          : () => unawaited(
+                                                _cancelJob(active),
+                                              ),
+                                      icon: const Icon(
+                                        Icons.cancel_outlined,
+                                        size: 18,
+                                      ),
+                                      label: const Text(
+                                        'Cancelar servicio',
+                                      ),
+                                      style: TextButton.styleFrom(
+                                        foregroundColor: const Color(
+                                          0xFFCFDEE6,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                               Align(
                                 alignment: Alignment.centerLeft,
