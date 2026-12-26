@@ -352,6 +352,9 @@ void main() {
 
   testWidgets('Web real: Trabajos → menú → reserva disponible → Programados',
       (tester) async {
+    try {
+    // ignore: avoid_print
+    print('WORK FIXTURE begin');
     await initializeDateFormatting('es');
     final service = _EntryService();
     tester.view.physicalSize = const Size(412, 900);
@@ -369,22 +372,42 @@ void main() {
       store: _EntryStore(), service: service,
     ))));
     await pumpWork();
+    final error1 = tester.takeException();
+    // ignore: avoid_print
+    print('WORK FIXTURE stage 1: error=$error1; reads=${service.listReads}; claim=${service.claimCalls}; widgets=${find.byType(Text).evaluate().map((e) => (e.widget as Text).data).whereType<String>().toList()}');
+    expect(error1, isNull);
     expect(service.listReads, greaterThan(0));
     expect(find.byKey(const ValueKey('open-scheduled-badge')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('work-map-open-menu')));
     await pumpWork();
+    final error2 = tester.takeException();
+    // ignore: avoid_print
+    print('WORK FIXTURE stage 2: error=$error2; reads=${service.listReads}; claim=${service.claimCalls}; widgets=${find.byType(Text).evaluate().map((e) => (e.widget as Text).data).whereType<String>().toList()}');
+    expect(error2, isNull);
     final entry = find.byKey(const ValueKey('open-scheduled-offers-entry'));
     await tester.ensureVisible(entry);
     await tester.tap(entry);
     await pumpWork();
+    final error3 = tester.takeException();
+    // ignore: avoid_print
+    print('WORK FIXTURE stage 3: error=$error3; reads=${service.listReads}; claim=${service.claimCalls}; widgets=${find.byType(Text).evaluate().map((e) => (e.widget as Text).data).whereType<String>().toList()}');
+    expect(error3, isNull);
     expect(find.text('Reservas disponibles'), findsWidgets);
     expect(find.text('2500 CUP'), findsOneWidget);
     final accept = find.byKey(const ValueKey('open-scheduled-accept-$offerId'));
     await tester.ensureVisible(accept);
     await tester.tap(accept);
     await pumpWork();
+    final error4 = tester.takeException();
+    // ignore: avoid_print
+    print('WORK FIXTURE stage 4: error=$error4; reads=${service.listReads}; claim=${service.claimCalls}; widgets=${find.byType(Text).evaluate().map((e) => (e.widget as Text).data).whereType<String>().toList()}');
+    expect(error4, isNull);
     await tester.tap(find.byKey(const ValueKey('open-scheduled-confirm')));
     await pumpWork();
+    final error5 = tester.takeException();
+    // ignore: avoid_print
+    print('WORK FIXTURE stage 5: error=$error5; reads=${service.listReads}; claim=${service.claimCalls}; widgets=${find.byType(Text).evaluate().map((e) => (e.widget as Text).data).whereType<String>().toList()}');
+    expect(error5, isNull);
     expect(service.claimCalls, 1);
     expect(service.markerReads, greaterThan(0));
     expect(find.text('Programados'), findsWidgets);
@@ -392,6 +415,11 @@ void main() {
     expect(find.text('Ver recorrido en el mapa'), findsNothing);
     expect(find.byKey(const ValueKey('open-scheduled-accept-$offerId')), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
+    } catch (error, stack) {
+      // ignore: avoid_print
+      print('WORK FIXTURE caught $error\n$stack');
+      rethrow;
+    }
   }, skip: !marketplaceOpenScheduledOffersBuildEnabled);
 
   testWidgets('cambio de acceso mientras confirma no muta', (tester) async {
