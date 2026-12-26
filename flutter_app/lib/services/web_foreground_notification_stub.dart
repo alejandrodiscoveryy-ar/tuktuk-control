@@ -10,4 +10,5 @@ void showWebForegroundNotification({
   String? marketplaceJobId,
   String? scheduledAssignmentId,
   String? scheduledAssignmentKind,
+  String? openScheduledOfferId,
 }) {}
