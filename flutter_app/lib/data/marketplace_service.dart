@@ -1622,6 +1622,46 @@ class MarketplaceService {
         'target_idempotency_key': idempotencyKey,
       }).then(MarketplaceJob.fromMap);
 
+  Future<MarketplaceScheduledManualFinishPolicy?> scheduledManualFinishPolicy(
+    String jobId,
+  ) async {
+    final userId = _client.auth.currentUser?.id;
+    if (userId == null) return null;
+    try {
+      final result = await _one(
+        'driver_marketplace_scheduled_manual_finish_policy',
+        {'target_job_id': jobId},
+      ).timeout(const Duration(seconds: 8));
+      if (_client.auth.currentUser?.id != userId) return null;
+      return MarketplaceScheduledManualFinishPolicy.fromMap(result);
+    } catch (_) {
+      // No client-side fallback when the server does not prove eligibility.
+      return null;
+    }
+  }
+
+  Future<void> finishPrivateScheduledWithRating({
+    required String jobId,
+    required int stars,
+    required String idempotencyKey,
+    required bool confirmedCompleted,
+    String? internalNote,
+  }) async {
+    if (!confirmedCompleted) {
+      throw StateError('Confirma que la carrera terminó.');
+    }
+    final result = await _one('driver_finish_private_scheduled_job_with_rating', {
+      'target_job_id': jobId,
+      'target_stars': stars,
+      'target_internal_note': internalNote,
+      'target_idempotency_key': idempotencyKey,
+      'target_confirmed_completed': confirmedCompleted,
+    });
+    if (result['job_id'] != jobId || result['status'] != 'settled') {
+      throw StateError('No se confirmó el cierre de la reserva.');
+    }
+  }
+
   Future<MarketplaceJob> finishJob(
     String jobId,
     String idempotencyKey,
