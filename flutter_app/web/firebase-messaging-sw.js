@@ -11,6 +11,7 @@ firebase.initializeApp({
 });
 
 const messaging = firebase.messaging();
+const recentOpenScheduledNotices = new Map();
 
 messaging.onBackgroundMessage((payload) => {
   const title = payload.notification?.title || payload.data?.title;
@@ -22,21 +23,29 @@ messaging.onBackgroundMessage((payload) => {
   if (data.kind === 'marketplace_scheduled_open_offer') {
     const id = data.open_scheduled_offer_id;
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id || '')) return;
-    if (data.claim_deadline != null) {
-      const deadline = Date.parse(data.claim_deadline);
-      if (!Number.isFinite(deadline) || deadline <= Date.now()) return;
+    const now = Date.now();
+    const until = data.claim_deadline != null ? Date.parse(data.claim_deadline) : now + 60000;
+    if (!Number.isFinite(until) || until <= now) return;
+    const key = id.toLowerCase();
+    for (const [seen, expiry] of recentOpenScheduledNotices) {
+      if (expiry <= now) recentOpenScheduledNotices.delete(seen);
     }
+    if (recentOpenScheduledNotices.has(key)) return;
+    // Bounded memory + stable browser tag across service-worker restarts.
+    if (recentOpenScheduledNotices.size >= 512) {
+      recentOpenScheduledNotices.delete(recentOpenScheduledNotices.keys().next().value);
+    }
+    recentOpenScheduledNotices.set(key, until);
     // Only a generic notice. The authenticated WebApp lists current offers.
-    self.registration.showNotification('Reserva programada disponible', {
+    return self.registration.showNotification('Reserva programada disponible', {
       body: 'Abre Reservas disponibles en Trabajos.',
       icon: 'icons/Icon-192.png',
       badge: 'icons/Icon-192.png',
-      tag: 'tuktuk-open-scheduled-' + id.toLowerCase(),
+      tag: 'tuktuk-open-scheduled-' + key,
       renotify: false,
       requireInteraction: false,
       data: {kind: 'marketplace_scheduled_open_offer', open_scheduled_offer_id: id}
-    });
-    return;
+    }).catch(() => recentOpenScheduledNotices.delete(key));
   }
   const isJob = data.kind === 'marketplace_job_available' &&
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(data.job_id || '');
