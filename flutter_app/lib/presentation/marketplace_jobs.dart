@@ -5663,11 +5663,13 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
   void _maybeOpenScheduledOfferFromPush() {
     final id = _openScheduledOfferPushId.value;
     if (id == null || !_openScheduledOffersReady ||
-        _openScheduledScreenOpen || _selectedVehicleId == null ||
+        _openScheduledScreenOpen || _privateReservationScreenOpen ||
+        _selectedVehicleId == null ||
         _workOnboardingUserId != widget.store.user?.id) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_openScheduledOffersReady ||
-          _openScheduledScreenOpen || _openScheduledOfferPushId.value != id) return;
+          _openScheduledScreenOpen || _privateReservationScreenOpen ||
+          _openScheduledOfferPushId.value != id) return;
       unawaited(_openAvailableScheduledOffers(targetId: id));
     });
   }
@@ -5692,7 +5694,8 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
   }
 
   Future<void> _openAvailableScheduledOffers({String? targetId}) async {
-    if (!_openScheduledOffersReady || _openScheduledScreenOpen) return;
+    if (!_openScheduledOffersReady || _openScheduledScreenOpen ||
+        _privateReservationScreenOpen) return;
     final actor = widget.store.user?.id;
     final vehicle = _vehicleById(_selectedVehicleId);
     bool current() => mounted && _openScheduledOffersReady &&
@@ -5757,7 +5760,10 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
       }
     } finally {
       _openScheduledScreenOpen = false;
-      if (mounted) unawaited(_refreshOpenScheduledOffers());
+      if (mounted) {
+        unawaited(_refreshOpenScheduledOffers());
+        _queueScheduledAssignmentPush();
+      }
     }
   }
 
@@ -5878,7 +5884,8 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
   }
 
   Future<void> _openPrivateReservations({String? targetId, bool confirmedOnly = false}) async {
-    if (_privateReservationScreenOpen || !_privateReservationsReady) return;
+    if (_privateReservationScreenOpen || _openScheduledScreenOpen ||
+        !_privateReservationsReady) return;
     _privateReservationScreenOpen = true;
     try {
       if (!await _verifyPrivateReservationAccess(openPending: false) || !mounted) {
@@ -5907,6 +5914,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
       if (mounted) {
         unawaited(_reloadPrivateAgenda());
         _queueScheduledAssignmentPush();
+        unawaited(_refreshOpenScheduledOffers());
       }
     }
   }
