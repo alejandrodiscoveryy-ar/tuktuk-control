@@ -1145,7 +1145,7 @@ class MarketplaceService {
         .toList();
   }
 
-  Future<Map<String, DateTime>> myOpenScheduledClaimMarkers() async {
+  Future<Map<String, MarketplaceOpenScheduledClaimMarker>> myOpenScheduledClaimMarkers() async {
     final user = _client.auth.currentUser?.id;
     if (!marketplaceOpenScheduledOffersBuildEnabled || user == null) {
       return const {};
