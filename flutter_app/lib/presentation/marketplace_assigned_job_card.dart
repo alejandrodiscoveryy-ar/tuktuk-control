@@ -12,6 +12,7 @@ class _AssignedJobCard extends StatelessWidget {
     this.onPreview,
     this.onContact,
     this.onAdvance,
+    this.manualFinishAction,
     this.onCancel,
     this.onRating,
   });
@@ -26,6 +27,7 @@ class _AssignedJobCard extends StatelessWidget {
   final VoidCallback? onPreview;
   final VoidCallback? onContact;
   final VoidCallback? onAdvance;
+  final Widget? manualFinishAction;
   final VoidCallback? onCancel;
   final VoidCallback? onRating;
 
@@ -196,6 +198,7 @@ class _AssignedJobCard extends StatelessWidget {
               ),
             ),
           ],
+          if (manualFinishAction != null) manualFinishAction!,
           if (onContact != null) ...[
             const SizedBox(height: 10),
             SizedBox(
