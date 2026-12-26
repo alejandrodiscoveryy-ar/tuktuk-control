@@ -61,6 +61,7 @@ MarketplaceJob job({String id = jobId, DateTime? at, String status = 'accepted'}
       finalPrice: 2500,
       currency: 'CUP',
       scheduledFor: at ?? pickup,
+      stopCount: 1,
     );
 
 MarketplaceOpenScheduledOfferClaim claim({String id = offerId}) =>
@@ -154,7 +155,7 @@ class _EntryService extends Fake implements MarketplaceService {
   @override
   Future<Map<String, MarketplaceOpenScheduledClaimMarker>> myOpenScheduledClaimMarkers() async {
     markerReads++;
-    return claimed ? {jobId: MarketplaceOpenScheduledClaimMarker(assignmentId: assignmentId, pickupAt: pickup, pickupLocal: '2030-01-02 09:00', waypoints: const [])} : {};
+    return claimed ? {jobId: MarketplaceOpenScheduledClaimMarker(assignmentId: assignmentId, pickupAt: pickup, pickupLocal: '2030-01-02 09:00', waypoints: const [MarketplaceMapPoint(label: 'Parada uno', lat: 23.1, lon: -82.4)])} : {};
   }
 }
 
@@ -359,29 +360,36 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     // No Supabase initialization or network client; every marketplace read is
     // a fake. Any optional map/auth lookup remains unavailable and fail-closed.
-    await tester.pumpWidget(MaterialApp(home: MarketplaceJobsScreen(
+    Future<void> pumpWork() async {
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: MarketplaceJobsScreen(
       store: _EntryStore(), service: service,
-    )));
-    await tester.pumpAndSettle();
+    ))));
+    await pumpWork();
     expect(service.listReads, greaterThan(0));
     expect(find.byKey(const ValueKey('open-scheduled-badge')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('work-map-open-menu')));
-    await tester.pumpAndSettle();
+    await pumpWork();
     final entry = find.byKey(const ValueKey('open-scheduled-offers-entry'));
     await tester.ensureVisible(entry);
     await tester.tap(entry);
-    await tester.pumpAndSettle();
+    await pumpWork();
     expect(find.text('Reservas disponibles'), findsWidgets);
     expect(find.text('2500 CUP'), findsOneWidget);
     final accept = find.byKey(const ValueKey('open-scheduled-accept-$offerId'));
     await tester.ensureVisible(accept);
     await tester.tap(accept);
-    await tester.pumpAndSettle();
+    await pumpWork();
     await tester.tap(find.byKey(const ValueKey('open-scheduled-confirm')));
-    await tester.pumpAndSettle();
+    await pumpWork();
     expect(service.claimCalls, 1);
     expect(service.markerReads, greaterThan(0));
     expect(find.text('Programados'), findsWidgets);
+    expect(find.text('Parada uno'), findsOneWidget);
+    expect(find.text('Ver recorrido en el mapa'), findsNothing);
     expect(find.byKey(const ValueKey('open-scheduled-accept-$offerId')), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   }, skip: !marketplaceOpenScheduledOffersBuildEnabled);
