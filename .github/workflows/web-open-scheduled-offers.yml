@@ -7,6 +7,7 @@ on:
       - 'flutter_app/lib/data/marketplace_service.dart'
       - 'flutter_app/lib/presentation/marketplace_open_scheduled_offers.dart'
       - 'flutter_app/lib/presentation/marketplace_jobs.dart'
+      - 'flutter_app/lib/presentation/marketplace_assigned_job_card.dart'
       - 'flutter_app/lib/presentation/screens.dart'
       - 'flutter_app/lib/services/push_notification_service.dart'
       - 'flutter_app/lib/services/web_foreground_notification_*.dart'
@@ -49,7 +50,7 @@ jobs:
         working-directory: flutter_app
         env:
           CHROME_EXECUTABLE: /usr/bin/google-chrome
-        run: flutter test --platform chrome --dart-define=TUKTUK_OPEN_SCHEDULED_OFFERS_ENABLED=true test/presentation/marketplace_open_scheduled_offers_test.dart
+        run: flutter test --reporter expanded --platform chrome --dart-define=TUKTUK_OPEN_SCHEDULED_OFFERS_ENABLED=true test/presentation/marketplace_open_scheduled_offers_test.dart
       - name: Compile isolated Web with opt-in gate (no deploy, no APK)
         working-directory: flutter_app
         run: |
