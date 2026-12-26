@@ -1082,7 +1082,7 @@ void main() {
     await tester.tap(finish);
     await pumpJobs(tester);
 
-    final submit = find.widgetWithText(FilledButton, 'Enviar evaluación');
+    final submit = find.byKey(const ValueKey('marketplace-submit-customer-rating'));
     final confirmation = find.byKey(
       const ValueKey('confirm-private-scheduled-completed'),
     );
