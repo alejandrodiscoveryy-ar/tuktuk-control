@@ -6042,8 +6042,11 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
                     agencyReservation: reservation != null || openMarker != null,
                     scheduledWaypoints: completeItinerary ? waypoints : null,
                     incompleteItinerary: openMarker != null && !completeItinerary,
-                    onPreview: openMarker == null || (completeItinerary && waypoints.isEmpty)
-                        ? _confirmedReservationMap(reservation) : null,
+                    onPreview: marketplaceOpenScheduledOffersBuildEnabled &&
+                            scope == 'scheduled' && (job.stopCount ?? 0) > 0
+                        ? null
+                        : openMarker == null || (completeItinerary && waypoints.isEmpty)
+                          ? _confirmedReservationMap(reservation) : null,
                     job: job,
                     scope: scope,
                     scheduledCubaLabel: openMarker?.pickupLocal != null
