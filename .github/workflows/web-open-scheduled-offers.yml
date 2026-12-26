@@ -1,0 +1,58 @@
+name: "Conductor · Reservas abiertas Web aisladas"
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'flutter_app/lib/data/marketplace_open_scheduled_offers.dart'
+      - 'flutter_app/lib/data/marketplace_service.dart'
+      - 'flutter_app/lib/presentation/marketplace_open_scheduled_offers.dart'
+      - 'flutter_app/lib/presentation/marketplace_jobs.dart'
+      - 'flutter_app/lib/presentation/marketplace_assigned_job_card.dart'
+      - 'flutter_app/lib/presentation/screens.dart'
+      - 'flutter_app/lib/services/push_notification_service.dart'
+      - 'flutter_app/lib/services/web_foreground_notification_*.dart'
+      - 'flutter_app/lib/main.dart'
+      - 'flutter_app/web/firebase-messaging-sw.js'
+      - 'flutter_app/web/index.html'
+      - 'flutter_app/test/presentation/marketplace_open_scheduled_offers_test.dart'
+      - 'flutter_app/test/open_scheduled_offer_push.test.cjs'
+      - '.github/workflows/web-open-scheduled-offers.yml'
+permissions:
+  contents: read
+concurrency:
+  group: conductor-open-scheduled-test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version: '3.44.4'
+          channel: stable
+          cache: true
+      - name: Install locked Flutter dependencies
+        working-directory: flutter_app
+        run: flutter pub get
+      - name: Analyze only (no deploy)
+        working-directory: flutter_app
+        run: flutter analyze --no-fatal-infos
+      - name: Models, interaction and private/immediate regression tests (synthetic)
+        working-directory: flutter_app
+        run: |
+          flutter test test/presentation/marketplace_open_scheduled_offers_test.dart test/presentation/marketplace_scheduled_assignments_test.dart test/presentation/marketplace_jobs_refresh_test.dart test/services/push_notification_service_test.dart
+          node --test test/open_scheduled_offer_push.test.cjs
+      - name: Chromium exercises the same offer screen with synthetic data
+        working-directory: flutter_app
+        env:
+          CHROME_EXECUTABLE: /usr/bin/google-chrome
+        run: flutter test --reporter expanded --platform chrome --dart-define=TUKTUK_OPEN_SCHEDULED_OFFERS_ENABLED=true test/presentation/marketplace_open_scheduled_offers_test.dart
+      - name: Compile isolated Web with opt-in gate (no deploy, no APK)
+        if: ${{ !cancelled() }}
+        working-directory: flutter_app
+        run: |
+          flutter build web --release --base-href /tuktuk/app/ --dart-define=TUKTUK_PRIVATE_RESERVATIONS_ENABLED=true --dart-define=TUKTUK_OPEN_SCHEDULED_OFFERS_ENABLED=true --dart-define=SUPABASE_URL=http://127.0.0.1:54321 --dart-define=SUPABASE_PUBLISHABLE_KEY=synthetic-fixture --no-tree-shake-icons

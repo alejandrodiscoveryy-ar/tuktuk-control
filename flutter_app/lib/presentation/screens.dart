@@ -742,6 +742,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 class _AppShellState extends State<AppShell> {
   int index = _marketplacePushJobId.value == null ? 0 : 2;
   String? _lastAuthenticatedUserId;
+  bool _routingOpenScheduledPush = false;
   MarketplaceRegistrationReceipt? _registrationReceipt;
 
   Future<void> _showSyncStatus(BuildContext context) async {
@@ -825,7 +826,11 @@ class _AppShellState extends State<AppShell> {
     _setMarketplaceJobsVisible(index == 2);
     _marketplacePushJobId.addListener(_openMarketplacePush);
     _scheduledAssignmentPushId.addListener(_openScheduledAssignmentPush);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _openScheduledAssignmentPush());
+    _openScheduledOfferPushId.addListener(_openOpenScheduledOfferPush);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _openScheduledAssignmentPush();
+      _openOpenScheduledOfferPush();
+    });
     _marketplaceDriverWorking.addListener(_refreshFloatingShortcut);
     _marketplaceAvailableJobCount.addListener(_refreshFloatingShortcut);
     _marketplaceJobsNeedAttention.addListener(_refreshFloatingShortcut);
@@ -847,6 +852,7 @@ class _AppShellState extends State<AppShell> {
     if (!store.conductorAgencyAccessAllowed && _marketplaceDriverWorking.value) {
       _marketplaceDriverWorking.value = false;
     }
+    if (store.conductorAgencyAccessAllowed) _openOpenScheduledOfferPush();
   }
 
   void _openFloatingJobs() {
@@ -883,6 +889,39 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
+  void _openOpenScheduledOfferPush() {
+    if (!marketplaceOpenScheduledOffersBuildEnabled || !mounted ||
+        !store.conductorAgencyAccessAllowed || _routingOpenScheduledPush ||
+        _openScheduledOfferPushId.value == null) {
+      return;
+    }
+    unawaited(_routeAuthenticatedOpenScheduledPush());
+  }
+
+  Future<void> _routeAuthenticatedOpenScheduledPush() async {
+    final client = Supabase.instance.client;
+    final user = client.auth.currentUser?.id;
+    final pending = _openScheduledOfferPushId.value;
+    if (user == null || pending == null || _routingOpenScheduledPush) return;
+    _routingOpenScheduledPush = true;
+    try {
+      if (!await MarketplaceService(client).openScheduledOffersReady()) {
+        if (mounted && _openScheduledOfferPushId.value == pending) {
+          _openScheduledOfferPushId.value = null;
+        }
+        return;
+      }
+      if (mounted && store.conductorAgencyAccessAllowed &&
+          client.auth.currentUser?.id == user &&
+          store.user?.id == user &&
+          _openScheduledOfferPushId.value == pending) {
+        _openFloatingJobs();
+      }
+    } finally {
+      _routingOpenScheduledPush = false;
+    }
+  }
+
   void _openMarketplacePush() {
     if (_marketplacePushJobId.value == null || !mounted) return;
 
@@ -895,6 +934,7 @@ class _AppShellState extends State<AppShell> {
   void dispose() {
     _marketplacePushJobId.removeListener(_openMarketplacePush);
     _scheduledAssignmentPushId.removeListener(_openScheduledAssignmentPush);
+    _openScheduledOfferPushId.removeListener(_openOpenScheduledOfferPush);
     _marketplaceDriverWorking.removeListener(_refreshFloatingShortcut);
     _marketplaceAvailableJobCount.removeListener(_refreshFloatingShortcut);
     _marketplaceJobsNeedAttention.removeListener(_refreshFloatingShortcut);
@@ -934,6 +974,7 @@ class _AppShellState extends State<AppShell> {
             if (mounted) {
               _setMarketplaceJobsVisible(index == 2);
               _openScheduledAssignmentPush();
+              _openOpenScheduledOfferPush();
             }
           });
         }

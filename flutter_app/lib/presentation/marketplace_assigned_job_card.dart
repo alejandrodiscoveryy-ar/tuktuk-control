@@ -8,6 +8,8 @@ class _AssignedJobCard extends StatelessWidget {
     required this.showMap,
     this.cancellationDetail,
     this.scheduledCubaLabel,
+    this.scheduledWaypoints,
+    this.incompleteItinerary = false,
     this.agencyReservation = false,
     this.onPreview,
     this.onContact,
@@ -22,6 +24,8 @@ class _AssignedJobCard extends StatelessWidget {
   final bool showMap;
   final MarketplaceJobCancellationDetail? cancellationDetail;
   final String? scheduledCubaLabel;
+  final List<MarketplaceMapPoint>? scheduledWaypoints;
+  final bool incompleteItinerary;
   final bool agencyReservation;
   final VoidCallback? onPreview;
   final VoidCallback? onContact;
@@ -35,6 +39,8 @@ class _AssignedJobCard extends StatelessWidget {
       return MarketplaceConfirmedReservationCard(
         job: job,
         scheduledCubaLabel: scheduledCubaLabel,
+        scheduledWaypoints: scheduledWaypoints,
+        incompleteItinerary: incompleteItinerary,
         busy: busy,
         onPreview: onPreview,
         onContact: onContact,
@@ -389,6 +395,8 @@ class MarketplaceConfirmedReservationCard extends StatelessWidget {
     required this.job,
     required this.busy,
     this.scheduledCubaLabel,
+    this.scheduledWaypoints,
+    this.incompleteItinerary = false,
     this.onPreview,
     this.onContact,
     this.onCancel,
@@ -397,6 +405,8 @@ class MarketplaceConfirmedReservationCard extends StatelessWidget {
   final MarketplaceJob job;
   final bool busy;
   final String? scheduledCubaLabel;
+  final List<MarketplaceMapPoint>? scheduledWaypoints;
+  final bool incompleteItinerary;
   final VoidCallback? onPreview, onContact, onCancel;
 
   @override
@@ -465,6 +475,15 @@ class MarketplaceConfirmedReservationCard extends StatelessWidget {
           Padding(padding: const EdgeInsets.only(left: 8, top: 2, bottom: 2),
             child: Align(alignment: Alignment.centerLeft,
               child: Container(width: 2, height: 12, color: Colors.white30))),
+          if (scheduledWaypoints != null)
+            for (var i = 0; i < scheduledWaypoints!.length; i++) ...[
+              stop('Parada ${i + 1}', scheduledWaypoints![i].label,
+                _bookingGold, Icons.flag_outlined),
+              const SizedBox(height: 8),
+            ],
+          if (incompleteItinerary)
+            const Text('No se pudo verificar el detalle de las paradas. Actualiza la reserva.',
+              style: TextStyle(color: _bookingGold)),
           stop('Destino', job.destinationText, _bookingCoral, Icons.location_on_outlined),
           const SizedBox(height: 8),
           if (onPreview != null)
