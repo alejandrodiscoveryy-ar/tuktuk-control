@@ -146,13 +146,13 @@ class MarketplaceMoreScreen extends StatelessWidget {
   final RecordStore store;
   final ValueChanged<MarketplaceRegistrationReceipt>? onRegistrationFinished;
 
-  void _openPage(
+  Future<void> _openPage(
     BuildContext context, {
     required String title,
     required Widget child,
     bool agency = false,
   }) {
-    Navigator.of(context).push(
+    return Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => Scaffold(
           appBar: AppBar(title: Text(title)),
@@ -301,10 +301,8 @@ class MarketplaceMoreScreen extends StatelessWidget {
             trailing: Icon(Icons.chevron_right_rounded, size: 28,
               color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .8)),
             onTap: () {
-              if (store.conductorAgencyAccessAllowed) {
-                unawaited(store.loadReferrals());
-              }
-              _openPage(
+              store.beginReferralView();
+              unawaited(_openPage(
                 context,
                 title: tr('Referidos'),
                 agency: true,
@@ -319,7 +317,7 @@ class MarketplaceMoreScreen extends StatelessWidget {
                     children: [_ReferralCard(store: store)],
                   ),
                 ),
-              );
+              ).whenComplete(store.endReferralView));
             },
           ),
         ),
