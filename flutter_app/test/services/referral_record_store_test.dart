@@ -153,6 +153,14 @@ void main() {
     expect(store.referrals.single.status, ReferralEntryStatus.rewarded);
     expect(store.referralProgram?.appliedDays, 15);
     expect(store.license.expiresAt, DateTime.utc(2030, 1, 16));
+    final readsAfterClaim = programReads;
+    await store.loadReferrals();
+    await store.loadReferrals();
+    expect(programReads, readsAfterClaim,
+        reason: 'A recent authenticated referral snapshot is reused');
+    await store.loadReferrals(force: true);
+    expect(programReads, readsAfterClaim + 1,
+        reason: 'An explicit refresh still asks the server');
   });
   test('cold startup without access verification preserves account and saves locally', () async {
     final dir = await Directory.systemTemp.createTemp('conductor-offline-');

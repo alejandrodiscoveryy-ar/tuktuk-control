@@ -572,6 +572,10 @@ class RecordStore extends ChangeNotifier {
 
   String? _referralLoadUserId;
   Future<void>? _referralLoadFuture;
+  static const _referralCacheTtl = Duration(minutes: 5);
+  Duration? _referralLastRead;
+  String? _referralCacheUserId;
+  int _referralViewsOpen = 0;
   Future<void>? _projectIdentityRefreshFuture;
   Duration? _lastIdentityRead;
   Duration? _lastExchangeRead;
@@ -820,7 +824,7 @@ class RecordStore extends ChangeNotifier {
     }
 
     _lastBackgroundRefreshAt = now;
-    if (user != null) unawaited(loadReferrals(force: true));
+    if (user != null && _referralViewsOpen > 0) unawaited(loadReferrals());
     unawaited(refreshWhatsAppSettings(routine: true));
     unawaited(refreshProjectIdentity(routine: true));
 
@@ -839,6 +843,15 @@ class RecordStore extends ChangeNotifier {
     return whatsAppSettings;
   }
 
+  void beginReferralView() {
+    _referralViewsOpen++;
+    if (conductorAgencyAccessAllowed) unawaited(loadReferrals());
+  }
+
+  void endReferralView() {
+    if (_referralViewsOpen > 0) _referralViewsOpen--;
+  }
+
   Future<void> loadReferrals({bool force = false}) {
     final currentUser = user;
     if (currentUser == null) {
@@ -854,7 +867,10 @@ class RecordStore extends ChangeNotifier {
     if (inFlight != null && _referralLoadUserId == currentUser.id) {
       return inFlight;
     }
-    if (!force && referralLoadState == ReferralLoadState.loaded) {
+    final lastRead = _referralLastRead;
+    if (!force && referralLoadState == ReferralLoadState.loaded &&
+        _referralCacheUserId == currentUser.id && lastRead != null &&
+        _syncClock.elapsed - lastRead < _referralCacheTtl) {
       return Future<void>.value();
     }
 
@@ -900,6 +916,8 @@ class RecordStore extends ChangeNotifier {
       referralProgram = values[0] as ReferralProgram?;
       referrals = values[1] as List<ReferralEntry>;
       referralLoadState = ReferralLoadState.loaded;
+      _referralCacheUserId = userId;
+      _referralLastRead = _syncClock.elapsed;
     } catch (_) {
       if (user?.id != userId) return;
       referralLoadState = ReferralLoadState.error;
@@ -2909,7 +2927,7 @@ class RecordStore extends ChangeNotifier {
     // Desfase por instalación: evita que toda la flota consulte a la vez.
     _automaticSyncTimer = runtimeConfig.periodic('sync_interval_seconds', (_) {
       if (!isCurrentChannel()) return;
-      unawaited(loadReferrals(force: true));
+      if (_referralViewsOpen > 0) unawaited(loadReferrals());
       unawaited(_resumeReferralAttribution());
       unawaited(_refreshLicenseIfNeeded());
       unawaited(refreshWhatsAppSettings(routine: true));

@@ -4153,9 +4153,9 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     );
   }
 
-  void _openWorkDrawerPage(BuildContext context, String title, Widget child) {
+  Future<void> _openWorkDrawerPage(BuildContext context, String title, Widget child) {
     setState(() => _workDrawerOpen = false);
-    unawaited(Navigator.of(context).push(
+    return Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => Scaffold(
           appBar: AppBar(title: Text(title)),
@@ -4166,14 +4166,13 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
       if (title == 'Impulsa' && mounted) {
         unawaited(_refreshWorkDrawerVerification());
       }
-    }));
+    });
   }
 
   void _openWorkReferrals(BuildContext context) {
-    if (widget.store.user != null) {
-      unawaited(widget.store.loadReferrals());
-    }
-    _openWorkDrawerPage(
+    final store = widget.store;
+    store.beginReferralView();
+    unawaited(_openWorkDrawerPage(
       context,
       'Mis referidos',
       AnimatedBuilder(
@@ -4183,7 +4182,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
           children: [_ReferralCard(store: widget.store)],
         ),
       ),
-    );
+    ).whenComplete(store.endReferralView));
   }
 
   Widget _buildWorkDrawer(BuildContext context) => Positioned.fill(
