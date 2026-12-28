@@ -1968,8 +1968,6 @@ class _DashboardScreenState extends State<DashboardScreen>
                   !marketplaceDriverProfileReminderEnabled(
                     reminderOwnerId: state.ownerId,
                     sessionUserId: currentUser?.id,
-                    appMetadata: currentUser?.appMetadata,
-                    web: kIsWeb,
                   ) ||
                   !widget.store.conductorAgencyAccessAllowed ||
                   widget.onResumeRegistration == null) {
