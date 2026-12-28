@@ -289,16 +289,15 @@ class _MarketplaceTopupFormState extends State<MarketplaceTopupForm> {
       );
 }
 
-/// Presentation-only opt-in. Never changes onboarding rules or API permissions.
+/// Presentation-only reminder for the current account on every platform.
+/// Never changes onboarding rules or API permissions.
 bool marketplaceDriverProfileReminderEnabled({
   required String? reminderOwnerId,
   required String? sessionUserId,
-  required Map<String, dynamic>? appMetadata,
-  required bool web,
 }) =>
     reminderOwnerId != null &&
-    reminderOwnerId == sessionUserId &&
-    (web || appMetadata?['tuktuk_driver_photo_reminder_pilot'] == true);
+    reminderOwnerId.isNotEmpty &&
+    reminderOwnerId == sessionUserId;
 
 final _marketplaceDriverPhonePattern = RegExp(r'^\+[1-9][0-9]{7,14}$');
 

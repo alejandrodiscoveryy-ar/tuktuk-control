@@ -98,26 +98,30 @@ void main() {
     }
   });
 
-  test('WebApp requiere la misma cuenta; Android conserva el piloto explícito', () {
-    bool allowed(Object? claim, {String? session = 'owner', String? owner = 'owner', bool web = false}) =>
+  test('Android y WebApp usan la misma cuenta sin piloto ni metadatos', () {
+    bool allowed({String? session = 'owner', String? owner = 'owner'}) =>
         marketplaceDriverProfileReminderEnabled(
           reminderOwnerId: owner,
           sessionUserId: session,
-          appMetadata: {'tuktuk_driver_photo_reminder_pilot': claim},
-          web: web,
         );
 
-    expect(allowed(true), isTrue);
-    expect(allowed(false), isFalse);
-    expect(allowed(null), isFalse);
-    expect(allowed('true'), isFalse);
-    expect(allowed(1), isFalse);
-    expect(allowed(true, session: 'different-account'), isFalse);
-    expect(allowed(true, session: null), isFalse);
-    expect(allowed(true, owner: null), isFalse);
-    expect(allowed(null, web: true), isTrue);
-    expect(allowed(true, web: true, session: 'different-account'), isFalse);
-    expect(allowed(true, web: true, session: null), isFalse);
+    expect(allowed(), isTrue);
+    expect(allowed(session: 'different-account'), isFalse);
+    expect(allowed(session: null), isFalse);
+    expect(allowed(owner: null), isFalse);
+    expect(allowed(owner: '', session: ''), isFalse);
+    expect(allowed(owner: null, session: null), isFalse);
+    // Inicio must not reintroduce the native-only pilot/metadata gate.
+    final home = File('lib/presentation/screens.dart').readAsStringSync();
+    final first = home.indexOf('!marketplaceDriverProfileReminderEnabled(');
+    expect(first, greaterThanOrEqualTo(0));
+    final last = home.indexOf('MarketplaceDriverProfileReminderCard(', first);
+    expect(last, greaterThan(first));
+    final gate = home.substring(first, last);
+    expect(gate, contains('sessionUserId: currentUser?.id'));
+    expect(gate, isNot(contains('appMetadata')));
+    expect(gate, isNot(contains('kIsWeb')));
+    expect(gate, contains('conductorAgencyAccessAllowed'));
   });
 
   test('Guardar el perfil o reemplazar una foto confirmada actualiza el aviso de Inicio', () {
