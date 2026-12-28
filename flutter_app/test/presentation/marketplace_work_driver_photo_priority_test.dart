@@ -112,11 +112,12 @@ void main() {
     expect(allowed(owner: '', session: ''), isFalse);
     expect(allowed(owner: null, session: null), isFalse);
     // Inicio must not reintroduce the native-only pilot/metadata gate.
-    final first = source.indexOf('!marketplaceDriverProfileReminderEnabled(');
-    final last = source.indexOf('MarketplaceDriverProfileReminderCard(', first);
+    final home = File('lib/presentation/screens.dart').readAsStringSync();
+    final first = home.indexOf('!marketplaceDriverProfileReminderEnabled(');
     expect(first, greaterThanOrEqualTo(0));
+    final last = home.indexOf('MarketplaceDriverProfileReminderCard(', first);
     expect(last, greaterThan(first));
-    final gate = source.substring(first, last);
+    final gate = home.substring(first, last);
     expect(gate, contains('sessionUserId: currentUser?.id'));
     expect(gate, isNot(contains('appMetadata')));
     expect(gate, isNot(contains('kIsWeb')));
