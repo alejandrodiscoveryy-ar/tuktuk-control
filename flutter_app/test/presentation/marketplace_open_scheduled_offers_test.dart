@@ -94,6 +94,12 @@ class _EntryService extends Fake implements MarketplaceService {
   int claimCalls = 0;
   int markerReads = 0;
   bool claimed = false;
+  bool ownerPreview = false;
+
+  @override
+  Future<bool> companyPrivateOffersReady() async => false;
+  @override
+  Future<bool> companyOwnerPreviewReady() async => ownerPreview;
 
   @override
   Future<MarketplaceOnboarding> onboarding() async =>
@@ -582,6 +588,7 @@ void main() {
     // ignore: avoid_print
     print('WORK FIXTURE stage 2: error=$error2; reads=${service.listReads}; claim=${service.claimCalls}; widgets=${find.byType(Text).evaluate().map((e) => (e.widget as Text).data).whereType<String>().toList()}');
     expect(error2, isNull);
+    expect(find.byKey(const ValueKey('company-private-offers-entry')), findsNothing);
     final entry = find.byKey(const ValueKey('open-scheduled-offers-entry'));
     await tester.ensureVisible(entry);
     await tester.tap(entry);
@@ -619,6 +626,37 @@ void main() {
       rethrow;
     }
   }, skip: !marketplaceOpenScheduledOffersBuildEnabled);
+
+  testWidgets('Web real: only the owner preview opens Paquetería in Trabajo',
+      (tester) async {
+    final service = _EntryService()..ownerPreview = true;
+    tester.view.physicalSize = const Size(412, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    Future<void> pumpWork() async {
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: MarketplaceJobsScreen(
+      store: _EntryStore(), service: service,
+    ))));
+    await pumpWork();
+    await tester.tap(find.byKey(const ValueKey('work-map-open-menu')));
+    await pumpWork();
+    final entry = find.byKey(const ValueKey('company-private-offers-entry'));
+    expect(entry, findsOneWidget);
+    await tester.ensureVisible(entry);
+    await tester.tap(entry);
+    await pumpWork();
+    expect(find.text('Paquetería'), findsOneWidget);
+    expect(find.textContaining('PRUEBA PRIVADA'), findsOneWidget);
+    expect(find.text('2 entregas'), findsOneWidget);
+    expect(service.claimCalls, 0);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  }, skip: !kIsWeb);
 
   testWidgets('cambio de acceso mientras confirma no muta', (tester) async {
     var allowed = true;
