@@ -659,6 +659,17 @@ void main() {
     await tester.scrollUntilVisible(mapTitle,220);
     expect(mapTitle,findsOneWidget);
     expect(find.textContaining('Sin tráfico ni GPS en vivo'),findsOneWidget);
+    final route=find.byKey(const ValueKey('own-fleet-preview-route-1'));
+    await tester.scrollUntilVisible(route,200);
+    await tester.ensureVisible(route);await tester.tap(route);await pumpWork();
+    final stop=find.byKey(const ValueKey('own-fleet-stop-0-0'));
+    if(stop.evaluate().isEmpty)await tester.tap(route);
+    await pumpWork();
+    await tester.scrollUntilVisible(stop,150);
+    await tester.ensureVisible(stop);await tester.tap(stop);await pumpWork();
+    expect(find.text('Entrega 1 de 15'),findsOneWidget);
+    expect(find.byKey(const ValueKey('own-fleet-locate')),findsOneWidget);
+    expect(find.byKey(const ValueKey('own-fleet-navigate')),findsOneWidget);
     expect(service.claimCalls, 0);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());

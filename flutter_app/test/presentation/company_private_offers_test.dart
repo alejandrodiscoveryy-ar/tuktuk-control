@@ -102,6 +102,27 @@ void main(){
    await tap('own-fleet-preview-start');
    for(var p=0;p<CompanyOwnFleetDaySession.routes[r].length;p++) {
     await tap('own-fleet-preview-deliver');
+    expect(find.textContaining('Entrega '),findsWidgets);
+    expect(find.byKey(const ValueKey('own-fleet-locate')),findsOneWidget);
+    final proof=find.byKey(const ValueKey('own-fleet-preview-proof'));
+    if(proof.evaluate().isEmpty)await tester.scrollUntilVisible(proof,220);
+    await Scrollable.ensureVisible(tester.element(proof),alignment:.5);
+    await tester.tap(proof);await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last,'Receptor de prueba');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    final pad=find.byKey(const ValueKey('company-signature-pad'));
+    await tester.ensureVisible(pad);
+    await tester.drag(pad,const Offset(70,35));
+    await tester.pumpAndSettle();
+    final demo=find.text('Usar foto de prueba');
+    await tester.ensureVisible(demo);await tester.tap(demo);await tester.pumpAndSettle();
+    await tester.runAsync(()async{
+      await tester.tap(find.text('Confirmar entrega'));
+      await Future<void>.delayed(const Duration(milliseconds:150));
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('Paquetería'),findsOneWidget);
    }
    await tap('own-fleet-preview-close');
   }
