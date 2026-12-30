@@ -14,6 +14,39 @@ Map<String,dynamic> row([String state='pending'])=>{
  'phone':'private','gross':300000,'support_cup_cents':300000,
 };
 void main(){
+ test('public-map estimates cover exactly the day and connect routes continuously',(){
+  expect(companyDayMapRoutes.map((r)=>r.legs.length).toList(),[4,4,4,3]);
+  expect(companyDayMapRoutes.fold(0,(int n,r)=>n+r.meters),34516);
+  expect(companyDayMapRoutes.fold(0,(int n,r)=>n+r.seconds),5366);
+  for(var i=0;i<companyDayMapRoutes.length;i++){
+   final r=companyDayMapRoutes[i];
+   expect(r.stops.length,r.legs.length+1);
+   expect(r.meters,r.legs.fold(0,(int n,l)=>n+l.meters));
+   expect(r.seconds,r.legs.fold(0,(int n,l)=>n+l.seconds));
+   expect(r.contextRoads.length,lessThanOrEqualTo(220));
+   for(var j=0;j<r.legs.length;j++){
+    final l=r.legs[j];
+    expect(l.geometry.first,r.stops[j]);
+    expect(l.geometry.last,r.stops[j+1]);
+    expect(l.meters,greaterThan(0));
+    expect(l.seconds,greaterThan(0));
+   }
+   if(i>0)expect(r.stops.first,companyDayMapRoutes[i-1].stops.last);
+  }
+ });
+ testWidgets('owner preview plots public routes and their leg estimates without GPS',(tester)async{
+  await tester.pumpWidget(MaterialApp(home:CompanyOwnFleetDayPreviewScreen(current:()=>true)));
+  await tester.pumpAndSettle();
+  final route4=find.byKey(const ValueKey('own-fleet-map-route-4'));
+  await tester.scrollUntilVisible(route4,220);
+  await tester.tap(route4);await tester.pumpAndSettle();
+  expect(find.text('6,8 km · 19 min de conducción estimada'),findsOneWidget);
+  expect(find.text('Salida: Tuinicú y Guáimaro'),findsOneWidget);
+  expect(find.text('Mapa de referencia'),findsOneWidget);
+  expect(find.textContaining('OpenStreetMap contributors'),findsOneWidget);
+  expect(find.textContaining('Sin tráfico ni GPS en vivo'),findsOneWidget);
+  expect(tester.takeException(),isNull);
+ });
  test('own fleet day has four sequential routes and exactly fifteen deliveries', () {
   final day = CompanyOwnFleetDaySession();
   expect(CompanyOwnFleetDaySession.routes.map((r)=>r.length).toList(), [4,4,4,3]);
