@@ -35,7 +35,7 @@ class _CompanyPrivateOffersScreenState extends State<CompanyPrivateOffersScreen>
   }
   Future<void> _respond(CompanyPrivateOffer offer,bool accept) async {
     if(_busy||!widget.current()||!offer.actionableAt(_now)||
-      (accept&&offer.helperRequired&&!_helpers.contains(offer.id)))return;
+      (accept&&offer.helperRequired&&!_helpers.contains(offer.id))) { return; }
     setState(()=>_busy=true);
     try {
       final r=await widget.respond(offer.id,accept,_helpers.contains(offer.id));
@@ -83,14 +83,6 @@ class _CompanyPrivateOffersScreenState extends State<CompanyPrivateOffersScreen>
   Widget _route(CompanyPrivateOffer o,CompanyExecutionItinerary r) => Column(
     crossAxisAlignment:CrossAxisAlignment.start,children:[
       Text('Recogida: ${r.pickup}',style:const TextStyle(fontWeight:FontWeight.bold)),
-      for(final s in r.stops) Padding(padding:const EdgeInsets.symmetric(vertical:6),child:Column(
-        crossAxisAlignment:CrossAxisAlignment.start,children:[
-          Text('${s.ordinal}. ${s.recipient}',style:const TextStyle(fontWeight:FontWeight.bold)),
-          Text(s.address),Text('Teléfono: ${s.phone}'),
-          if(s.alternate!=null)Text('Alternativo: ${s.alternate}'),
-          Text('Referencia: ${s.reference}'),
-          if(s.delivered)const Text('Entrega confirmada') else const Text('Pendiente de entrega'),
-        ])),
       if(o.state=='assigned_company')...[
         if(o.helperRequired)CheckboxListTile(contentPadding:EdgeInsets.zero,
           title:const Text('Mi ayudante está presente'),
@@ -99,6 +91,14 @@ class _CompanyPrivateOffersScreenState extends State<CompanyPrivateOffersScreen>
         FilledButton(onPressed:_busy||(o.helperRequired&&!_startHelpers.contains(r.executionId))?null:
           ()=>unawaited(_change(o,'start')),child:const Text('Iniciar recorrido')),
       ],
+      for(final s in r.stops) Padding(padding:const EdgeInsets.symmetric(vertical:6),child:Column(
+        crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text('${s.ordinal}. ${s.recipient}',style:const TextStyle(fontWeight:FontWeight.bold)),
+          Text(s.address),Text('Teléfono: ${s.phone}'),
+          if(s.alternate!=null)Text('Alternativo: ${s.alternate}'),
+          Text('Referencia: ${s.reference}'),
+          if(s.delivered)const Text('Entrega confirmada') else const Text('Pendiente de entrega'),
+        ])),
       if(o.state=='in_progress_company')FilledButton(onPressed:_busy||r.stops.any((s)=>!s.delivered)?null:
         ()=>unawaited(_change(o,'finish')),child:const Text('Finalizar recorrido')),
     ]);

@@ -68,9 +68,9 @@ void main(){
   expect(find.text('Asignación confirmada'),findsOneWidget);
   await tester.tap(find.text('Ver recorrido'));await tester.pumpAndSettle();
   expect(find.text('Recogida: Almacén'),findsOneWidget);
-  await tester.ensureVisible(find.text('Iniciar recorrido'));
+  await tester.ensureVisible(find.text('Iniciar recorrido'));await tester.pumpAndSettle();
   expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton,'Iniciar recorrido')).onPressed,isNull);
-  await tester.ensureVisible(find.text('Mi ayudante está presente'));
+  await tester.ensureVisible(find.text('Mi ayudante está presente'));await tester.pumpAndSettle();
   await tester.tap(find.text('Mi ayudante está presente'));await tester.pumpAndSettle();
   await tester.ensureVisible(find.text('Iniciar recorrido'));
   await tester.tap(find.text('Iniciar recorrido'));await tester.pumpAndSettle();

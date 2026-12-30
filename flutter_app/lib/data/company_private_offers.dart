@@ -36,7 +36,7 @@ class CompanyPrivateOffer {
     final direct = const {'assigned_company','in_progress_company','completed_company'}.contains(state);
     if ((direct && (execution == null || !_openScheduledUuid(execution) || r['company_assignment'] != true || r['helper_required'] is! bool)) ||
         (!direct && (execution != null || r['company_assignment'] == true)) ||
-        (r['helper_required'] != null && r['helper_required'] is! bool)) return null;
+        (r['helper_required'] != null && r['helper_required'] is! bool)) { return null; }
     if (id == null || !_openScheduledUuid(id) || departure == null ||
         expires == null || expires.isAfter(departure) || deliveries == null ||
         deliveries < 1 || deliveries > 500 || net == null || net <= 0 ||
@@ -75,7 +75,7 @@ class CompanyDeliveryStop {
       reference=_marketText(x['reference']), alternate=_marketText(x['alternate_phone']);
     final ordinal=_openScheduledInteger(x['ordinal']);
     if(id==null||!_openScheduledUuid(id)||name==null||address==null||phone==null||
-      reference==null||ordinal==null||ordinal<1||ordinal>500||x['delivered'] is! bool)return null;
+      reference==null||ordinal==null||ordinal<1||ordinal>500||x['delivered'] is! bool) { return null; }
     return CompanyDeliveryStop(id:id,ordinal:ordinal,recipient:name,address:address,
       phone:phone,alternate:alternate,reference:reference,delivered:x['delivered']==true);
   }
@@ -88,7 +88,7 @@ class CompanyExecutionItinerary {
     final id=_marketText(x['execution_id']);
     final raw=x['stops'], pickup=x['pickup'];
     if(id!=expected||!_openScheduledUuid(expected)||raw is! List||raw.isEmpty||
-      raw.length>500||pickup is! Map) return null;
+      raw.length>500||pickup is! Map) { return null; }
     final address=_marketText(pickup['address']); if(address==null)return null;
     final stops=<CompanyDeliveryStop>[], seen=<String>{};
     for(final v in raw) {

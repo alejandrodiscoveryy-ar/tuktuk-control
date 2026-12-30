@@ -1185,7 +1185,7 @@ class MarketplaceService {
   Future<void> companyExecutionTransition(String id,String event,bool helperPresent) async {
     final actor=_client.auth.currentUser?.id;
     if(actor==null||!companyPrivateOffersBuildEnabled||!_openScheduledUuid(id)||
-       !const {'start','finish'}.contains(event))throw StateError('Acceso no confirmado');
+       !const {'start','finish'}.contains(event)) { throw StateError('Acceso no confirmado'); }
     final x=await _client.rpc(event=='start'?'driver_start_tuktuk_company_execution_v4':'driver_finish_tuktuk_company_execution_v3',params:{
       'p_execution':id,'p_key':companyExecutionKey(actor,id,event),
       if(event=='start')'p_helper_present':helperPresent,
