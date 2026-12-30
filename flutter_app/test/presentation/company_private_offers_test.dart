@@ -76,4 +76,12 @@ void main(){
   await tester.tap(find.text('Iniciar recorrido'));await tester.pumpAndSettle();
   expect(started,isTrue);expect(find.text('En servicio'),findsOneWidget);
  });
+ testWidgets('receipt does not submit without the name, signature and photo',(tester)async{
+   var calls=0;
+   await tester.pumpWidget(MaterialApp(home:Scaffold(body:CompanyDeliveryReceiptDialog(
+      current:()=>true,submit:(_,__,___,____)async{calls++;}))));
+   await tester.tap(find.text('Confirmar entrega'));await tester.pumpAndSettle();
+   expect(calls,0);
+   expect(find.text('Completa el nombre, la firma y la foto de entrega.'),findsOneWidget);
+ });
 }

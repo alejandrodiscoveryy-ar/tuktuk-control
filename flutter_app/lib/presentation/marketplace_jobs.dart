@@ -5737,6 +5737,10 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
             if(!current())throw StateError('SESSION');
             return _service.companyExecutionItinerary(id);
           },
+          confirmDelivery:(execution,parcel,request,name,signature,photo) async {
+            if(!current())throw StateError('SESSION');
+            await _service.companyConfirmDelivery(execution,parcel,request,name,signature,photo);
+          },
           transition:(id,event,helper) async {
             if(!current())throw StateError('SESSION');
             await _service.companyExecutionTransition(id,event,helper);
