@@ -4252,6 +4252,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
                           // Las carreras se gestionan desde el mapa principal.
                           _workMenuItem(Icons.event_outlined, 'Programados', 1),
                           if (_openScheduledOffersReady) _openScheduledOffersTile(),
+                          if (_companyPrivateOffersVisible) _companyPrivateOffersTile(),
                           _workMenuItem(Icons.history_rounded, 'Historial', 2),
                           _workMenuItem(
                             Icons.star_outline_rounded,
@@ -5693,6 +5694,45 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
         ],
       ),
     );
+  }
+
+  bool _companyOfferScreenOpen=false;
+  bool get _companyPrivateOffersVisible => companyPrivateOffersBuildEnabled &&
+      widget.isVisible && widget.store.conductorAgencyAccessAllowed &&
+      widget.store.user?.id != null;
+  Widget _companyPrivateOffersTile()=>ListTile(
+    key:const ValueKey('company-private-offers-entry'),
+    leading:const Icon(Icons.local_shipping_outlined,color:kPrimary),
+    title:const Text('Servicios de empresas',style:TextStyle(fontWeight:FontWeight.w800)),
+    subtitle:const Text('Ofertas privadas de mensajería'),
+    trailing:const Icon(Icons.chevron_right_rounded),
+    onTap:()=>unawaited(_openCompanyPrivateOffers()),
+  );
+  Future<void> _openCompanyPrivateOffers() async {
+    if(!_companyPrivateOffersVisible||_companyOfferScreenOpen||_openScheduledScreenOpen||_privateReservationScreenOpen)return;
+    final actor=widget.store.user?.id;
+    bool current()=>mounted&&_companyPrivateOffersVisible&&widget.store.user?.id==actor;
+    _companyOfferScreenOpen=true;
+    try {
+      if(!await _service.companyPrivateOffersReady()){
+        if(current())toast(context,'Solo conductores verificados con saldo disponible.');
+        return;
+      }
+      if(!current())return;
+      if(_workDrawerOpen)setState(()=>_workDrawerOpen=false);
+      await Navigator.of(context).push<void>(MaterialPageRoute<void>(builder:(_)=>
+        CompanyPrivateOffersScreen(
+          current:current,
+          load:() async {
+            if(!current())throw StateError('SESSION');
+            return _service.companyPrivateOffers();
+          },
+          respond:(id,accept) async {
+            if(!current())throw StateError('SESSION');
+            return _service.respondCompanyPrivateOffer(id,accept);
+          },
+        )));
+    } finally { _companyOfferScreenOpen=false; }
   }
 
   // Open scheduled bookings are independent from the immediate radar and the
