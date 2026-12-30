@@ -211,7 +211,8 @@ class _CompanyPreviewStopScreenState extends State<_CompanyPreviewStopScreen> {
     final route=companyDayMapRoutes[widget.route],leg=route.legs[widget.stop],destination=route.stops[widget.stop+1];
     final colors=Theme.of(context).colorScheme;
     final number=CompanyOwnFleetDaySession.routes.take(widget.route).fold(0,(int n,r)=>n+r.length)+widget.stop+1;
-    final items=<String>['${1+(widget.stop%3)} × Producto de ejemplo A','${1+((widget.route+widget.stop)%2)} × Producto de ejemplo B'];
+    const names=['Arroz (1 kg)','Aceite (1 L)','Café (250 g)','Pasta (500 g)'];
+    final items=<String>['${1+(widget.stop%3)} × ${names[(number-1)%names.length]}','${1+((widget.route+widget.stop)%2)} × ${names[number%names.length]}'];
     final live=_livePath,position=_position;
     final segment=live!=null&&position!=null?CompanyDayMapRoute('Mi ubicación',live.meters,live.seconds,[position,destination],[CompanyDayMapLeg(leg.label,live.meters,live.seconds,live.geometry)],route.contextRoads):CompanyDayMapRoute(widget.stop==0?route.origin:route.legs[widget.stop-1].label,leg.meters,leg.seconds,[route.stops[widget.stop],destination],[leg],route.contextRoads);
     return Scaffold(appBar:AppBar(title:Text('Entrega $number de 15')),body:SafeArea(child:!widget.current()?const Center(child:Text('El acceso ya no está disponible.')):ListView(padding:const EdgeInsets.all(14),children:[
@@ -242,7 +243,7 @@ class _CompanyPreviewStopScreenState extends State<_CompanyPreviewStopScreen> {
         const Text('Referencia: cruce público de prueba'),
       ]))),
       Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-        Row(children:[const Icon(Icons.inventory_2_outlined),const SizedBox(width:8),Text('Productos · 2 líneas',style:Theme.of(context).textTheme.titleMedium)]),
+        Row(children:[const Icon(Icons.inventory_2_outlined),const SizedBox(width:8),Expanded(child:Text('Productos de prueba · 2 líneas',style:Theme.of(context).textTheme.titleMedium))]),
         const SizedBox(height:8),
         for(final item in items)Padding(padding:const EdgeInsets.symmetric(vertical:4),child:Text(item)),
         const Divider(),
