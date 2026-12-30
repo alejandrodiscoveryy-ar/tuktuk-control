@@ -14,6 +14,65 @@ Map<String,dynamic> row([String state='pending'])=>{
  'phone':'private','gross':300000,'support_cup_cents':300000,
 };
 void main(){
+ test('own fleet day has four sequential routes and exactly fifteen deliveries', () {
+  final day = CompanyOwnFleetDaySession();
+  expect(CompanyOwnFleetDaySession.routes.map((r)=>r.length).toList(), [4,4,4,3]);
+  expect(CompanyOwnFleetDaySession.total, 15);
+  expect(()=>day.startRoute(0),throwsStateError);
+  day.accept();
+  expect(()=>day.startRoute(1),throwsStateError);
+  for(var r=0;r<4;r++){
+   day.startRoute(r);
+   expect(()=>day.closeRoute(r),throwsStateError);
+   for(var p=0;p<CompanyOwnFleetDaySession.routes[r].length;p++){
+    expect(day.nextStop,CompanyOwnFleetDaySession.routes[r][p]);
+    day.simulateDelivery(r,p);
+    expect(()=>day.simulateDelivery(r,p),throwsStateError);
+   }
+   expect(day.nextStop,isNull);
+   day.closeRoute(r);
+  }
+  expect(day.complete,isTrue);
+  expect(day.completedDeliveries,15);
+  expect(()=>day.startRoute(3),throwsStateError);
+ });
+ testWidgets('own fleet preview uses no transport offer and works across a whole day',(tester) async {
+  var allowed = true;
+  await tester.pumpWidget(MaterialApp(home:CompanyOwnFleetDayPreviewScreen(current:()=>allowed)));
+  await tester.pumpAndSettle();
+  expect(find.text('Paquetería'),findsOneWidget);
+  expect(find.text('Mipyme'),findsOneWidget);
+  expect(find.textContaining('PRUEBA PRIVADA'),findsOneWidget);
+  expect(find.text('Flota propia · Tu triciclo Topmaq 2026'),findsOneWidget);
+  expect(find.textContaining('Neto:'),findsNothing);
+  Future<void> tap(String key) async {
+   final b=find.byKey(ValueKey(key));
+   await tester.ensureVisible(b);
+   await tester.tap(b);
+   await tester.pumpAndSettle();
+  }
+  await tap('own-fleet-preview-accept');
+  for(var r=0;r<4;r++){
+   await tap('own-fleet-preview-start');
+   for(var p=0;p<CompanyOwnFleetDaySession.routes[r].length;p++) {
+    await tap('own-fleet-preview-deliver');
+   }
+   await tap('own-fleet-preview-close');
+  }
+  final complete = find.textContaining('15 de 15 entregas simuladas');
+  await tester.scrollUntilVisible(complete,250);
+  expect(complete,findsOneWidget);
+  await tap('own-fleet-preview-reset');
+  final accept = find.byKey(const ValueKey('own-fleet-preview-accept'));
+  await tester.scrollUntilVisible(accept,-300);
+  expect(accept,findsOneWidget);
+  allowed=false;
+  await tap('own-fleet-preview-accept');
+  expect(find.byKey(const ValueKey('own-fleet-preview-start')),findsNothing);
+  await tester.pumpWidget(MaterialApp(home:CompanyOwnFleetDayPreviewScreen(current:()=>allowed)));
+  await tester.pumpAndSettle();
+  expect(find.text('El acceso ya no está disponible.'),findsOneWidget);
+ });
  test('owner preview rehearses an entire local route without any service client', () async {
   final session=CompanyOwnerPreviewSession(now: now);
   final offer=(await session.load()).single;

@@ -1,5 +1,168 @@
 part of '../main.dart';
 
+/// Local rehearsal of the subscription-only own-fleet workflow. No customer
+/// identity, coordinates, actual vehicle ID, transport offer, wallet or I/O.
+/// Public zone labels and the work-day grouping are the demonstration data.
+class CompanyOwnFleetDaySession {
+  static const routeNames = <String>[
+    'Vedado y Centro Habana',
+    'Cerro, Habana Vieja y Diez de Octubre',
+    'Lawton y Arroyo Naranjo',
+    'Boyeros',
+  ];
+  static const routes = <List<String>>[
+    ['D y Línea', 'Espada y Zanja', 'Carlos III y Oquendo', 'Benjumeda y Oquendo'],
+    ['Matadero y Monte', 'Desamparado y Habana', 'Calzada de Luyanó', 'Santos Suárez'],
+    ['Lawton', 'La Solita', 'Párraga', 'Los Pinos'],
+    ['Aldabó', 'Miraflores', 'Embil'],
+  ];
+  static int get total => routes.fold(0, (int sum, stops) => sum + stops.length);
+  final _delivered = <int>[0, 0, 0, 0];
+  var _accepted = false;
+  var _activeRoute = 0;
+  var _started = false;
+  bool get accepted => _accepted;
+  int get activeRoute => _activeRoute;
+  bool get started => _started;
+  bool get complete => _activeRoute == routes.length;
+  int get completedDeliveries => _delivered.fold(0, (sum, count) => sum + count);
+  int deliveredOn(int route) => _delivered[route];
+  String? get nextStop => complete || !_started || _delivered[_activeRoute] >= routes[_activeRoute].length
+      ? null : routes[_activeRoute][_delivered[_activeRoute]];
+  void accept() {
+    if (_accepted) throw StateError('PREVIEW_STATE');
+    _accepted = true;
+  }
+  void startRoute(int route) {
+    if (!_accepted || complete || _started || route != _activeRoute) throw StateError('PREVIEW_STATE');
+    _started = true;
+  }
+  void simulateDelivery(int route, int stop) {
+    if (!_accepted || complete || !_started || route != _activeRoute ||
+        stop != _delivered[route] || stop >= routes[route].length) {
+      throw StateError('PREVIEW_STATE');
+    }
+    _delivered[route]++;
+  }
+  void closeRoute(int route) {
+    if (!_accepted || complete || !_started || route != _activeRoute ||
+        _delivered[route] != routes[route].length) {
+      throw StateError('PREVIEW_STATE');
+    }
+    _started = false;
+    _activeRoute++;
+  }
+}
+
+class CompanyOwnFleetDayPreviewScreen extends StatefulWidget {
+  const CompanyOwnFleetDayPreviewScreen({super.key, required this.current});
+  final bool Function() current;
+  @override
+  State<CompanyOwnFleetDayPreviewScreen> createState() => _CompanyOwnFleetDayPreviewScreenState();
+}
+
+class _CompanyOwnFleetDayPreviewScreenState extends State<CompanyOwnFleetDayPreviewScreen> {
+  var _session = CompanyOwnFleetDaySession();
+
+  void _act(VoidCallback action) {
+    if (!widget.current() || !mounted) return;
+    try {
+      setState(action);
+    } on StateError {
+      // A stale tap cannot advance a different delivery or route.
+    }
+  }
+
+  Widget _metric(String value, String label) => Expanded(
+    child: Column(mainAxisSize: MainAxisSize.min, children: [
+      Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+      Text(label, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12)),
+    ]),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final session = _session;
+    final allowed = widget.current();
+    final active = session.activeRoute;
+    final activeStop = session.complete ? null : session.deliveredOn(active);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Paquetería')),
+      body: SafeArea(child: !allowed
+        ? const Center(child: Text('El acceso ya no está disponible.'))
+        : ListView(padding: const EdgeInsets.all(12), children: [
+          const Card(child: Padding(padding: EdgeInsets.all(12), child: Text(
+            'PRUEBA PRIVADA · Mipyme y zonas de ejemplo. Sin transporte contratado, cobros, GPS ni entregas reales. No contiene datos de clientes.',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ))),
+          Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Jornada · 30 de diciembre de 2026', style: Theme.of(context).textTheme.labelMedium),
+            const Text('Mipyme', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 23)),
+            const Text('Flota propia · Tu triciclo Topmaq 2026'),
+            const SizedBox(height: 12),
+            Row(children: [_metric('4', 'rutas'), _metric('15', 'entregas'), _metric('${session.completedDeliveries}/15', 'simuladas')]),
+            const SizedBox(height: 12),
+            LinearProgressIndicator(value: session.completedDeliveries / CompanyOwnFleetDaySession.total),
+            const SizedBox(height: 12),
+            if (!session.accepted)
+              SizedBox(width: double.infinity, child: FilledButton(
+                key: const ValueKey('own-fleet-preview-accept'),
+                onPressed: () => _act(session.accept), child: const Text('Aceptar jornada de prueba'),
+              ))
+            else Text(session.complete ? 'Jornada de prueba completada' : 'Jornada aceptada · Ruta ${active + 1} de 4',
+              style: const TextStyle(fontWeight: FontWeight.w700)),
+          ]))),
+          if (session.accepted && !session.complete)
+            Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Ruta ${active + 1} · ${CompanyOwnFleetDaySession.routeNames[active]}',
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 8),
+              if (!session.started)
+                SizedBox(width: double.infinity, child: FilledButton.icon(
+                  key: const ValueKey('own-fleet-preview-start'),
+                  onPressed: () => _act(() => session.startRoute(active)), icon: const Icon(Icons.play_arrow),
+                  label: const Text('Iniciar ruta de prueba')))
+              else if (session.nextStop != null) ...[
+                Text('Entrega ${session.completedDeliveries + 1} de 15'),
+                Text(session.nextStop!, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                const Text('Parada de ejemplo · sin destinatario real ni geolocalización'),
+                const SizedBox(height: 8),
+                SizedBox(width: double.infinity, child: FilledButton.icon(
+                  key: const ValueKey('own-fleet-preview-deliver'),
+                  onPressed: () => _act(() => session.simulateDelivery(active, activeStop!)), icon: const Icon(Icons.check_circle_outline), label: const Text('Simular entrega'))),
+              ] else
+                SizedBox(width: double.infinity, child: FilledButton.icon(
+                  key: const ValueKey('own-fleet-preview-close'),
+                  onPressed: () => _act(() => session.closeRoute(active)), icon: const Icon(Icons.flag_outlined),
+                  label: const Text('Cerrar ruta de prueba'))),
+            ]))),
+          for (var i = 0; i < CompanyOwnFleetDaySession.routes.length; i++)
+            Card(child: ExpansionTile(
+              key: ValueKey('own-fleet-preview-route-${i + 1}'),
+              title: Text('Ruta ${i + 1} · ${CompanyOwnFleetDaySession.routeNames[i]}'),
+              subtitle: Text('${session.deliveredOn(i)}/${CompanyOwnFleetDaySession.routes[i].length} entregas · ${i < active ? 'Cerrada' : session.started && i == active ? 'En curso' : 'Pendiente'}'),
+              leading: Icon(i < active ? Icons.check_circle : Icons.route_outlined),
+              children: [
+                for (var j = 0; j < CompanyOwnFleetDaySession.routes[i].length; j++)
+                  ListTile(dense: true,
+                    leading: Icon(j < session.deliveredOn(i) ? Icons.check_circle_outline : Icons.location_on_outlined),
+                    title: Text(CompanyOwnFleetDaySession.routes[i][j])),
+              ],
+            )),
+          if (session.complete)
+            const Card(child: Padding(padding: EdgeInsets.all(14), child: Text(
+              '15 de 15 entregas simuladas · 4 de 4 rutas cerradas. Sin efecto en la operación real.',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ))),
+          TextButton(key: const ValueKey('own-fleet-preview-reset'),
+            onPressed: () => _act(() => _session = CompanyOwnFleetDaySession()),
+            child: const Text('Reiniciar prueba')),
+      ])),
+    );
+  }
+}
+
+
 /// In-memory, owner-only visual rehearsal. All values are fictitious; no
 /// Supabase, wallet, notifications, GPS, real contact or storage operations.
 class CompanyOwnerPreviewSession {
