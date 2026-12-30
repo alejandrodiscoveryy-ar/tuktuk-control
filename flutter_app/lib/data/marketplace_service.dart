@@ -1148,7 +1148,9 @@ class MarketplaceService {
 
   Future<List<CompanyPrivateOffer>> companyPrivateOffers() async {
     final actor=_client.auth.currentUser?.id;
-    if(actor==null || !await companyPrivateOffersReady() || actor!=_client.auth.currentUser?.id) throw StateError('Acceso no confirmado');
+    if(actor==null || !await companyPrivateOffersReady() || actor!=_client.auth.currentUser?.id) {
+      throw StateError('Acceso no confirmado');
+    }
     final rows=await _list('driver_list_tuktuk_company_private_offers_v2', {'p_limit':25}).timeout(const Duration(seconds:12));
     if(_client.auth.currentUser?.id!=actor)throw StateError('Sesión de conductor cambió');
     return rows.map(CompanyPrivateOffer.fromMap).whereType<CompanyPrivateOffer>().toList(growable:false);
@@ -1156,7 +1158,9 @@ class MarketplaceService {
 
   Future<String> respondCompanyPrivateOffer(String id,bool accept) async {
     final actor=_client.auth.currentUser?.id;
-    if(actor==null || !_openScheduledUuid(id) || !await companyPrivateOffersReady() || actor!=_client.auth.currentUser?.id) throw StateError('Acceso no confirmado');
+    if(actor==null || !_openScheduledUuid(id) || !await companyPrivateOffersReady() || actor!=_client.auth.currentUser?.id) {
+      throw StateError('Acceso no confirmado');
+    }
     final value=await _client.rpc('driver_respond_tuktuk_company_private_offer_v2',params:{
       'p_offer':id,'p_accept':accept,'p_key':companyPrivateOfferResponseKey(actor,id,accept),
     }).timeout(const Duration(seconds:20));

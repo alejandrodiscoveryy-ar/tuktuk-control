@@ -5715,10 +5715,12 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     _companyOfferScreenOpen=true;
     try {
       if(!await _service.companyPrivateOffersReady()){
-        if(current())toast(context,'Solo conductores verificados con saldo disponible.');
+        if(mounted && current()) {
+          toast(context,'Solo conductores verificados con saldo disponible.');
+        }
         return;
       }
-      if(!current())return;
+      if(!mounted || !current())return;
       if(_workDrawerOpen)setState(()=>_workDrawerOpen=false);
       await Navigator.of(context).push<void>(MaterialPageRoute<void>(builder:(_)=>
         CompanyPrivateOffersScreen(
