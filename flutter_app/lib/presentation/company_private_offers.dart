@@ -39,12 +39,16 @@ class CompanyOwnFleetDaySession {
   }
   void simulateDelivery(int route, int stop) {
     if (!_accepted || complete || !_started || route != _activeRoute ||
-        stop != _delivered[route] || stop >= routes[route].length) throw StateError('PREVIEW_STATE');
+        stop != _delivered[route] || stop >= routes[route].length) {
+      throw StateError('PREVIEW_STATE');
+    }
     _delivered[route]++;
   }
   void closeRoute(int route) {
     if (!_accepted || complete || !_started || route != _activeRoute ||
-        _delivered[route] != routes[route].length) throw StateError('PREVIEW_STATE');
+        _delivered[route] != routes[route].length) {
+      throw StateError('PREVIEW_STATE');
+    }
     _started = false;
     _activeRoute++;
   }
