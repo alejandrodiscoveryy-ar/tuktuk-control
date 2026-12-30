@@ -84,16 +84,16 @@ void main(){
   expect(find.textContaining('Neto:'),findsNothing);
   Future<void> tap(String key) async {
    final b=find.byKey(ValueKey(key));
-   if(b.evaluate().isEmpty){
-    if(key=='own-fleet-preview-reset'){
-     await tester.scrollUntilVisible(b,250);
-    } else {
-     await tester.drag(find.byType(ListView),const Offset(0,1200));
-     await tester.pumpAndSettle();
-     await tester.scrollUntilVisible(b,220);
-    }
+   if(key!='own-fleet-preview-reset'){
+    tester.state<ScrollableState>(find.byType(Scrollable).first).position.jumpTo(0);
+    await tester.pumpAndSettle();
    }
-   await tester.ensureVisible(b);
+   if(b.evaluate().isEmpty){
+    await tester.scrollUntilVisible(b,200);
+   }
+   await Scrollable.ensureVisible(tester.element(b),alignment:0.5,duration:Duration.zero);
+   await tester.pumpAndSettle();
+   expect(b.hitTestable(), findsOneWidget);
    await tester.tap(b);
    await tester.pumpAndSettle();
   }
