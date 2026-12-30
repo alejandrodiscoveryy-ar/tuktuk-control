@@ -1136,6 +1136,20 @@ class MarketplaceService {
         : const [];
   }
 
+  // Read-only, server-authorized preview for the actual verified paid owner.
+  // Web only; no actual company dispatch is enabled by this boolean.
+  Future<bool> companyOwnerPreviewReady() async {
+    final actor = _client.auth.currentUser?.id;
+    if (!kIsWeb || actor == null) return false;
+    try {
+      final value = await _client.rpc('driver_tuktuk_company_owner_preview_ready_v1')
+          .timeout(const Duration(seconds: 8));
+      return value == true && _client.auth.currentUser?.id == actor;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<bool> companyPrivateOffersReady() async {
     final actor = _client.auth.currentUser?.id;
     if(!companyPrivateOffersBuildEnabled || actor == null) return false;

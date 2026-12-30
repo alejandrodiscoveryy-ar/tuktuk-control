@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:control_tuk_tuk/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +14,37 @@ Map<String,dynamic> row([String state='pending'])=>{
  'phone':'private','gross':300000,'support_cup_cents':300000,
 };
 void main(){
+ test('owner preview rehearses an entire local route without any service client', () async {
+  final session=CompanyOwnerPreviewSession(now: now);
+  final offer=(await session.load()).single;
+  expect(offer.state,'pending');
+  await expectLater(session.respond(offer.id,true,false),throwsStateError);
+  expect(await session.respond(offer.id,true,true),'assigned_company');
+  final assigned=(await session.load()).single;
+  final route=await session.itinerary(assigned.executionId!);
+  expect(route.stops.length,2);
+  await expectLater(session.transition(route.executionId,'start',false),throwsStateError);
+  await session.transition(route.executionId,'start',true);
+  await expectLater(session.transition(route.executionId,'finish',true),throwsStateError);
+  for(final stop in route.stops) {
+   await session.confirmDelivery(route.executionId,stop.id,'local','Ejemplo',Uint8List.fromList([1]),Uint8List.fromList([2]));
+  }
+  expect((await session.itinerary(route.executionId)).stops.every((s)=>s.delivered),isTrue);
+  await session.transition(route.executionId,'finish',true);
+  expect((await session.load()).single.state,'completed_company');
+ });
+ testWidgets('private preview is visibly labeled and uses the same Paquetería screen',(tester)async{
+  final session=CompanyOwnerPreviewSession(now:now);
+  await tester.pumpWidget(MaterialApp(home:CompanyPrivateOffersScreen(
+   now:()=>now,current:()=>true,isPreview:true,load:session.load,respond:session.respond,
+   itinerary:session.itinerary,transition:session.transition,confirmDelivery:session.confirmDelivery,
+  )));
+  await tester.pumpAndSettle();
+  expect(find.text('Paquetería'),findsOneWidget);
+  expect(find.textContaining('PRUEBA PRIVADA'),findsOneWidget);
+  expect(find.text('2 entregas'),findsOneWidget);
+  expect(find.text('Neto: 6672.50 CUP'),findsOneWidget);
+ });
  test('strict offer projection and deterministic response keys',(){
   final o=CompanyPrivateOffer.fromMap(row())!;
   expect(o.actionableAt(now),isTrue);expect(o.netCents,125000);

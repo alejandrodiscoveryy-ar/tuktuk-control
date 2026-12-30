@@ -4478,6 +4478,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
             onTap: () {
               setState(() => _workDrawerOpen = true);
               unawaited(_refreshWorkDrawerVerification());
+              unawaited(_refreshCompanyDrawerAccess());
             },
             child: Padding(
               padding: const EdgeInsets.all(4),
@@ -5697,14 +5698,46 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
   }
 
   bool _companyOfferScreenOpen=false;
-  bool get _companyPrivateOffersVisible => companyPrivateOffersBuildEnabled &&
-      widget.isVisible && widget.store.conductorAgencyAccessAllowed &&
-      widget.store.user?.id != null;
+  bool _companyRealReady=false, _companyPreviewReady=false;
+  String? _companyAccessActor;
+  int _companyAccessRevision=0;
+  bool get _companyPrivateOffersVisible => kIsWeb && widget.isVisible &&
+      widget.store.conductorAgencyAccessAllowed && _companyAccessActor != null &&
+      widget.store.user?.id == _companyAccessActor &&
+      ((companyPrivateOffersBuildEnabled && _companyRealReady) || _companyPreviewReady);
+  Future<void> _refreshCompanyDrawerAccess() async {
+    if (!kIsWeb || !mounted) return;
+    final actor = widget.store.user?.id;
+    if (actor == null || !widget.store.conductorAgencyAccessAllowed) return;
+    final revision = ++_companyAccessRevision;
+    setState(() {
+      _companyAccessActor = actor;
+      _companyRealReady = false;
+      _companyPreviewReady = false;
+    });
+    bool real = false, preview = false;
+    try {
+      real = companyPrivateOffersBuildEnabled && await _service.companyPrivateOffersReady();
+      preview = !real && await _service.companyOwnerPreviewReady();
+    } catch (_) {
+      // An unavailable capability must not impair the existing Trabajo drawer.
+      real = false;
+      preview = false;
+    }
+    if (!mounted || revision != _companyAccessRevision ||
+        widget.store.user?.id != actor) {
+      return;
+    }
+    setState(() {
+      _companyRealReady = real;
+      _companyPreviewReady = preview;
+    });
+  }
   Widget _companyPrivateOffersTile()=>ListTile(
     key:const ValueKey('company-private-offers-entry'),
     leading:const Icon(Icons.local_shipping_outlined,color:kPrimary),
-    title:const Text('Servicios de empresas',style:TextStyle(fontWeight:FontWeight.w800)),
-    subtitle:const Text('Ofertas privadas de mensajería'),
+    title:const Text('Paquetería',style:TextStyle(fontWeight:FontWeight.w800)),
+    subtitle:Text(_companyPreviewReady && !_companyRealReady ? 'Prueba privada del propietario' : 'Servicios privados de empresas'),
     trailing:const Icon(Icons.chevron_right_rounded),
     onTap:()=>unawaited(_openCompanyPrivateOffers()),
   );
@@ -5714,9 +5747,26 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     bool current()=>mounted&&_companyPrivateOffersVisible&&widget.store.user?.id==actor;
     _companyOfferScreenOpen=true;
     try {
+      if (_companyPreviewReady && !_companyRealReady) {
+        if (!await _service.companyOwnerPreviewReady() || !mounted || !current()) {
+          if (mounted) unawaited(_refreshCompanyDrawerAccess());
+          return;
+        }
+        final session = CompanyOwnerPreviewSession();
+        if (_workDrawerOpen) setState(()=>_workDrawerOpen=false);
+        await Navigator.of(context).push<void>(MaterialPageRoute<void>(builder:(_)=>
+          CompanyPrivateOffersScreen(
+            current:()=>current() && _companyPreviewReady && !_companyRealReady,
+            isPreview:true,
+            load:session.load, respond:session.respond, itinerary:session.itinerary,
+            transition:session.transition, confirmDelivery:session.confirmDelivery,
+          )));
+        return;
+      }
       if(!await _service.companyPrivateOffersReady()){
         if(mounted && current()) {
           toast(context,'Solo conductores verificados con saldo disponible.');
+          unawaited(_refreshCompanyDrawerAccess());
         }
         return;
       }
