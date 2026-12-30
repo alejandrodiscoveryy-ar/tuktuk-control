@@ -113,13 +113,15 @@ const companyDayMapRoutes=<CompanyDayMapRoute>[
 String _companyDayKm(int m)=>"${(m/1000).toStringAsFixed(1).replaceAll('.',',')} km";
 String _companyDayMinutes(int seconds)=>'${(seconds/60).round()} min';
 class _CompanyDayMapPainter extends CustomPainter {
-  const _CompanyDayMapPainter(this.route,this.completed,this.routeColor,this.doneColor,this.roadColor,this.labelColor);
+  const _CompanyDayMapPainter(this.route,this.completed,this.routeColor,this.doneColor,this.roadColor,this.labelColor,{this.currentPosition,this.activeLeg});
   final CompanyDayMapRoute route;
   final int completed;
   final Color routeColor,doneColor,roadColor,labelColor;
+  final List<int>? currentPosition;
+  final int? activeLeg;
   @override
   void paint(Canvas canvas,Size size){
-    final all=[...route.stops,...route.legs.expand((leg)=>leg.geometry)];
+    final all=[...route.stops,...route.legs.expand((leg)=>leg.geometry),if(currentPosition!=null)currentPosition!];
     if(all.isEmpty||size.width<=48||size.height<=48)return;
     final minX=all.map((p)=>p[0]).reduce((a,b)=>a<b?a:b),maxX=all.map((p)=>p[0]).reduce((a,b)=>a>b?a:b);
     final minY=all.map((p)=>p[1]).reduce((a,b)=>a<b?a:b),maxY=all.map((p)=>p[1]).reduce((a,b)=>a>b?a:b);
@@ -136,19 +138,118 @@ class _CompanyDayMapPainter extends CustomPainter {
       if(points.isEmpty)continue;
       final start=pos(points.first),path=ui.Path()..moveTo(start.dx,start.dy);
       for(final p in points.skip(1)){final q=pos(p);path.lineTo(q.dx,q.dy);}
-      canvas.drawPath(path,Paint()..color=(i<completed?doneColor:routeColor)..strokeWidth=3.3..style=PaintingStyle.stroke..strokeCap=StrokeCap.round..strokeJoin=StrokeJoin.round);
+      canvas.drawPath(path,Paint()..color=(i<completed?doneColor:i==activeLeg?Colors.orangeAccent:routeColor)..strokeWidth=3.3..style=PaintingStyle.stroke..strokeCap=StrokeCap.round..strokeJoin=StrokeJoin.round);
     }
     for(var i=0;i<route.stops.length;i++){
       final point=pos(route.stops[i]);
-      final color=i>0&&i<=completed?doneColor:routeColor;
+      final color=i>0&&i<=completed?doneColor:i==((activeLeg??-2)+1)?Colors.orangeAccent:routeColor;
       canvas.drawCircle(point,10,Paint()..color=color);
       final text=TextPainter(text:TextSpan(text:i==0?'S':'$i',style:TextStyle(color:labelColor,fontSize:11,fontWeight:FontWeight.w800)),textDirection:ui.TextDirection.ltr)..layout();
       text.paint(canvas,Offset(point.dx-text.width/2,point.dy-text.height/2));
     }
+    if(currentPosition!=null){
+      final point=pos(currentPosition!);
+      canvas.drawCircle(point,9,Paint()..color=Colors.blueAccent);
+      canvas.drawCircle(point,9,Paint()..color=Colors.white..style=PaintingStyle.stroke..strokeWidth=2);
+    }
     canvas.restore();
   }
   @override
-  bool shouldRepaint(covariant _CompanyDayMapPainter old)=>route!=old.route||completed!=old.completed||routeColor!=old.routeColor||doneColor!=old.doneColor||roadColor!=old.roadColor||labelColor!=old.labelColor;
+  bool shouldRepaint(covariant _CompanyDayMapPainter old)=>route!=old.route||completed!=old.completed||routeColor!=old.routeColor||doneColor!=old.doneColor||roadColor!=old.roadColor||labelColor!=old.labelColor||currentPosition!=old.currentPosition||activeLeg!=old.activeLeg;
+}
+
+
+class _CompanyPreviewStopScreen extends StatefulWidget {
+  const _CompanyPreviewStopScreen({required this.route,required this.stop,required this.current,required this.canDeliver,required this.delivered});
+  final int route,stop;
+  final bool Function() current,canDeliver;
+  final bool delivered;
+  @override
+  State<_CompanyPreviewStopScreen> createState()=>_CompanyPreviewStopScreenState();
+}
+class _CompanyPreviewStopScreenState extends State<_CompanyPreviewStopScreen> {
+  List<int>? _position;
+  bool _locating=false;
+  String? _locationStatus;
+  Future<void> _locate() async {
+    if(_locating||!widget.current())return;
+    setState((){_locating=true;_position=null;_locationStatus=null;});
+    try {
+      if(!await Geolocator.isLocationServiceEnabled())throw StateError('GPS');
+      var permission=await Geolocator.checkPermission();
+      if(permission==LocationPermission.denied)permission=await Geolocator.requestPermission();
+      if(permission==LocationPermission.denied||permission==LocationPermission.deniedForever)throw StateError('PERMISSION');
+      final p=await Geolocator.getCurrentPosition(locationSettings:const LocationSettings(accuracy:LocationAccuracy.high,timeLimit:Duration(seconds:12)));
+      if(!mounted||!widget.current())return;
+      setState((){_position=[(p.longitude*1000000).round(),(p.latitude*1000000).round()];_locationStatus='Ubicación del dispositivo · punto azul';});
+    }catch(_){if(mounted&&widget.current())setState(()=>_locationStatus='Ubicación no disponible. Revisa el permiso y el GPS.');}
+    finally{if(mounted)setState(()=>_locating=false);}
+  }
+  Future<void> _navigate(List<int> p) async {
+    if(!widget.current())return;
+    final lat=p[1]/1000000,lon=p[0]/1000000;
+    final destination=Uri.parse('geo:$lat,$lon?q=$lat,$lon');
+    try {
+      if(await launchUrl(destination,mode:LaunchMode.externalApplication))return;
+    }catch(_){/* no installed navigation handler */}
+    if(!mounted||!widget.current())return;
+    await Clipboard.setData(ClipboardData(text:'$lat, $lon'));
+    if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Coordenadas copiadas. Pégalas en tu navegador de mapas.')));
+  }
+  @override
+  Widget build(BuildContext context) {
+    final route=companyDayMapRoutes[widget.route],leg=route.legs[widget.stop],destination=route.stops[widget.stop+1];
+    final colors=Theme.of(context).colorScheme;
+    final number=CompanyOwnFleetDaySession.routes.take(widget.route).fold(0,(int n,r)=>n+r.length)+widget.stop+1;
+    final items=<String>['${1+(widget.stop%3)} × Producto de ejemplo A','${1+((widget.route+widget.stop)%2)} × Producto de ejemplo B'];
+    final segment=CompanyDayMapRoute(widget.stop==0?route.origin:route.legs[widget.stop-1].label,leg.meters,leg.seconds,[route.stops[widget.stop],destination],[leg],route.contextRoads);
+    return Scaffold(appBar:AppBar(title:Text('Entrega $number de 15')),body:SafeArea(child:!widget.current()?const Center(child:Text('El acceso ya no está disponible.')):ListView(padding:const EdgeInsets.all(14),children:[
+      Row(crossAxisAlignment:CrossAxisAlignment.center,children:[
+        Expanded(child:Text('Ruta ${widget.route+1} · ${widget.delivered?'Entregada':'Pendiente'}',style:Theme.of(context).textTheme.labelLarge)),
+        const Chip(label:Text('PRUEBA')),
+      ]),
+      Text(CompanyOwnFleetDaySession.routes[widget.route][widget.stop],style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w800)),
+      Text(leg.label,style:Theme.of(context).textTheme.bodyMedium),
+      const SizedBox(height:12),
+      ClipRRect(borderRadius:BorderRadius.circular(14),child:Container(height:240,color:colors.surfaceContainerHigh,child:CustomPaint(painter:_CompanyDayMapPainter(segment,widget.delivered?1:0,Colors.blue.shade600,Colors.green.shade600,colors.outlineVariant,colors.onPrimary,currentPosition:_position,activeLeg:widget.canDeliver()?0:null)))),
+      Text('${_companyDayKm(leg.meters)} · ${_companyDayMinutes(leg.seconds)} desde la parada anterior',style:Theme.of(context).textTheme.labelMedium),
+      const Text('Trazado de referencia · © OpenStreetMap contributors',style:TextStyle(fontSize:11)),
+      const SizedBox(height:8),
+      Wrap(spacing:8,runSpacing:6,children:[
+        OutlinedButton.icon(key:const ValueKey('own-fleet-locate'),onPressed:_locating?null:_locate,icon:const Icon(Icons.my_location),label:Text(_locating?'Localizando…':'Ubicarme')),
+        FilledButton.icon(key:const ValueKey('own-fleet-navigate'),onPressed:()=>_navigate(destination),icon:const Icon(Icons.navigation_outlined),label:const Text('Cómo llegar')),
+      ]),
+      if(_locationStatus!=null)Text(_locationStatus!,style:Theme.of(context).textTheme.labelMedium),
+      if(_position!=null)const Text('Cómo llegar abre tu navegador de mapas; el trazado aquí es el tramo previsto.',style:TextStyle(fontSize:11)),
+      const SizedBox(height:12),
+      Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text('Destinatario de prueba $number',style:Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height:4),
+          const Row(children:[Icon(Icons.phone_outlined,size:18),SizedBox(width:6),Expanded(child:Text('+53 5XXX XXXX · ejemplo'))]),
+        Text('Dirección: ${leg.label} · La Habana'),
+        const Text('Referencia: cruce público de prueba'),
+      ]))),
+      Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Row(children:[const Icon(Icons.inventory_2_outlined),const SizedBox(width:8),Text('Productos · 2 líneas',style:Theme.of(context).textTheme.titleMedium)]),
+        const SizedBox(height:8),
+        for(final item in items)Padding(padding:const EdgeInsets.symmetric(vertical:4),child:Text(item)),
+        const Divider(),
+        const Text('Bultos físicos: 1 (ejemplo)'),
+      ]))),
+      const SizedBox(height:8),
+      FilledButton.icon(key:const ValueKey('own-fleet-preview-proof'),onPressed:widget.canDeliver()?()async {
+        final result=await showDialog<bool>(context:context,builder:(_)=>CompanyDeliveryReceiptDialog(
+          current:()=>widget.current()&&widget.canDeliver(),
+          isRehearsal:true,
+          submit:(_,__,___,____)async{
+            if(!widget.current()||!widget.canDeliver())throw StateError('PREVIEW_STATE');
+          },
+        ));
+        if(result==true&&mounted&&widget.current()&&widget.canDeliver())Navigator.of(context).pop(true);
+      }:null,icon:const Icon(Icons.draw_outlined),label:Text(widget.delivered?'Entrega simulada':'Firmar y confirmar entrega')),
+      if(!widget.canDeliver()&&!widget.delivered)const Text('Disponible al iniciar esta parada.'),
+    ])));
+  }
 }
 
 class CompanyOwnFleetDayPreviewScreen extends StatefulWidget {
@@ -171,6 +272,15 @@ class _CompanyOwnFleetDayPreviewScreenState extends State<CompanyOwnFleetDayPrev
     }
   }
 
+  Future<void> _openStop(int route,int stop) async {
+    if(!widget.current()||!mounted)return;
+    final session=_session;
+    bool canDeliver()=>widget.current()&&identical(session,_session)&&session.accepted&&session.started&&!session.complete&&session.activeRoute==route&&session.deliveredOn(route)==stop;
+    final done=await Navigator.of(context).push<bool>(MaterialPageRoute(builder:(_)=>_CompanyPreviewStopScreen(
+      route:route,stop:stop,current:widget.current,canDeliver:canDeliver,delivered:session.deliveredOn(route)>stop,
+    )));
+    if(done==true&&mounted&&canDeliver())_act(()=>session.simulateDelivery(route,stop));
+  }
   Widget _metric(String value, String label) => Expanded(
     child: Column(mainAxisSize: MainAxisSize.min, children: [
       Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
@@ -192,10 +302,7 @@ class _CompanyOwnFleetDayPreviewScreenState extends State<CompanyOwnFleetDayPrev
       body: SafeArea(child: !allowed
         ? const Center(child: Text('El acceso ya no está disponible.'))
         : ListView(padding: const EdgeInsets.all(12), children: [
-          const Card(child: Padding(padding: EdgeInsets.all(12), child: Text(
-            'PRUEBA PRIVADA · Mipyme y zonas de ejemplo. Sin transporte contratado, cobros, GPS ni entregas reales. No contiene datos de clientes.',
-            style: TextStyle(fontWeight: FontWeight.w700),
-          ))),
+          const Align(alignment:Alignment.centerLeft,child:Chip(visualDensity:VisualDensity.compact,label:Text('PRUEBA PRIVADA · sin cobros'))),
           Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('Jornada · 30 de diciembre de 2026', style: Theme.of(context).textTheme.labelMedium),
             const Text('Mipyme', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 23)),
@@ -229,12 +336,12 @@ class _CompanyOwnFleetDayPreviewScreenState extends State<CompanyOwnFleetDayPrev
               else if (session.nextStop != null) ...[
                 Text('Entrega ${session.completedDeliveries + 1} de 15'),
                 Text(session.nextStop!, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-                const Text('Parada de ejemplo · punto público, sin GPS en vivo'),
+
                 if(remainingLeg!=null) Text('Tramo estimado: ${_companyDayKm(remainingLeg.meters)} · ${_companyDayMinutes(remainingLeg.seconds)}'),
                 const SizedBox(height: 8),
                 SizedBox(width: double.infinity, child: FilledButton.icon(
                   key: const ValueKey('own-fleet-preview-deliver'),
-                  onPressed: () => _act(() => session.simulateDelivery(active, activeStop!)), icon: const Icon(Icons.check_circle_outline), label: const Text('Simular entrega'))),
+                  onPressed: () => _openStop(active, activeStop!), icon: const Icon(Icons.arrow_forward), label: const Text('Abrir entrega'))),
               ] else
                 SizedBox(width: double.infinity, child: FilledButton.icon(
                   key: const ValueKey('own-fleet-preview-close'),
@@ -243,7 +350,7 @@ class _CompanyOwnFleetDayPreviewScreenState extends State<CompanyOwnFleetDayPrev
             ]))),
           Card(child: Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
             const Text('Mapa de referencia',style:TextStyle(fontWeight:FontWeight.w800,fontSize:16)),
-            const Text('Red vial parcial y paradas públicas. Sin tráfico ni GPS en vivo; no es navegación.'),
+            const Text('Sin tráfico ni GPS en vivo · referencia',style:TextStyle(fontSize:11)),
             const SizedBox(height:8),
             Wrap(spacing:5,children:[
               for(var i=0;i<companyDayMapRoutes.length;i++)ChoiceChip(
@@ -258,13 +365,14 @@ class _CompanyOwnFleetDayPreviewScreenState extends State<CompanyOwnFleetDayPrev
             const SizedBox(height:6),
             Semantics(label:'Trazado vial estimado de ruta ${_mapRoute+1}, ${map.legs.length} paradas',
               child:Container(height:225,width:double.infinity,decoration:BoxDecoration(color:colors.surfaceContainerHigh,borderRadius:BorderRadius.circular(10)),
-                child:CustomPaint(painter:_CompanyDayMapPainter(map,session.deliveredOn(_mapRoute),colors.primary,Colors.green.shade700,colors.outlineVariant,colors.onPrimary)))),
+                child:CustomPaint(painter:_CompanyDayMapPainter(map,session.deliveredOn(_mapRoute),Colors.blue.shade600,Colors.green.shade600,colors.outlineVariant,colors.onPrimary,activeLeg:session.started&&active==_mapRoute?activeStop:null)))),
             const SizedBox(height:4),
             const Text('S = salida · 1–4 = paradas. © OpenStreetMap contributors, ODbL 1.0 · diciembre 2026.',style:TextStyle(fontSize:11)),
             for(var i=0;i<map.legs.length;i++)
               ListTile(dense:true,contentPadding:EdgeInsets.zero,
                 leading:Icon(i<session.deliveredOn(_mapRoute)?Icons.check_circle:Icons.location_on_outlined),
                 title:Text(map.legs[i].label),
+                onTap:()=>_openStop(_mapRoute,i),trailing:const Icon(Icons.chevron_right),
                 subtitle:Text('${_companyDayKm(map.legs[i].meters)} · ${_companyDayMinutes(map.legs[i].seconds)} estimados desde la parada anterior')),
           ]))),
           for (var i = 0; i < CompanyOwnFleetDaySession.routes.length; i++)
@@ -272,12 +380,15 @@ class _CompanyOwnFleetDayPreviewScreenState extends State<CompanyOwnFleetDayPrev
               key: ValueKey('own-fleet-preview-route-${i + 1}'),
               title: Text('Ruta ${i + 1} · ${CompanyOwnFleetDaySession.routeNames[i]}'),
               subtitle: Text('${session.deliveredOn(i)}/${CompanyOwnFleetDaySession.routes[i].length} entregas · ${i < active ? 'Cerrada' : session.started && i == active ? 'En curso' : 'Pendiente'}'),
-              leading: Icon(i < active ? Icons.check_circle : Icons.route_outlined),
+              leading: Icon(i < active ? Icons.check_circle : Icons.route_outlined,color:i<active?Colors.green.shade500:i==active&&session.started?Colors.orangeAccent:Colors.blueAccent),
               children: [
                 for (var j = 0; j < CompanyOwnFleetDaySession.routes[i].length; j++)
                   ListTile(dense: true,
-                    leading: Icon(j < session.deliveredOn(i) ? Icons.check_circle_outline : Icons.location_on_outlined),
-                    title: Text(CompanyOwnFleetDaySession.routes[i][j])),
+                    key:ValueKey('own-fleet-stop-$i-$j'),
+                    onTap:()=>_openStop(i,j),
+                    leading: Icon(j < session.deliveredOn(i) ? Icons.check_circle_outline : Icons.location_on_outlined,color:j<session.deliveredOn(i)?Colors.green.shade500:i==active&&session.started&&j==session.deliveredOn(i)?Colors.orangeAccent:Colors.blueAccent),
+                    title: Text(CompanyOwnFleetDaySession.routes[i][j]),
+                    trailing:const Icon(Icons.chevron_right)),
               ],
             )),
           if (session.complete)
@@ -543,7 +654,8 @@ class _CompanySignaturePainter extends CustomPainter {
  @override bool shouldRepaint(_CompanySignaturePainter old)=>true;
 }
 class CompanyDeliveryReceiptDialog extends StatefulWidget {
- const CompanyDeliveryReceiptDialog({super.key,required this.current,required this.submit});
+ const CompanyDeliveryReceiptDialog({super.key,required this.current,required this.submit,this.isRehearsal=false});
+ final bool isRehearsal;
  final bool Function() current;
  final Future<void> Function(String,String,Uint8List,Uint8List) submit;
  @override State<CompanyDeliveryReceiptDialog> createState()=>_CompanyDeliveryReceiptDialogState();
@@ -607,7 +719,7 @@ class _CompanyDeliveryReceiptDialogState extends State<CompanyDeliveryReceiptDia
       SizedBox(width:320,height:140,child:LayoutBuilder(builder:(_,b){
         final size=Size(b.maxWidth,b.maxHeight);
         return Container(decoration:BoxDecoration(border:Border.all(color:Colors.grey)),child:GestureDetector(
-          behavior:HitTestBehavior.opaque,
+          key:const ValueKey('company-signature-pad'),behavior:HitTestBehavior.opaque,
           onPanStart:(d)=>_point(d.localPosition,size),
           onPanUpdate:(d)=>_point(d.localPosition,size),
           onPanEnd:(_){if(!_frozen&&!_busy)setState(()=>_points.add(null));},
@@ -615,6 +727,7 @@ class _CompanyDeliveryReceiptDialogState extends State<CompanyDeliveryReceiptDia
       })),
       TextButton(onPressed:_busy||_frozen?null:()=>setState(()=>_points.clear()),child:const Text('Borrar firma')),
       OutlinedButton.icon(onPressed:_busy||_frozen?null:_pick,icon:const Icon(Icons.camera_alt),label:Text(_photo==null?'Tomar foto de entrega':'Cambiar foto')),
+      if(widget.isRehearsal&&!_frozen)TextButton(onPressed:_busy?null:()=>setState(()=>_photo=Uint8List.fromList(img.encodeJpg(img.Image(width:16,height:16)))),child:const Text('Usar foto de prueba')),
       if(_photo!=null)SizedBox(height:100,child:Image.memory(_photo!,fit:BoxFit.contain)),
       if(_error!=null)Text(_error!),
       if(_frozen&&!_busy)TextButton(onPressed:()=>setState((){_frozen=false;_key=_newCompanyReceiptKey();_signed=null;_error=null;}),child:const Text('Comenzar comprobante nuevo')),
