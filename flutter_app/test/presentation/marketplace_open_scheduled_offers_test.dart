@@ -652,7 +652,9 @@ void main() {
     await pumpWork();
     expect(find.text('Paquetería'), findsOneWidget);
     expect(find.textContaining('PRUEBA PRIVADA'), findsOneWidget);
-    expect(find.text('2 entregas'), findsOneWidget);
+    expect(find.text('Mipyme'), findsOneWidget);
+    expect(find.text('Flota propia · Tu triciclo Topmaq 2026'), findsOneWidget);
+    expect(find.textContaining('Neto:'), findsNothing);
     expect(service.claimCalls, 0);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
