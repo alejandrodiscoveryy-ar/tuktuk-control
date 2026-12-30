@@ -5729,9 +5729,21 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
             if(!current())throw StateError('SESSION');
             return _service.companyPrivateOffers();
           },
-          respond:(id,accept) async {
+          respond:(id,accept,helper) async {
             if(!current())throw StateError('SESSION');
-            return _service.respondCompanyPrivateOffer(id,accept);
+            return _service.respondCompanyPrivateOffer(id,accept,helper);
+          },
+          itinerary:(id) async {
+            if(!current())throw StateError('SESSION');
+            return _service.companyExecutionItinerary(id);
+          },
+          confirmDelivery:(execution,parcel,request,name,signature,photo) async {
+            if(!current())throw StateError('SESSION');
+            await _service.companyConfirmDelivery(execution,parcel,request,name,signature,photo);
+          },
+          transition:(id,event,helper) async {
+            if(!current())throw StateError('SESSION');
+            await _service.companyExecutionTransition(id,event,helper);
           },
         )));
     } finally { _companyOfferScreenOpen=false; }

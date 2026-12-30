@@ -1156,19 +1156,81 @@ class MarketplaceService {
     return rows.map(CompanyPrivateOffer.fromMap).whereType<CompanyPrivateOffer>().toList(growable:false);
   }
 
-  Future<String> respondCompanyPrivateOffer(String id,bool accept) async {
+  Future<String> respondCompanyPrivateOffer(String id,bool accept,bool helperConfirmed) async {
     final actor=_client.auth.currentUser?.id;
     if(actor==null || !_openScheduledUuid(id) || !await companyPrivateOffersReady() || actor!=_client.auth.currentUser?.id) {
       throw StateError('Acceso no confirmado');
     }
-    final value=await _client.rpc('driver_respond_tuktuk_company_private_offer_v2',params:{
-      'p_offer':id,'p_accept':accept,'p_key':companyPrivateOfferResponseKey(actor,id,accept),
+    final value=await _client.rpc('driver_respond_tuktuk_company_private_offer_v3',params:{
+      'p_offer':id,'p_accept':accept,'p_helper_confirmed':helperConfirmed,
+      'p_key':companyPrivateOfferResponseKey(actor,id,accept),
     }).timeout(const Duration(seconds:20));
     if(_client.auth.currentUser?.id!=actor || value is! String ||
-       !(accept?const {'accepted_pending_native','expired'}:const {'declined','expired'}).contains(value)) {
+       !(accept?const {'accepted_pending_native','assigned_company','expired'}:const {'declined','expired'}).contains(value)) {
       throw StateError('Respuesta no confirmada');
     }
     return value;
+  }
+
+
+  Future<CompanyExecutionItinerary> companyExecutionItinerary(String id) async {
+    final actor=_client.auth.currentUser?.id;
+    if(actor==null||!companyPrivateOffersBuildEnabled||!_openScheduledUuid(id))throw StateError('Acceso no confirmado');
+    final x=await _client.rpc('driver_get_tuktuk_company_itinerary_v3',params:{'p_execution':id}).timeout(const Duration(seconds:12));
+    if(actor!=_client.auth.currentUser?.id||x is! Map)throw StateError('Sesión o recorrido no confirmado');
+    final parsed=CompanyExecutionItinerary.fromMap(x,id);
+    if(parsed==null)throw StateError('Recorrido incompleto');
+    return parsed;
+  }
+  Future<void> companyExecutionTransition(String id,String event,bool helperPresent) async {
+    final actor=_client.auth.currentUser?.id;
+    if(actor==null||!companyPrivateOffersBuildEnabled||!_openScheduledUuid(id)||
+       !const {'start','finish'}.contains(event)) { throw StateError('Acceso no confirmado'); }
+    final x=await _client.rpc(event=='start'?'driver_start_tuktuk_company_execution_v4':'driver_finish_tuktuk_company_execution_v3',params:{
+      'p_execution':id,'p_key':companyExecutionKey(actor,id,event),
+      if(event=='start')'p_helper_present':helperPresent,
+    }).timeout(const Duration(seconds:20));
+    if(actor!=_client.auth.currentUser?.id||x!=id)throw StateError('Operación no confirmada');
+  }
+
+
+  Future<void> companyConfirmDelivery(String execution,String parcel,String request,
+      String name,Uint8List signature,Uint8List photo) async {
+    final actor=_client.auth.currentUser?.id;
+    bool current()=>companyPrivateOffersBuildEnabled&&actor!=null&&_client.auth.currentUser?.id==actor;
+    if(!current()||!_openScheduledUuid(execution)||!_openScheduledUuid(parcel)||!_openScheduledUuid(request)||
+       name.trim().isEmpty||name.trim().length>120||signature.isEmpty||signature.length>1048576||photo.isEmpty||photo.length>5242880) {
+      throw StateError('Comprobante inválido');
+    }
+    final api=_client.functions;
+    final p=await api.invoke('company-delivery-media',headers:{'X-Entrega-Operacion':'prepare','Content-Type':'application/json'},
+      body:{'execution':execution,'parcel':parcel,'request':request}).timeout(const Duration(seconds:20));
+    final data=p.data;
+    if(!current()||p.status!=200||data is! Map)throw StateError('Comprobante no preparado');
+    final intent=_marketText(data['intent_id']);
+    if(intent==null||!_openScheduledUuid(intent))throw StateError('Comprobante no preparado');
+    Future<void> upload(String kind,String mime,Uint8List bytes) async {
+      if(!current())throw StateError('Sesión cambió');
+      final r=await api.invoke('company-delivery-media',headers:{
+        'X-Entrega-Operacion':'upload','Content-Type':mime,'X-Entrega-Ejecucion':execution,
+        'X-Entrega-Paquete':parcel,'X-Entrega-Solicitud':request,'X-Entrega-Intento':intent,
+        'X-Entrega-Evidencia':kind,
+      },body:bytes).timeout(const Duration(seconds:45));
+      final x=r.data;
+      if(!current()||r.status!=200||x is! Map||x['intent_id']!=intent||x['evidence']!=kind||x['verified']!=true) {
+        throw StateError('Evidencia no confirmada');
+      }
+    }
+    await upload('signature','image/png',signature);
+    await upload('photo','image/jpeg',photo);
+    if(!current())throw StateError('Sesión cambió');
+    final receipt=await _client.rpc('tuktuk_company_confirm_delivery',params:{
+      'p_execution':execution,'p_parcel':parcel,'p_intent':intent,'p_name':name.trim(),'p_request':request,
+    }).timeout(const Duration(seconds:20));
+    if(!current()||receipt is! Map||!_openScheduledUuid(_marketText(receipt['receipt_id'])??'')||
+      _openScheduledInstant(receipt['delivered_at'])==null) {
+      throw StateError('Entrega no confirmada');
+    }
   }
 
   Future<bool> openScheduledOffersReady() async {
