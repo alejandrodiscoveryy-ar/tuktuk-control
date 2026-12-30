@@ -5718,7 +5718,9 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     final real = await _service.companyPrivateOffersReady();
     final preview = real ? false : await _service.companyOwnerPreviewReady();
     if (!mounted || revision != _companyAccessRevision ||
-        widget.store.user?.id != actor) return;
+        widget.store.user?.id != actor) {
+      return;
+    }
     setState(() {
       _companyRealReady = real;
       _companyPreviewReady = preview;
