@@ -5752,14 +5752,10 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
           if (mounted) unawaited(_refreshCompanyDrawerAccess());
           return;
         }
-        final session = CompanyOwnerPreviewSession();
         if (_workDrawerOpen) setState(()=>_workDrawerOpen=false);
         await Navigator.of(context).push<void>(MaterialPageRoute<void>(builder:(_)=>
-          CompanyPrivateOffersScreen(
+          CompanyOwnFleetDayPreviewScreen(
             current:()=>current() && _companyPreviewReady && !_companyRealReady,
-            isPreview:true,
-            load:session.load, respond:session.respond, itinerary:session.itinerary,
-            transition:session.transition, confirmDelivery:session.confirmDelivery,
           )));
         return;
       }
