@@ -5715,8 +5715,15 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
       _companyRealReady = false;
       _companyPreviewReady = false;
     });
-    final real = await _service.companyPrivateOffersReady();
-    final preview = real ? false : await _service.companyOwnerPreviewReady();
+    bool real = false, preview = false;
+    try {
+      real = companyPrivateOffersBuildEnabled && await _service.companyPrivateOffersReady();
+      preview = !real && await _service.companyOwnerPreviewReady();
+    } catch (_) {
+      // An unavailable capability must not impair the existing Trabajo drawer.
+      real = false;
+      preview = false;
+    }
     if (!mounted || revision != _companyAccessRevision ||
         widget.store.user?.id != actor) {
       return;
