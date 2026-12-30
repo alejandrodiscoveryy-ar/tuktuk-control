@@ -1,8 +1,68 @@
 part of '../main.dart';
 
+/// In-memory, owner-only visual rehearsal. All values are fictitious; no
+/// Supabase, wallet, notifications, GPS, real contact or storage operations.
+class CompanyOwnerPreviewSession {
+  CompanyOwnerPreviewSession({DateTime? now})
+      : departure = (now ?? DateTime.now()).toUtc().add(const Duration(hours: 2));
+  final DateTime departure;
+  static const offerId = '00000000-0000-4000-8000-000000000091';
+  static const executionId = '00000000-0000-4000-8000-000000000092';
+  static const stopOne = '00000000-0000-4000-8000-000000000093';
+  static const stopTwo = '00000000-0000-4000-8000-000000000094';
+  String _state = 'pending';
+  final Set<String> _delivered = {};
+  bool get _assigned => const {'assigned_company','in_progress_company','completed_company'}.contains(_state);
+  Future<List<CompanyPrivateOffer>> load() async => [
+    CompanyPrivateOffer(id: offerId, departure: departure,
+      expires: departure.subtract(const Duration(minutes: 15)), deliveries: 2,
+      netCents: 667250, supportIncluded: true, helperRequired: true,
+      state: _state, executionId: _assigned ? executionId : null),
+  ];
+  Future<String> respond(String id, bool accept, bool helper) async {
+    if (id != offerId || _state != 'pending' || (accept && !helper)) {
+      throw StateError('PREVIEW_STATE');
+    }
+    _state = accept ? 'assigned_company' : 'declined';
+    return _state;
+  }
+  Future<CompanyExecutionItinerary> itinerary(String id) async {
+    if (id != executionId || !_assigned) throw StateError('PREVIEW_STATE');
+    return CompanyExecutionItinerary(executionId, 'Almacén de ejemplo', [
+      CompanyDeliveryStop(id: stopOne, ordinal: 1, recipient: 'Destinatario de prueba 1',
+        address: 'Primera parada de ejemplo', phone: 'No aplica (prueba)',
+        alternate: null, reference: 'Entrada de ejemplo', delivered: _delivered.contains(stopOne)),
+      CompanyDeliveryStop(id: stopTwo, ordinal: 2, recipient: 'Destinatario de prueba 2',
+        address: 'Segunda parada de ejemplo', phone: 'No aplica (prueba)',
+        alternate: null, reference: 'Portal de ejemplo', delivered: _delivered.contains(stopTwo)),
+    ]);
+  }
+  Future<void> transition(String id, String event, bool helper) async {
+    if (id != executionId) throw StateError('PREVIEW_STATE');
+    if (event == 'start' && _state == 'assigned_company' && helper) {
+      _state = 'in_progress_company';
+    } else if (event == 'finish' && _state == 'in_progress_company' && _delivered.length == 2) {
+      _state = 'completed_company';
+    } else {
+      throw StateError('PREVIEW_STATE');
+    }
+  }
+  Future<void> confirmDelivery(String execution, String parcel, String request,
+      String name, Uint8List signature, Uint8List photo) async {
+    if (execution != executionId || _state != 'in_progress_company' ||
+        !const {stopOne,stopTwo}.contains(parcel) || name.trim().isEmpty ||
+        signature.isEmpty || photo.isEmpty) {
+      throw StateError('PREVIEW_STATE');
+    }
+    // Do not retain images or the entered name. Only a locally simulated mark.
+    _delivered.add(parcel);
+  }
+}
+
 class CompanyPrivateOffersScreen extends StatefulWidget {
   const CompanyPrivateOffersScreen({super.key, required this.load, required this.respond,
-    required this.current, required this.itinerary, required this.transition, this.confirmDelivery, this.now});
+    required this.current, required this.itinerary, required this.transition, this.confirmDelivery, this.now, this.isPreview = false});
+  final bool isPreview;
   final Future<List<CompanyPrivateOffer>> Function() load;
   final Future<String> Function(String,bool,bool) respond;
   final Future<CompanyExecutionItinerary> Function(String) itinerary;
@@ -128,9 +188,11 @@ class _CompanyPrivateOffersScreenState extends State<CompanyPrivateOffersScreen>
     ]);
   @override Widget build(BuildContext context) {
     final authorized=widget.current();
-    return Scaffold(appBar:AppBar(title:const Text('Servicios de empresas'),actions:[
+    return Scaffold(appBar:AppBar(title:const Text('Paquetería'),actions:[
       IconButton(tooltip:'Actualizar',onPressed:_busy||!authorized?null:_refresh,icon:const Icon(Icons.refresh))
     ]),body:SafeArea(child:ListView(padding:const EdgeInsets.all(12),children:[
+      if(widget.isPreview) const Card(child: Padding(padding: EdgeInsets.all(12),
+        child: Text('PRUEBA PRIVADA · Datos ficticios. No genera servicios ni cobros reales. Las imágenes y firmas no se envían.',style: TextStyle(fontWeight: FontWeight.bold)))),
       const Text('Ofertas privadas de mensajería y distribución. No se publican en el radar.'),
       if(_message!=null)Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Text(_message!)),
       if(!authorized)const Text('El acceso ya no está disponible.'),
