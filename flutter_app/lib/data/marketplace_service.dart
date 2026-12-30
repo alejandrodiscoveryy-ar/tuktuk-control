@@ -1156,19 +1156,41 @@ class MarketplaceService {
     return rows.map(CompanyPrivateOffer.fromMap).whereType<CompanyPrivateOffer>().toList(growable:false);
   }
 
-  Future<String> respondCompanyPrivateOffer(String id,bool accept) async {
+  Future<String> respondCompanyPrivateOffer(String id,bool accept,bool helperConfirmed) async {
     final actor=_client.auth.currentUser?.id;
     if(actor==null || !_openScheduledUuid(id) || !await companyPrivateOffersReady() || actor!=_client.auth.currentUser?.id) {
       throw StateError('Acceso no confirmado');
     }
-    final value=await _client.rpc('driver_respond_tuktuk_company_private_offer_v2',params:{
-      'p_offer':id,'p_accept':accept,'p_key':companyPrivateOfferResponseKey(actor,id,accept),
+    final value=await _client.rpc('driver_respond_tuktuk_company_private_offer_v3',params:{
+      'p_offer':id,'p_accept':accept,'p_helper_confirmed':helperConfirmed,
+      'p_key':companyPrivateOfferResponseKey(actor,id,accept),
     }).timeout(const Duration(seconds:20));
     if(_client.auth.currentUser?.id!=actor || value is! String ||
-       !(accept?const {'accepted_pending_native','expired'}:const {'declined','expired'}).contains(value)) {
+       !(accept?const {'accepted_pending_native','assigned_company','expired'}:const {'declined','expired'}).contains(value)) {
       throw StateError('Respuesta no confirmada');
     }
     return value;
+  }
+
+
+  Future<CompanyExecutionItinerary> companyExecutionItinerary(String id) async {
+    final actor=_client.auth.currentUser?.id;
+    if(actor==null||!companyPrivateOffersBuildEnabled||!_openScheduledUuid(id))throw StateError('Acceso no confirmado');
+    final x=await _client.rpc('driver_get_tuktuk_company_itinerary_v3',params:{'p_execution':id}).timeout(const Duration(seconds:12));
+    if(actor!=_client.auth.currentUser?.id||x is! Map)throw StateError('Sesión o recorrido no confirmado');
+    final parsed=CompanyExecutionItinerary.fromMap(x,id);
+    if(parsed==null)throw StateError('Recorrido incompleto');
+    return parsed;
+  }
+  Future<void> companyExecutionTransition(String id,String event,bool helperPresent) async {
+    final actor=_client.auth.currentUser?.id;
+    if(actor==null||!companyPrivateOffersBuildEnabled||!_openScheduledUuid(id)||
+       !const {'start','finish'}.contains(event))throw StateError('Acceso no confirmado');
+    final x=await _client.rpc(event=='start'?'driver_start_tuktuk_company_execution_v4':'driver_finish_tuktuk_company_execution_v3',params:{
+      'p_execution':id,'p_key':companyExecutionKey(actor,id,event),
+      if(event=='start')'p_helper_present':helperPresent,
+    }).timeout(const Duration(seconds:20));
+    if(actor!=_client.auth.currentUser?.id||x!=id)throw StateError('Operación no confirmada');
   }
 
   Future<bool> openScheduledOffersReady() async {
