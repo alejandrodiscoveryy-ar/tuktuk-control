@@ -169,11 +169,12 @@ class _CompanyPreviewStopScreen extends StatefulWidget {
 }
 class _CompanyPreviewStopScreenState extends State<_CompanyPreviewStopScreen> {
   List<int>? _position;
+  CompanyPreviewRoadPath? _livePath;
   bool _locating=false;
   String? _locationStatus;
   Future<void> _locate() async {
     if(_locating||!widget.current())return;
-    setState((){_locating=true;_position=null;_locationStatus=null;});
+    setState((){_locating=true;_position=null;_livePath=null;_locationStatus=null;});
     try {
       if(!await Geolocator.isLocationServiceEnabled())throw StateError('GPS');
       var permission=await Geolocator.checkPermission();
@@ -181,7 +182,16 @@ class _CompanyPreviewStopScreenState extends State<_CompanyPreviewStopScreen> {
       if(permission==LocationPermission.denied||permission==LocationPermission.deniedForever)throw StateError('PERMISSION');
       final p=await Geolocator.getCurrentPosition(locationSettings:const LocationSettings(accuracy:LocationAccuracy.high,timeLimit:Duration(seconds:12)));
       if(!mounted||!widget.current())return;
-      setState((){_position=[(p.longitude*1000000).round(),(p.latitude*1000000).round()];_locationStatus='Ubicación del dispositivo · punto azul';});
+      if(!p.latitude.isFinite||!p.longitude.isFinite||!p.accuracy.isFinite||p.accuracy>120)throw StateError('GPS_ACCURACY');
+      final point=[(p.longitude*1000000).round(),(p.latitude*1000000).round()];
+      setState((){_position=point;_locationStatus='Calculando ruta desde tu ubicación…';});
+      try{
+        if(point[1]<22870000||point[1]>23230000||point[0]< -82600000||point[0]> -82100000)throw StateError('OUTSIDE');
+        final graph=await _loadCompanyPreviewRoadGraph();
+        if(!mounted||!widget.current())return;
+        final path=graph.solve(point,companyDayMapRoutes[widget.route].stops[widget.stop+1]);
+        if(mounted&&widget.current())setState((){_livePath=path;_locationStatus='Ruta estimada desde tu ubicación';});
+      }catch(_){if(mounted&&widget.current())setState(()=>_locationStatus='No se pudo calcular una ruta vial desde aquí. Abre tu navegador de mapas.');}
     }catch(_){if(mounted&&widget.current())setState(()=>_locationStatus='Ubicación no disponible. Revisa el permiso y el GPS.');}
     finally{if(mounted)setState(()=>_locating=false);}
   }
@@ -202,7 +212,8 @@ class _CompanyPreviewStopScreenState extends State<_CompanyPreviewStopScreen> {
     final colors=Theme.of(context).colorScheme;
     final number=CompanyOwnFleetDaySession.routes.take(widget.route).fold(0,(int n,r)=>n+r.length)+widget.stop+1;
     final items=<String>['${1+(widget.stop%3)} × Producto de ejemplo A','${1+((widget.route+widget.stop)%2)} × Producto de ejemplo B'];
-    final segment=CompanyDayMapRoute(widget.stop==0?route.origin:route.legs[widget.stop-1].label,leg.meters,leg.seconds,[route.stops[widget.stop],destination],[leg],route.contextRoads);
+    final live=_livePath,position=_position;
+    final segment=live!=null&&position!=null?CompanyDayMapRoute('Mi ubicación',live.meters,live.seconds,[position,destination],[CompanyDayMapLeg(leg.label,live.meters,live.seconds,live.geometry)],route.contextRoads):CompanyDayMapRoute(widget.stop==0?route.origin:route.legs[widget.stop-1].label,leg.meters,leg.seconds,[route.stops[widget.stop],destination],[leg],route.contextRoads);
     return Scaffold(appBar:AppBar(title:Text('Entrega $number de 15')),body:SafeArea(child:!widget.current()?const Center(child:Text('El acceso ya no está disponible.')):ListView(padding:const EdgeInsets.all(14),children:[
       Row(crossAxisAlignment:CrossAxisAlignment.center,children:[
         Expanded(child:Text('Ruta ${widget.route+1} · ${widget.delivered?'Entregada':'Pendiente'}',style:Theme.of(context).textTheme.labelLarge)),
@@ -212,15 +223,16 @@ class _CompanyPreviewStopScreenState extends State<_CompanyPreviewStopScreen> {
       Text(leg.label,style:Theme.of(context).textTheme.bodyMedium),
       const SizedBox(height:12),
       ClipRRect(borderRadius:BorderRadius.circular(14),child:Container(height:240,color:colors.surfaceContainerHigh,child:CustomPaint(painter:_CompanyDayMapPainter(segment,widget.delivered?1:0,Colors.blue.shade600,Colors.green.shade600,colors.outlineVariant,colors.onPrimary,currentPosition:_position,activeLeg:widget.canDeliver()?0:null)))),
-      Text('${_companyDayKm(leg.meters)} · ${_companyDayMinutes(leg.seconds)} desde la parada anterior',style:Theme.of(context).textTheme.labelMedium),
-      const Text('Trazado de referencia · © OpenStreetMap contributors',style:TextStyle(fontSize:11)),
+      Text(live==null?'${_companyDayKm(leg.meters)} · ${_companyDayMinutes(leg.seconds)} desde la parada anterior':'${_companyDayKm(live.meters)} · ${_companyDayMinutes(live.seconds)} desde mi ubicación',style:Theme.of(context).textTheme.titleMedium),
+      if(live!=null&&(live.startSnap>15||live.endSnap>15))Text('Acceso inicial: ${live.startSnap} m · final: ${live.endSnap} m (sin trazar)',style:Theme.of(context).textTheme.labelSmall),
+      const Text('Ruta estimada · sin tráfico · © OpenStreetMap contributors',style:TextStyle(fontSize:11)),
       const SizedBox(height:8),
       Wrap(spacing:8,runSpacing:6,children:[
         OutlinedButton.icon(key:const ValueKey('own-fleet-locate'),onPressed:_locating?null:_locate,icon:const Icon(Icons.my_location),label:Text(_locating?'Localizando…':'Ubicarme')),
         FilledButton.icon(key:const ValueKey('own-fleet-navigate'),onPressed:()=>_navigate(destination),icon:const Icon(Icons.navigation_outlined),label:const Text('Cómo llegar')),
       ]),
       if(_locationStatus!=null)Text(_locationStatus!,style:Theme.of(context).textTheme.labelMedium),
-      if(_position!=null)const Text('Cómo llegar abre tu navegador de mapas; el trazado aquí es el tramo previsto.',style:TextStyle(fontSize:11)),
+      if(_position!=null&&live==null)const Text('Trazado de la parada anterior · tu posición es el punto azul.',style:TextStyle(fontSize:11)),
       const SizedBox(height:12),
       Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         Text('Destinatario de prueba $number',style:Theme.of(context).textTheme.titleMedium),
@@ -245,7 +257,7 @@ class _CompanyPreviewStopScreenState extends State<_CompanyPreviewStopScreen> {
             if(!widget.current()||!widget.canDeliver())throw StateError('PREVIEW_STATE');
           },
         ));
-        if(result==true&&mounted&&widget.current()&&widget.canDeliver())Navigator.of(context).pop(true);
+        if(result==true&&mounted&&widget.current()&&widget.canDeliver())Navigator.of(this.context).pop(true);
       }:null,icon:const Icon(Icons.draw_outlined),label:Text(widget.delivered?'Entrega simulada':'Firmar y confirmar entrega')),
       if(!widget.canDeliver()&&!widget.delivered)const Text('Disponible al iniciar esta parada.'),
     ])));
@@ -355,6 +367,7 @@ class _CompanyOwnFleetDayPreviewScreenState extends State<CompanyOwnFleetDayPrev
             Wrap(spacing:5,children:[
               for(var i=0;i<companyDayMapRoutes.length;i++)ChoiceChip(
                 key:ValueKey('own-fleet-map-route-${i+1}'),
+                avatar:Icon(i<active?Icons.check_circle:Icons.route,size:16,color:i<active?Colors.green.shade500:i==active&&session.started?Colors.orangeAccent:Colors.blueAccent),
                 label:Text('Ruta ${i+1}'),selected:_mapRoute==i,
                 onSelected:(_)=>_act(()=>_mapRoute=i),
               )
@@ -368,15 +381,9 @@ class _CompanyOwnFleetDayPreviewScreenState extends State<CompanyOwnFleetDayPrev
                 child:CustomPaint(painter:_CompanyDayMapPainter(map,session.deliveredOn(_mapRoute),Colors.blue.shade600,Colors.green.shade600,colors.outlineVariant,colors.onPrimary,activeLeg:session.started&&active==_mapRoute?activeStop:null)))),
             const SizedBox(height:4),
             const Text('S = salida · 1–4 = paradas. © OpenStreetMap contributors, ODbL 1.0 · diciembre 2026.',style:TextStyle(fontSize:11)),
-            for(var i=0;i<map.legs.length;i++)
-              ListTile(dense:true,contentPadding:EdgeInsets.zero,
-                leading:Icon(i<session.deliveredOn(_mapRoute)?Icons.check_circle:Icons.location_on_outlined),
-                title:Text(map.legs[i].label),
-                onTap:()=>_openStop(_mapRoute,i),trailing:const Icon(Icons.chevron_right),
-                subtitle:Text('${_companyDayKm(map.legs[i].meters)} · ${_companyDayMinutes(map.legs[i].seconds)} estimados desde la parada anterior')),
-          ]))),
+           ]))),
           for (var i = 0; i < CompanyOwnFleetDaySession.routes.length; i++)
-            Card(child: ExpansionTile(
+            Card(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14),side:BorderSide(color:i<active?Colors.green.shade600:i==active&&session.started?Colors.orangeAccent:colors.outlineVariant)),child: ExpansionTile(
               key: ValueKey('own-fleet-preview-route-${i + 1}'),
               title: Text('Ruta ${i + 1} · ${CompanyOwnFleetDaySession.routeNames[i]}'),
               subtitle: Text('${session.deliveredOn(i)}/${CompanyOwnFleetDaySession.routes[i].length} entregas · ${i < active ? 'Cerrada' : session.started && i == active ? 'En curso' : 'Pendiente'}'),
@@ -388,6 +395,7 @@ class _CompanyOwnFleetDayPreviewScreenState extends State<CompanyOwnFleetDayPrev
                     onTap:()=>_openStop(i,j),
                     leading: Icon(j < session.deliveredOn(i) ? Icons.check_circle_outline : Icons.location_on_outlined,color:j<session.deliveredOn(i)?Colors.green.shade500:i==active&&session.started&&j==session.deliveredOn(i)?Colors.orangeAccent:Colors.blueAccent),
                     title: Text(CompanyOwnFleetDaySession.routes[i][j]),
+                    subtitle:Text('${_companyDayKm(companyDayMapRoutes[i].legs[j].meters)} · ${_companyDayMinutes(companyDayMapRoutes[i].legs[j].seconds)}'),
                     trailing:const Icon(Icons.chevron_right)),
               ],
             )),

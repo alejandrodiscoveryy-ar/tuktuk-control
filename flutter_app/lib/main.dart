@@ -77,6 +77,7 @@ part 'presentation/marketplace_jobs.dart';
 part 'presentation/marketplace_scheduled_assignments.dart';
 part 'presentation/marketplace_open_scheduled_offers.dart';
 part 'presentation/company_private_offers.dart';
+part 'data/company_preview_road_graph.dart';
 part 'presentation/marketplace_assigned_job_card.dart';
 part 'presentation/marketplace_work_map_primitives.dart';
 part 'presentation/marketplace_android_alert_setup.dart';

@@ -102,9 +102,10 @@ void main(){
    await tap('own-fleet-preview-start');
    for(var p=0;p<CompanyOwnFleetDaySession.routes[r].length;p++) {
     await tap('own-fleet-preview-deliver');
-    expect(find.textContaining('Destinatario de prueba'),findsOneWidget);
+    expect(find.textContaining('Entrega '),findsWidgets);
+    expect(find.byKey(const ValueKey('own-fleet-locate')),findsOneWidget);
     final proof=find.byKey(const ValueKey('own-fleet-preview-proof'));
-    await tester.scrollUntilVisible(proof,220);
+    if(proof.evaluate().isEmpty)await tester.scrollUntilVisible(proof,220);
     await Scrollable.ensureVisible(tester.element(proof),alignment:.5);
     await tester.tap(proof);await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last,'Receptor de prueba');
