@@ -1165,7 +1165,9 @@ class MarketplaceService {
       'p_offer':id,'p_accept':accept,'p_key':companyPrivateOfferResponseKey(actor,id,accept),
     }).timeout(const Duration(seconds:20));
     if(_client.auth.currentUser?.id!=actor || value is! String ||
-       !(accept?const {'accepted_pending_native','expired'}:const {'declined','expired'}).contains(value)) throw StateError('Respuesta no confirmada');
+       !(accept?const {'accepted_pending_native','expired'}:const {'declined','expired'}).contains(value)) {
+      throw StateError('Respuesta no confirmada');
+    }
     return value;
   }
 
