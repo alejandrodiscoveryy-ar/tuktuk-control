@@ -70,6 +70,10 @@ void main(){
   expect(()=>day.startRoute(3),throwsStateError);
  });
  testWidgets('own fleet preview uses no transport offer and works across a whole day',(tester) async {
+  tester.view.physicalSize=const Size(412,900);
+  tester.view.devicePixelRatio=1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
   var allowed = true;
   await tester.pumpWidget(MaterialApp(home:CompanyOwnFleetDayPreviewScreen(current:()=>allowed)));
   await tester.pumpAndSettle();
@@ -80,6 +84,15 @@ void main(){
   expect(find.textContaining('Neto:'),findsNothing);
   Future<void> tap(String key) async {
    final b=find.byKey(ValueKey(key));
+   if(b.evaluate().isEmpty){
+    if(key=='own-fleet-preview-reset'){
+     await tester.scrollUntilVisible(b,250);
+    } else {
+     await tester.drag(find.byType(ListView),const Offset(0,1200));
+     await tester.pumpAndSettle();
+     await tester.scrollUntilVisible(b,220);
+    }
+   }
    await tester.ensureVisible(b);
    await tester.tap(b);
    await tester.pumpAndSettle();
