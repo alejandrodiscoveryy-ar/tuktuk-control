@@ -64,6 +64,7 @@ part 'data/whatsapp_settings_service.dart';
 part 'data/marketplace_service.dart';
 part 'data/marketplace_open_scheduled_offers.dart';
 part 'data/company_private_offers.dart';
+part 'data/company_own_fleet.dart';
 part 'data/marketplace_customer_service.dart';
 part 'data/marketplace_customer_request.dart';
 part 'data/marketplace_map_service.dart';
