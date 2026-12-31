@@ -16,7 +16,7 @@ Map<String,dynamic> row([String state='pending'])=>{
 };
 void main(){
  testWidgets('interactive street map renders a named local graph and preserves route controls',(tester)async{
-  final semantics=tester.ensureSemantics();addTearDown(semantics.dispose);
+  final semantics=tester.ensureSemantics();try{
   final bytes=<int>[72,82,71,49];
   void u(int v){while(v>=128){bytes.add((v&127)|128);v>>=7;}bytes.add(v);}
   void z(int v)=>u(v<0?-2*v-1:2*v);
@@ -37,6 +37,7 @@ void main(){
   await tester.tap(find.byTooltip('Acercar mapa'));await tester.pumpAndSettle();
   await tester.tap(find.byTooltip('Centrar recorrido'));await tester.pumpAndSettle();
   expect(tester.takeException(),isNull);
+   }finally{semantics.dispose();}
  });
 
  test('public-map estimates cover exactly the day and connect routes continuously',(){

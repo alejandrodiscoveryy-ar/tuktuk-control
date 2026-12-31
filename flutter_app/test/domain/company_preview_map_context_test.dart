@@ -30,7 +30,7 @@ void main(){
    expect(data.index.edges(-82000000,23100000,-81900000,23110000),isEmpty);
  });
  testWidgets('actual streets render behind the route at phone size; zoom and recenter work',(tester)async{
-   final semantics=tester.ensureSemantics();addTearDown(semantics.dispose);
+   final semantics=tester.ensureSemantics();try{
    tester.view.physicalSize=const Size(390,844);tester.view.devicePixelRatio=1;
    addTearDown(tester.view.resetPhysicalSize);addTearDown(tester.view.resetDevicePixelRatio);
    final origin=[-82380000,23120000],destination=companyDayMapRoutes[0].stops[1],path=graph.solve(origin,destination);
@@ -42,5 +42,6 @@ void main(){
    await tester.tap(find.byTooltip('Acercar mapa'));await tester.pumpAndSettle();
    await tester.tap(find.byTooltip('Centrar recorrido'));await tester.pumpAndSettle();
    expect(tester.takeException(),isNull);
+   }finally{semantics.dispose();}
  });
 }

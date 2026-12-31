@@ -20,7 +20,7 @@ class CompanyPreviewMapMetadata {
     final data=jsonDecode(utf8.decode(bytes));
     if(data is! Map||data['version']!=1||data['wayCount']!=expectedWays||
        data['names'] is! List||data['ways'] is! List||data['places'] is! List||
-       data['coast'] is! List||data['areas'] is! List)throw StateError('MAP_CONTEXT');
+       data['coast'] is! List||data['areas'] is! List){throw StateError('MAP_CONTEXT');}
     final rawNames=data['names'] as List,rawWays=data['ways'] as List;
     if(rawNames.length>10000||rawWays.length!=expectedWays*2)throw StateError('MAP_CONTEXT_WAYS');
     names=rawNames.map((n){if(n is! String||n.isEmpty||n.length>80)throw StateError('MAP_CONTEXT_NAME');return n;}).toList(growable:false);
@@ -39,21 +39,21 @@ class CompanyPreviewMapMetadata {
     }
     final rawPlaces=data['places'] as List,rawCoast=data['coast'] as List,rawAreas=data['areas'] as List;
     if(rawPlaces.length>1000||rawCoast.length>500||rawAreas.length>1000)throw StateError('MAP_CONTEXT_FEATURES');
-    places=rawPlaces.map((p){
+    _places=rawPlaces.map((p){
       if(p is! List||p.length!=4||p[0] is! String||(p[0] as String).length>80||p[3] is! int||p[3]<0||p[3]>2)throw StateError('MAP_CONTEXT_PLACE');
       return _CompanyMapPlace(p[0] as String,point([p[1],p[2]]),p[3] as int);
     }).toList(growable:false);
     coast=rawCoast.map(line).toList(growable:false);
-    areas=rawAreas.map((p){
+    _areas=rawAreas.map((p){
       if(p is! List||p.length!=2||p[0] is! int||!(p[0]==1||p[0]==2))throw StateError('MAP_CONTEXT_AREA');
       return _CompanyMapArea(p[0] as int,line(p[1]));
     }).toList(growable:false);
   }
   late final List<String> names;
   late final Uint16List ways;
-  late final List<_CompanyMapPlace> places;
+  late final List<_CompanyMapPlace> _places;
   late final List<List<List<int>>> coast;
-  late final List<_CompanyMapArea> areas;
+  late final List<_CompanyMapArea> _areas;
   int roadClass(int way)=>ways[2*way];
   String? streetName(int way){final n=ways[2*way+1];return n==0?null:names[n-1];}
 }
@@ -68,8 +68,8 @@ class CompanyPreviewStreetIndex {
       if(!unique.add(small*graph.lat.length+large))continue;
       final x0=_x(min(graph.lon[a],graph.lon[b])),x1=_x(max(graph.lon[a],graph.lon[b]));
       final y0=_y(min(graph.lat[a],graph.lat[b])),y1=_y(max(graph.lat[a],graph.lat[b]));
-      for(var y=y0;y<=y1;y++)for(var x=x0;x<=x1;x++){
-        (_cells[y*128+x]??=<int>[]).add(e);
+      for(var y=y0;y<=y1;y++){
+        for(var x=x0;x<=x1;x++){(_cells[y*128+x]??=<int>[]).add(e);}
       }
     }
   }
@@ -80,8 +80,8 @@ class CompanyPreviewStreetIndex {
   List<int> edges(double west,double south,double east,double north){
     if(!west.isFinite||!south.isFinite||!east.isFinite||!north.isFinite||west>east||south>north||east< -82600000||west> -82100000||north<22870000||south>23230000)return const [];
     final found=<int>{};
-    for(var y=_y(south);y<=_y(north);y++)for(var x=_x(west);x<=_x(east);x++){
-      final cell=_cells[y*128+x];if(cell!=null)found.addAll(cell);
+    for(var y=_y(south);y<=_y(north);y++){
+      for(var x=_x(west);x<=_x(east);x++){final cell=_cells[y*128+x];if(cell!=null)found.addAll(cell);}
     }
     return found.toList(growable:false);
   }

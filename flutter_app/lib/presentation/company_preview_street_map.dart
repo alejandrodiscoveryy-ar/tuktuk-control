@@ -48,7 +48,7 @@ class _CompanyStreetPainter extends CustomPainter {
       for(final point in points.skip(1)){final q=f.pos(point);p.lineTo(q.dx,q.dy);}return p;
     }
     if(m!=null){
-      for(final area in m.areas){
+      for(final area in m._areas){
         final p=pathOf(area.points)..close();
         if(!p.getBounds().overlaps(viewport))continue;
         canvas.drawPath(p,Paint()..color=(area.kind==1?(dark?const Color(0xff17455b):const Color(0xff99c9e3)):(dark?const Color(0xff244737):const Color(0xffc9dfbc))));
@@ -76,7 +76,7 @@ class _CompanyStreetPainter extends CustomPainter {
     }
     final roadColors=dark?const [Color(0xff3f5158),Color(0xff52656e),Color(0xff71848e),Color(0xff9ba9b2),Color(0xffbec8ce)]:const [Color(0xffc8d0c8),Color(0xffc1c9c5),Color(0xffa5b2ae),Color(0xff8c9a99),Color(0xff788a8a)];
     final widths=f.widthMeters>9000?[.55,.75,1.25,1.85,2.4]:[.7,1.1,1.75,2.5,3.2];
-    for(var i=0;i<5;i++)canvas.drawPath(roads[i],Paint()..color=roadColors[i]..strokeWidth=widths[i]..style=PaintingStyle.stroke..strokeCap=StrokeCap.round);
+    for(var i=0;i<5;i++){canvas.drawPath(roads[i],Paint()..color=roadColors[i]..strokeWidth=widths[i]..style=PaintingStyle.stroke..strokeCap=StrokeCap.round);}
     final occupied=<Rect>[];
     final labelColor=dark?const Color(0xffe1e9eb):const Color(0xff31474e);
     void drawLabel(String name,Offset point,{required bool place}){
@@ -89,7 +89,7 @@ class _CompanyStreetPainter extends CustomPainter {
       tp.paint(canvas,Offset(point.dx-tp.width/2,point.dy-tp.height/2));tp.dispose();
     }
     if(m!=null){
-      final places=m.places.where((p)=>f.widthMeters<8000||p.rank<2).toList()..sort((a,b)=>a.rank.compareTo(b.rank));
+      final places=m._places.where((p)=>f.widthMeters<8000||p.rank<2).toList()..sort((a,b)=>a.rank.compareTo(b.rank));
       for(final p in places){if(occupied.length>=12)break;drawLabel(p.name,f.pos(p.point),place:true);}
       final ranked=labels.entries.toList()..sort((a,b){final byClass=b.value.$2.compareTo(a.value.$2);return byClass!=0?byClass:b.value.$3.compareTo(a.value.$3);});
       for(final entry in ranked){if(occupied.length>=(f.widthMeters<4000?38:24))break;drawLabel(entry.key,entry.value.$1,place:false);}
