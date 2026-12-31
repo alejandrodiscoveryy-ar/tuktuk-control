@@ -229,7 +229,7 @@ void main() async {
   if (kIsWeb && _marketplacePrivateReservationsEnabled) {
     _scheduledAssignmentPushId.value = scheduledAssignmentIdFromUrl(Uri.base);
   }
-  if (marketplaceOpenScheduledOffersBuildEnabled) {
+  if (kIsWeb && marketplaceOpenScheduledOffersBuildEnabled) {
     _openScheduledOfferPushId.value = openScheduledOfferIdFromUrl(Uri.base);
   }
   final webPushJobId = kIsWeb ? marketplaceJobIdFromUrl(Uri.base) : null;
