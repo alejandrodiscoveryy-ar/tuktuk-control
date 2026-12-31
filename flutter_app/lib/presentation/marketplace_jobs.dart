@@ -5803,7 +5803,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
       _companyManualJournals=const [];
     });
     bool real = false, preview = false;
-    final manual=await _service.companyManualTrackingList();
+    final manualFuture=_service.companyManualTrackingList();
     try {
       real = companyPrivateOffersBuildEnabled && await _service.companyPrivateOffersReady();
       preview = !real && await _service.companyOwnerPreviewReady();
@@ -5819,8 +5819,10 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     setState(() {
       _companyRealReady = real;
       _companyPreviewReady = preview;
-      _companyManualJournals=manual;
     });
+    final manual=await manualFuture;
+    if(!mounted||revision!=_companyAccessRevision||widget.store.user?.id!=actor)return;
+    setState(()=>_companyManualJournals=manual);
   }
   Widget _companyManualTrackingTile()=>ListTile(
     key:const ValueKey('company-manual-tracking-entry'),leading:const Icon(Icons.location_on_outlined,color:kPrimary),
