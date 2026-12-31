@@ -130,6 +130,9 @@ jobs:
       - name: Run tests
         run: flutter test
 
+      - name: Exercise Android-capable reservation flow before signing
+        run: flutter test --dart-define=TUKTUK_OPEN_SCHEDULED_OFFERS_ENABLED=true --dart-define=TUKTUK_OPEN_SCHEDULED_ANDROID_CAPABLE=true test/presentation/marketplace_open_scheduled_offers_test.dart
+
       - name: Validate signing secrets
         shell: bash
         env:
@@ -180,6 +183,8 @@ jobs:
         run: >-
           flutter build appbundle --release
           --dart-define=TUKTUK_PRIVATE_RESERVATIONS_ENABLED=true
+          --dart-define=TUKTUK_OPEN_SCHEDULED_OFFERS_ENABLED=true
+          --dart-define=TUKTUK_OPEN_SCHEDULED_ANDROID_CAPABLE=true
           --obfuscate
           --split-debug-info=build/symbols/android
 
