@@ -2965,7 +2965,9 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
           ),
         );
         if (confirmed != true || !mounted ||
-            widget.store.user?.id != requestUserId) return;
+            widget.store.user?.id != requestUserId) {
+          return;
+        }
         // The driver may have reopened/refreshed this ride on another device
         // while deciding. Never start another ride or a terminal state.
         final pending = _scopeRequests['active'];
