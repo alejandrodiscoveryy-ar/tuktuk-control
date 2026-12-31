@@ -5835,7 +5835,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     _companyOfferScreenOpen=true;
     try{
       final rows=await _service.companyManualTrackingList();
-      if(!current()||rows.isEmpty)return;
+      if(!mounted||!current()||rows.isEmpty)return;
       if(_workDrawerOpen)setState(()=>_workDrawerOpen=false);
       await Navigator.of(context).push<void>(MaterialPageRoute<void>(builder:(_)=>CompanyManualTrackingScreen(
         journals:rows,current:current,share:(id,enabled)=>_setCompanyTracking(id,enabled,manual:true),
