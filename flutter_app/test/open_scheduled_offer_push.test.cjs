@@ -65,7 +65,10 @@ test('service worker no expone datos privados y usa etiqueta estable para reserv
 });
 
 test('entrada de Trabajo usa gate, readiness, marcador separado y no radar', () => {
-  assert.match(notificationService, /kIsWeb\s*&&\s*bool\.fromEnvironment\('TUKTUK_OPEN_SCHEDULED_OFFERS_ENABLED', defaultValue: false\)/);
+  assert.match(notificationService, /bool\.fromEnvironment\('TUKTUK_OPEN_SCHEDULED_OFFERS_ENABLED', defaultValue: false\)\s*&&\s*\(kIsWeb \|\| bool\.fromEnvironment\('TUKTUK_OPEN_SCHEDULED_ANDROID_CAPABLE', defaultValue: false\)\)/);
+  assert.match(service, /driver_marketplace_open_scheduled_android_ready/);
+  assert.match(service, /driver_list_marketplace_open_scheduled_android_offers/);
+  assert.match(service, /driver_claim_marketplace_open_scheduled_android_offer/);
   assert.match(main, /if \(marketplaceOpenScheduledOffersBuildEnabled\)/);
   assert.match(service, /driver_marketplace_open_scheduled_ready/);
   assert.match(service, /driver_list_marketplace_open_scheduled_offers/);
