@@ -209,7 +209,6 @@ class _CompanyPreviewStopScreenState extends State<_CompanyPreviewStopScreen> {
   @override
   Widget build(BuildContext context) {
     final route=companyDayMapRoutes[widget.route],leg=route.legs[widget.stop],destination=route.stops[widget.stop+1];
-    final colors=Theme.of(context).colorScheme;
     final number=CompanyOwnFleetDaySession.routes.take(widget.route).fold(0,(int n,r)=>n+r.length)+widget.stop+1;
     const names=['Arroz (1 kg)','Aceite (1 L)','Café (250 g)','Pasta (500 g)'];
     final items=<String>['${1+(widget.stop%3)} × ${names[(number-1)%names.length]}','${1+((widget.route+widget.stop)%2)} × ${names[number%names.length]}'];
@@ -221,9 +220,9 @@ class _CompanyPreviewStopScreenState extends State<_CompanyPreviewStopScreen> {
         const Chip(label:Text('PRUEBA')),
       ]),
       Text(CompanyOwnFleetDaySession.routes[widget.route][widget.stop],style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w800)),
-      Text(leg.label,style:Theme.of(context).textTheme.bodyMedium),
+      if(leg.label!=CompanyOwnFleetDaySession.routes[widget.route][widget.stop])Text(leg.label,style:Theme.of(context).textTheme.bodyMedium),
       const SizedBox(height:12),
-      ClipRRect(borderRadius:BorderRadius.circular(14),child:Container(height:240,color:colors.surfaceContainerHigh,child:CustomPaint(painter:_CompanyDayMapPainter(segment,widget.delivered?1:0,Colors.blue.shade600,Colors.green.shade600,colors.outlineVariant,colors.onPrimary,currentPosition:_position,activeLeg:widget.canDeliver()?0:null)))),
+      CompanyPreviewStreetMap(route:segment,completed:widget.delivered?1:0,position:_position,activeLeg:widget.canDeliver()?0:null,height:258),
       Text(live==null?'${_companyDayKm(leg.meters)} · ${_companyDayMinutes(leg.seconds)} desde la parada anterior':'${_companyDayKm(live.meters)} · ${_companyDayMinutes(live.seconds)} desde mi ubicación',style:Theme.of(context).textTheme.titleMedium),
       if(live!=null&&(live.startSnap>15||live.endSnap>15))Text('Acceso inicial: ${live.startSnap} m · final: ${live.endSnap} m (sin trazar)',style:Theme.of(context).textTheme.labelSmall),
       const Text('Ruta estimada · sin tráfico · © OpenStreetMap contributors',style:TextStyle(fontSize:11)),
@@ -232,7 +231,7 @@ class _CompanyPreviewStopScreenState extends State<_CompanyPreviewStopScreen> {
         OutlinedButton.icon(key:const ValueKey('own-fleet-locate'),onPressed:_locating?null:_locate,icon:const Icon(Icons.my_location),label:Text(_locating?'Localizando…':'Ubicarme')),
         FilledButton.icon(key:const ValueKey('own-fleet-navigate'),onPressed:()=>_navigate(destination),icon:const Icon(Icons.navigation_outlined),label:const Text('Cómo llegar')),
       ]),
-      if(_locationStatus!=null)Text(_locationStatus!,style:Theme.of(context).textTheme.labelMedium),
+      if(_locationStatus!=null&&live==null)Text(_locationStatus!,style:Theme.of(context).textTheme.labelMedium),
       if(_position!=null&&live==null)const Text('Trazado de la parada anterior · tu posición es el punto azul.',style:TextStyle(fontSize:11)),
       const SizedBox(height:12),
       Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
@@ -378,8 +377,7 @@ class _CompanyOwnFleetDayPreviewScreenState extends State<CompanyOwnFleetDayPrev
             Text('Salida: ${map.origin}'),
             const SizedBox(height:6),
             Semantics(label:'Trazado vial estimado de ruta ${_mapRoute+1}, ${map.legs.length} paradas',
-              child:Container(height:225,width:double.infinity,decoration:BoxDecoration(color:colors.surfaceContainerHigh,borderRadius:BorderRadius.circular(10)),
-                child:CustomPaint(painter:_CompanyDayMapPainter(map,session.deliveredOn(_mapRoute),Colors.blue.shade600,Colors.green.shade600,colors.outlineVariant,colors.onPrimary,activeLeg:session.started&&active==_mapRoute?activeStop:null)))),
+              child:CompanyPreviewStreetMap(route:map,completed:session.deliveredOn(_mapRoute),activeLeg:session.started&&active==_mapRoute?activeStop:null,height:225)),
             const SizedBox(height:4),
             const Text('S = salida · 1–4 = paradas. © OpenStreetMap contributors, ODbL 1.0 · diciembre 2026.',style:TextStyle(fontSize:11)),
            ]))),

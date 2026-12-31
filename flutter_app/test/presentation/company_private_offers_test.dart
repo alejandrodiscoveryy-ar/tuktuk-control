@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'dart:convert';
 import 'package:control_tuk_tuk/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +15,30 @@ Map<String,dynamic> row([String state='pending'])=>{
  'phone':'private','gross':300000,'support_cup_cents':300000,
 };
 void main(){
+ testWidgets('interactive street map renders a named local graph and preserves route controls',(tester)async{
+  final semantics=tester.ensureSemantics();addTearDown(semantics.dispose);
+  final bytes=<int>[72,82,71,49];
+  void u(int v){while(v>=128){bytes.add((v&127)|128);v>>=7;}bytes.add(v);}
+  void z(int v)=>u(v<0?-2*v-1:2*v);
+  u(3);u(4);u(0);
+  z(23100000);z(-82400000);z(1000);z(0);z(0);z(1000);
+  u(0);z(1);u(100);u(20);z(0);
+  u(1);z(-1);u(100);u(20);z(0);
+  u(0);z(1);u(100);u(20);z(1);
+  u(1);z(-1);u(100);u(20);z(0);
+  final graph=CompanyPreviewRoadGraph(Uint8List.fromList(bytes));
+  final metadata=CompanyPreviewMapMetadata(Uint8List.fromList(utf8.encode('{"version":1,"wayCount":2,"names":["Calle A","Calle B"],"ways":[3,1,1,2],"places":[["Vedado",-82400000,23101000,1]],"coast":[],"areas":[]}')),2);
+  final data=CompanyPreviewMapData(graph,metadata);
+  expect(data.index.edges(-82401000,23099000,-82398000,23102000).length,2);
+  const route=CompanyDayMapRoute('Origen',200,40,[[-82400000,23100000],[-82399000,23101000]],[CompanyDayMapLeg('Destino',200,40,[[-82400000,23100000],[-82400000,23101000],[-82399000,23101000]])],[]);
+  await tester.pumpWidget(MaterialApp(home:Scaffold(body:CompanyPreviewStreetMap(route:route,completed:0,activeLeg:0,loader:()=>Future.value(data)))));
+  await tester.pumpAndSettle();
+  expect(find.bySemanticsLabel('Mapa de calles de La Habana con recorrido'),findsOneWidget);
+  await tester.tap(find.byTooltip('Acercar mapa'));await tester.pumpAndSettle();
+  await tester.tap(find.byTooltip('Centrar recorrido'));await tester.pumpAndSettle();
+  expect(tester.takeException(),isNull);
+ });
+
  test('public-map estimates cover exactly the day and connect routes continuously',(){
   expect(companyDayMapRoutes.map((r)=>r.legs.length).toList(),[4,4,4,3]);
   expect(companyDayMapRoutes.fold(0,(int n,r)=>n+r.meters),34516);
