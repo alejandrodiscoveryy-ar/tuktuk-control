@@ -5,6 +5,7 @@ import 'package:control_tuk_tuk/main.dart';
 import 'package:control_tuk_tuk/services/push_notification_service.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart'
     show User, Supabase, SupabaseClient, PostgrestException, AuthClientOptions, FlutterAuthClientOptions, EmptyLocalStorage;
@@ -222,6 +223,14 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
     if (!marketplaceOpenScheduledOffersBuildEnabled) return;
+    if (!kIsWeb) {
+      // Supabase initializes its preferences adapter even with EmptyLocalStorage.
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(const MethodChannel('plugins.flutter.io/shared_preferences'), (call) async {
+        if (call.method == 'getAll') return <String, Object>{};
+        return true;
+      });
+    }
     await initializeDateFormatting('es');
     // Core Work also reads the community and optional visual configuration
     // through Supabase.instance. A synthetic authenticated store alone does
@@ -242,6 +251,10 @@ void main() {
   tearDownAll(() async {
     if (marketplaceOpenScheduledOffersBuildEnabled) {
       await Supabase.instance.dispose();
+      if (!kIsWeb) {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(const MethodChannel('plugins.flutter.io/shared_preferences'), null);
+      }
     }
   });
 
