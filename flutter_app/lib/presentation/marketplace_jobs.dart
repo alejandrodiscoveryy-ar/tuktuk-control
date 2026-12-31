@@ -416,7 +416,8 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
   MarketplaceWorkAccess? _workAccess;
 
   Timer? _operationalLocationTimer;
-  String? _companyTrackingExecutionId, _companyTrackingActor;
+  String? _companyTrackingExecutionId, _companyTrackingActor, _companyTrackingVehicle;
+  bool _companyTrackingManual=false;
   Position? _companyTrackingLastPosition;
   DateTime? _companyTrackingSentAt;
   Timer? _presenceHeartbeatTimer;
@@ -527,8 +528,8 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
   @override
   void dispose() {
     final tracking=_companyTrackingExecutionId;
+    if(tracking!=null)unawaited(_stopCompanyTrackingRemote(tracking,_companyTrackingManual,_companyTrackingVehicle).catchError((_)=>false));
     _companyTrackingExecutionId=null;_companyTrackingActor=null;
-    if(tracking!=null)unawaited(_service.companyTrackingShare(tracking,false).catchError((_)=>false));
     _stopOperationalLocationSampling();
     _operationalGpsReadinessTimer?.cancel();
     _operationalGpsRecoveryWatchdog?.cancel();
@@ -854,7 +855,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
   bool _canPublishCompanyTracking() => kIsWeb && mounted && _companyTrackingExecutionId!=null &&
       _companyTrackingActor!=null && widget.store.user?.id==_companyTrackingActor &&
       _companyOfferScreenOpen && _operationalLifecycleState==AppLifecycleState.resumed &&
-      _operationalActiveJob()==null;
+      _operationalActiveJob()==null && (!_companyTrackingManual || (_selectedVehicleId==_companyTrackingVehicle && _vehicleById(_companyTrackingVehicle)?.acceptingJobs==false));
   bool _canPublishOperationalLocation() {
     if(_companyTrackingExecutionId!=null)return _canPublishCompanyTracking();
     if (widget.store.user == null ||
@@ -1378,27 +1379,29 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     }
   }
 
-  Future<bool> _setCompanyTracking(String execution,bool share) async {
+  Future<bool> _stopCompanyTrackingRemote(String execution,bool manual,String? vehicle)=>manual?_service.companyManualTrackingShare(execution,vehicle,false):_service.companyTrackingShare(execution,false);
+  Future<bool> _setCompanyTracking(String execution,bool share,{bool manual=false}) async {
     if(!kIsWeb||!_companyOfferScreenOpen||!mounted)throw StateError('Sesión no confirmada');
     if(!share){
+      final vehicle=_companyTrackingVehicle;
       if(_companyTrackingExecutionId==execution){
-        _companyTrackingExecutionId=null;_companyTrackingActor=null;_companyTrackingLastPosition=null;_companyTrackingSentAt=null;
+        _companyTrackingExecutionId=null;_companyTrackingActor=null;_companyTrackingVehicle=null;_companyTrackingManual=false;_companyTrackingLastPosition=null;_companyTrackingSentAt=null;
         _stopOperationalLocationSampling();
       }
-      final result=await _service.companyTrackingShare(execution,false);
+      final result=await _stopCompanyTrackingRemote(execution,manual,vehicle);
       if(mounted)_syncOperationalLocationSampling();
       return result;
     }
-    final actor=widget.store.user?.id;
-    if(actor==null||_operationalActiveJob()!=null||_companyTrackingExecutionId!=null)throw StateError('Servicio no confirmado');
+    final actor=widget.store.user?.id,vehicle=_selectedVehicleId;
+    if(actor==null||_operationalActiveJob()!=null||_companyTrackingExecutionId!=null||(manual&&(_vehicleById(vehicle)?.acceptingJobs!=false)))throw StateError('Servicio no confirmado; cambia a Descansando');
     final issue=await _operationalGpsIo.checkAccess(requestPermission:true);
     if(issue!=null||!mounted||widget.store.user?.id!=actor||!_companyOfferScreenOpen)throw StateError('GPS no autorizado');
-    await _service.companyTrackingShare(execution,true);
+    if(manual){await _service.companyManualTrackingShare(execution,vehicle,true);}else{await _service.companyTrackingShare(execution,true);}
     if(!mounted||widget.store.user?.id!=actor||!_companyOfferScreenOpen){
-      if(widget.store.user?.id==actor)unawaited(_service.companyTrackingShare(execution,false).catchError((_)=>false));
+      if(widget.store.user?.id==actor)unawaited(_stopCompanyTrackingRemote(execution,manual,vehicle).catchError((_)=>false));
       throw StateError('Sesión cambió');
     }
-    _companyTrackingExecutionId=execution;_companyTrackingActor=actor;
+    _companyTrackingExecutionId=execution;_companyTrackingActor=actor;_companyTrackingManual=manual;_companyTrackingVehicle=vehicle;
     _companyTrackingLastPosition=null;_companyTrackingSentAt=null;
     _stopOperationalLocationSampling();
     _syncOperationalLocationSampling(immediate:true,requestPermission:true);
@@ -1406,7 +1409,8 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
   }
 
   Future<void> _sampleCompanyTracking({required bool requestPermission}) async {
-    final execution=_companyTrackingExecutionId;
+    final execution=_companyTrackingExecutionId,vehicle=_companyTrackingVehicle;
+    final manual=_companyTrackingManual;
     if(execution==null||_operationalLocationInFlight||!_canPublishCompanyTracking())return;
     bool current()=>_companyTrackingExecutionId==execution&&_canPublishCompanyTracking();
     _operationalLocationInFlight=true;
@@ -1419,20 +1423,20 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
       final now=DateTime.now().toUtc();
       if(!MarketplaceOperationalLocationPolicy.isFreshStreamFix(capturedAt:fix.timestamp,nowUtc:now,activeService:true))return;
       if(_operationalGpsIo.shouldPublish(position:fix,lastPosition:_companyTrackingLastPosition,lastSentAt:_companyTrackingSentAt,nowUtc:now,activeService:true,motion:motionConfig.snapshot())){
-        final sent=await _service.companyTrackingPublish(execution,fix);
+        final sent=manual?await _service.companyManualTrackingPublish(execution,fix):await _service.companyTrackingPublish(execution,fix);
         if(current()&&sent){_companyTrackingLastPosition=fix;_companyTrackingSentAt=now;}
       }
     }catch(error){
       if(current()&&error is PostgrestException&&error.code=='42501'){
-        _companyTrackingExecutionId=null;_companyTrackingActor=null;_companyTrackingLastPosition=null;_companyTrackingSentAt=null;
+        _companyTrackingExecutionId=null;_companyTrackingActor=null;_companyTrackingManual=false;_companyTrackingVehicle=null;_companyTrackingLastPosition=null;_companyTrackingSentAt=null;
         _stopOperationalLocationSampling();
-        unawaited(_service.companyTrackingShare(execution,false).catchError((_)=>false));
+        unawaited(_stopCompanyTrackingRemote(execution,manual,vehicle).catchError((_)=>false));
       }else{retry=const Duration(seconds:30);}
     }
     finally{
       _operationalLocationInFlight=false;
-      if(current())_scheduleNextOperationalLocationSample(overrideDelay:retry);
-      else if(mounted&&_companyTrackingExecutionId==null)_syncOperationalLocationSampling();
+      if(current()){_scheduleNextOperationalLocationSample(overrideDelay:retry);}
+      else if(mounted&&_companyTrackingExecutionId==null){_syncOperationalLocationSampling();}
     }
   }
 
@@ -4333,6 +4337,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
                           _workMenuItem(Icons.event_outlined, 'Programados', 1),
                           if (_openScheduledOffersReady) _openScheduledOffersTile(),
                           if (_companyPrivateOffersVisible) _companyPrivateOffersTile(),
+                          if (kIsWeb && _companyManualJournals.isNotEmpty && _companyAccessActor==widget.store.user?.id) _companyManualTrackingTile(),
                           _workMenuItem(Icons.history_rounded, 'Historial', 2),
                           _workMenuItem(
                             Icons.star_outline_rounded,
@@ -5778,6 +5783,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
   }
 
   bool _companyOfferScreenOpen=false;
+  List<CompanyManualTrackingJournal> _companyManualJournals=const [];
   bool _companyRealReady=false, _companyPreviewReady=false;
   String? _companyAccessActor;
   int _companyAccessRevision=0;
@@ -5794,8 +5800,10 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
       _companyAccessActor = actor;
       _companyRealReady = false;
       _companyPreviewReady = false;
+      _companyManualJournals=const [];
     });
     bool real = false, preview = false;
+    final manual=await _service.companyManualTrackingList();
     try {
       real = companyPrivateOffersBuildEnabled && await _service.companyPrivateOffersReady();
       preview = !real && await _service.companyOwnerPreviewReady();
@@ -5811,7 +5819,34 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     setState(() {
       _companyRealReady = real;
       _companyPreviewReady = preview;
+      _companyManualJournals=manual;
     });
+  }
+  Widget _companyManualTrackingTile()=>ListTile(
+    key:const ValueKey('company-manual-tracking-entry'),leading:const Icon(Icons.location_on_outlined,color:kPrimary),
+    title:const Text('Jornadas asignadas',style:TextStyle(fontWeight:FontWeight.w800)),
+    subtitle:const Text('Seguimiento privado de hoy'),trailing:const Icon(Icons.chevron_right_rounded),
+    onTap:()=>unawaited(_openCompanyManualTracking()),
+  );
+  Future<void> _openCompanyManualTracking() async {
+    if(!kIsWeb||!mounted||_companyOfferScreenOpen||_companyAccessActor!=widget.store.user?.id)return;
+    final actor=widget.store.user?.id;
+    bool current()=>mounted&&widget.store.user?.id==actor&&_companyOfferScreenOpen;
+    _companyOfferScreenOpen=true;
+    try{
+      final rows=await _service.companyManualTrackingList();
+      if(!current()||rows.isEmpty)return;
+      if(_workDrawerOpen)setState(()=>_workDrawerOpen=false);
+      await Navigator.of(context).push<void>(MaterialPageRoute<void>(builder:(_)=>CompanyManualTrackingScreen(
+        journals:rows,current:current,share:(id,enabled)=>_setCompanyTracking(id,enabled,manual:true),
+        sharing:(id)=>_companyTrackingExecutionId==id,
+        canStart:()=>_operationalActiveJob()==null&&_vehicleById(_selectedVehicleId)?.acceptingJobs==false,
+      )));
+    }finally{
+      final execution=_companyTrackingExecutionId;
+      if(execution!=null){try{await _setCompanyTracking(execution,false,manual:_companyTrackingManual);}catch(_){}}
+      _companyOfferScreenOpen=false;
+    }
   }
   Widget _companyPrivateOffersTile()=>ListTile(
     key:const ValueKey('company-private-offers-entry'),

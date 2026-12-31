@@ -950,3 +950,32 @@ class _CompanyDeliveryReceiptDialogState extends State<CompanyDeliveryReceiptDia
    ]));
  }
 }
+
+class CompanyManualTrackingScreen extends StatefulWidget {
+ const CompanyManualTrackingScreen({super.key,required this.journals,required this.current,required this.share,required this.sharing,required this.canStart});
+ final List<CompanyManualTrackingJournal> journals;
+ final bool Function() current,canStart;
+ final bool Function(String) sharing;
+ final Future<bool> Function(String,bool) share;
+ @override State<CompanyManualTrackingScreen> createState()=>_CompanyManualTrackingScreenState();
+}
+class _CompanyManualTrackingScreenState extends State<CompanyManualTrackingScreen>{
+ bool _busy=false;
+ String? _status;
+ Future<void> _toggle(CompanyManualTrackingJournal j,bool enabled) async {
+  if(_busy||!widget.current()||(enabled&&!widget.canStart()))return;
+  setState(()=>_busy=true);
+  try{final state=await widget.share(j.id,enabled);if(!mounted||!widget.current())return;if(state!=enabled)throw StateError('CONSENT');setState(()=>_status=enabled?'Ubicación compartida durante esta jornada.':'Ubicación detenida.');}
+  catch(_){if(mounted)setState(()=>_status='No se pudo confirmar el cambio. Revisa el GPS y que estés en Descansando.');}
+  finally{if(mounted)setState(()=>_busy=false);}
+ }
+ @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('Jornadas asignadas')),body:ListView(padding:const EdgeInsets.all(12),children:[
+  if(!widget.canStart())const Text('Para compartir esta jornada, desactiva Trabajando y finaliza cualquier carrera pública.'),
+  if(_status!=null)Text(_status!),
+  for(final j in widget.journals)Card(child:Column(children:[
+   ListTile(title:Text(j.companyName),subtitle:Text(j.day)),
+   SwitchListTile(title:const Text('Compartir ubicación con esta empresa'),subtitle:const Text('Solo esta jornada. Se detiene al salir.'),value:widget.sharing(j.id),
+    onChanged:!widget.current()||_busy||(!widget.sharing(j.id)&&(!widget.canStart()||widget.journals.any((x)=>widget.sharing(x.id))))?null:(v)=>unawaited(_toggle(j,v))),
+  ])),
+ ]));
+}

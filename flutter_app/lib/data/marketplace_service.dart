@@ -1236,6 +1236,32 @@ class MarketplaceService {
   }
 
 
+  Future<List<CompanyManualTrackingJournal>> companyManualTrackingList() async {
+    final actor=_client.auth.currentUser?.id;
+    if(!kIsWeb||actor==null)return const [];
+    try{
+      final value=await _client.rpc('driver_tuktuk_company_manual_tracking_list_v1').timeout(const Duration(seconds:12));
+      if(_client.auth.currentUser?.id!=actor||value is! List||value.length>20)return const [];
+      final journals=<CompanyManualTrackingJournal>[];
+      for(final row in value){if(row is! Map)return const [];final j=CompanyManualTrackingJournal.fromMap(row);if(j==null||journals.any((x)=>x.id==j.id))return const [];journals.add(j);}
+      return List.unmodifiable(journals);
+    }catch(_){return const [];}
+  }
+  Future<bool> companyManualTrackingShare(String journal,String? vehicle,bool share) async {
+    final actor=_client.auth.currentUser?.id;
+    if(!kIsWeb||actor==null||!_openScheduledUuid(journal)||(share&&(vehicle==null||vehicle.isEmpty)))throw StateError('Acceso no confirmado');
+    final value=await _client.rpc('driver_tuktuk_company_manual_tracking_share_v1',params:{'p_journal':journal,'p_vehicle':vehicle,'p_share':share}).timeout(const Duration(seconds:12));
+    if(_client.auth.currentUser?.id!=actor||value!=share)throw StateError('Consentimiento no confirmado');
+    return share;
+  }
+  Future<bool> companyManualTrackingPublish(String journal,Position fix) async {
+    final actor=_client.auth.currentUser?.id;
+    if(!kIsWeb||actor==null||!_openScheduledUuid(journal)||!fix.latitude.isFinite||!fix.longitude.isFinite||!fix.accuracy.isFinite)throw StateError('Ubicación no válida');
+    final value=await _client.rpc('driver_tuktuk_company_manual_tracking_publish_v1',params:{'p_journal':journal,'p_lat':fix.latitude,'p_lon':fix.longitude,'p_accuracy':fix.accuracy,'p_captured':fix.timestamp.toUtc().toIso8601String()}).timeout(const Duration(seconds:12));
+    if(_client.auth.currentUser?.id!=actor||value is! bool)throw StateError('Ubicación no confirmada');
+    return value;
+  }
+
   Future<bool> companyTrackingShare(String execution,bool share) async {
     final actor=_client.auth.currentUser?.id;
     if(actor==null||!companyPrivateOffersBuildEnabled||!_openScheduledUuid(execution))throw StateError('Acceso no confirmado');
