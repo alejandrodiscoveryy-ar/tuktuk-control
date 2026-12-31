@@ -653,12 +653,16 @@ void main() {
     expect(find.text('Paquetería'), findsOneWidget);
     expect(find.textContaining('PRUEBA PRIVADA'), findsOneWidget);
     expect(find.text('Mipyme'), findsOneWidget);
+    expect(find.text('12/15'), findsOneWidget);
+    expect(find.text('Jornada aceptada · Ruta 4 de 4'), findsOneWidget);
     expect(find.text('Flota propia · Tu triciclo Topmaq 2026'), findsOneWidget);
     expect(find.textContaining('Neto:'), findsNothing);
     final mapTitle=find.text('Mapa de referencia');
     await tester.scrollUntilVisible(mapTitle,220);
     expect(mapTitle,findsOneWidget);
     expect(find.textContaining('Sin tráfico ni GPS en vivo'),findsOneWidget);
+    final overview=find.byKey(const ValueKey('own-fleet-map-all'));
+    expect(tester.widget<ChoiceChip>(overview).selected,isTrue);
     final route=find.byKey(const ValueKey('own-fleet-preview-route-1'));
     await tester.scrollUntilVisible(route,200);
     await tester.ensureVisible(route);await tester.tap(route);await pumpWork();
