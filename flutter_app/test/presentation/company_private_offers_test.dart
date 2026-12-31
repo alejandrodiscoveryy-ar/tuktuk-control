@@ -242,6 +242,33 @@ void main(){
   expect(find.text('2 entregas'),findsOneWidget);
   expect(find.text('Neto: 6672.50 CUP'),findsOneWidget);
  });
+ test('historical detail projection rejects wrong ordinal, malformed numbers and unrecognized fields',(){
+  final row=<String,dynamic>{'ordinal':13,'recipient':'Receptor sintético','phone':'+5350000000','alternate':'+5370000000','address':'Dirección sintética','note':null,'products':['1 × Producto sintético']};
+  expect(CompanyPreviewStopContact.fromMap(row,13)?.products.single,'1 × Producto sintético');
+  expect(CompanyPreviewStopContact.fromMap(row,14),isNull);
+  expect(CompanyPreviewStopContact.fromMap({...row,'phone':'javascript:alert(1)'},13),isNull);
+  expect(CompanyPreviewStopContact.fromMap({...row,'price':1},13),isNull);
+  expect(CompanyPreviewStopContact.fromMap({...row,'products':[]},13)?.products,isEmpty);
+ });
+ testWidgets('private historical stop loads only matching ordinal and clears on revoked access',(tester)async{
+  tester.view.physicalSize=const Size(390,850);tester.view.devicePixelRatio=1;
+  addTearDown(tester.view.resetPhysicalSize);addTearDown(tester.view.resetDevicePixelRatio);
+  var active=true;final requests=<int>[];
+  await tester.pumpWidget(MaterialApp(home:CompanyOwnFleetDayPreviewScreen(current:()=>active,mapLoader:()=>Future.error(StateError('FIXTURE_MAP_OFFLINE')),contactLoader:(n)async{requests.add(n);return CompanyPreviewStopContact.fromMap({'ordinal':n,'recipient':'Receptor sintético','phone':'+5350000000','alternate':'+5370000000','address':'Dirección sintética','note':null,'products':['1 × Producto sintético']},n);})));
+  await tester.pumpAndSettle();
+  final route=find.byKey(const ValueKey('own-fleet-preview-route-4'));
+  await tester.scrollUntilVisible(route,200);await tester.ensureVisible(route);await tester.tap(route);await tester.pumpAndSettle();
+  final stop=find.byKey(const ValueKey('own-fleet-stop-3-0'));
+  await tester.scrollUntilVisible(stop,150);await tester.ensureVisible(stop);await tester.tap(stop);await tester.pumpAndSettle();
+  expect(requests,[13]);expect(find.text('Receptor sintético'),findsOneWidget);
+  expect(find.byKey(const ValueKey('own-fleet-call-primary')),findsOneWidget);
+  expect(find.byKey(const ValueKey('own-fleet-call-alternate')),findsOneWidget);
+  final item=find.text('1 × Producto sintético');if(item.evaluate().isEmpty)await tester.scrollUntilVisible(item,150);
+  expect(item,findsOneWidget);
+  active=false;await tester.pump(const Duration(seconds:1));await tester.pumpAndSettle();
+  expect(find.text('Receptor sintético'),findsNothing);expect(find.text('El acceso ya no está disponible.'),findsOneWidget);
+  await tester.pumpWidget(const SizedBox.shrink());
+ });
  test('strict offer projection and deterministic response keys',(){
   final o=CompanyPrivateOffer.fromMap(row())!;
   expect(o.actionableAt(now),isTrue);expect(o.netCents,125000);

@@ -1,7 +1,7 @@
 part of '../main.dart';
 
-/// Local rehearsal of the subscription-only own-fleet workflow. No customer
-/// identity, private coordinates, actual vehicle ID, transport offer, wallet or I/O.
+/// Local rehearsal of the subscription-only own-fleet workflow. No private customer data is embedded in the bundle.
+/// Public crossings, no actual vehicle ID, transport offer or wallet effects.
 /// Public zone labels and the work-day grouping are the demonstration data.
 class CompanyOwnFleetDaySession {
   CompanyOwnFleetDaySession({bool resumeExample=false}) {
@@ -186,15 +186,36 @@ class _CompanyDayMapPainter extends CustomPainter {
 
 
 class _CompanyPreviewStopScreen extends StatefulWidget {
-  const _CompanyPreviewStopScreen({required this.route,required this.stop,required this.current,required this.canDeliver,required this.delivered,this.mapLoader});
+  const _CompanyPreviewStopScreen({required this.route,required this.stop,required this.current,required this.canDeliver,required this.delivered,this.mapLoader,this.contactLoader});
   final int route,stop;
   final bool Function() current,canDeliver;
   final bool delivered;
   final Future<CompanyPreviewMapData> Function()? mapLoader;
+  final Future<CompanyPreviewStopContact?> Function(int)? contactLoader;
   @override
   State<_CompanyPreviewStopScreen> createState()=>_CompanyPreviewStopScreenState();
 }
-class _CompanyPreviewStopScreenState extends State<_CompanyPreviewStopScreen> {
+class _CompanyPreviewStopScreenState extends State<_CompanyPreviewStopScreen> with WidgetsBindingObserver {
+  CompanyPreviewStopContact? _contact;
+  Timer? _contactGuard;
+  int _contactRevision=0;
+  bool _contactLoading=false;
+  int get _number=>CompanyOwnFleetDaySession.routes.take(widget.route).fold(0,(int n,r)=>n+r.length)+widget.stop+1;
+  @override void initState(){super.initState();if(widget.contactLoader!=null){WidgetsBinding.instance.addObserver(this);_contactGuard=Timer.periodic(const Duration(seconds:1),(_){if(mounted&&!widget.current()&&(_contact!=null||_contactLoading)){_contactRevision++;setState((){_contact=null;_contactLoading=false;});}});unawaited(_loadContact());}}
+  @override void dispose(){_contactGuard?.cancel();WidgetsBinding.instance.removeObserver(this);_contactRevision++;_contact=null;super.dispose();}
+  @override void didChangeAppLifecycleState(AppLifecycleState state){if(widget.contactLoader==null||!mounted)return;if(state==AppLifecycleState.resumed){unawaited(_loadContact());}else if(state==AppLifecycleState.hidden||state==AppLifecycleState.paused||state==AppLifecycleState.detached){_contactRevision++;setState((){_contact=null;_contactLoading=false;});}}
+  Future<void> _loadContact() async {
+    if(!mounted||!widget.current()||widget.contactLoader==null)return;
+    final rev=++_contactRevision;setState((){_contact=null;_contactLoading=true;});
+    try{final contact=await widget.contactLoader!(_number);if(mounted&&widget.current()&&rev==_contactRevision)setState(()=>_contact=contact?.ordinal==_number?contact:null);}
+    catch(_){/* do not log or substitute customer details */}
+    finally{if(mounted&&rev==_contactRevision)setState(()=>_contactLoading=false);}
+  }
+  Future<void> _call(String phone) async {
+    if(!widget.current()||_contact==null||!{_contact!.phone,_contact!.alternate}.contains(phone))return;
+    try{if(await launchUrl(Uri(scheme:'tel',path:phone),mode:LaunchMode.externalApplication))return;}catch(_){/* device has no dialer handler */}
+    if(mounted&&widget.current())ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('No se pudo abrir el marcador. Usa el número de la ficha.')));
+  }
   List<int>? _position;
   CompanyPreviewRoadPath? _livePath;
   bool _locating=false;
@@ -236,10 +257,11 @@ class _CompanyPreviewStopScreenState extends State<_CompanyPreviewStopScreen> {
   @override
   Widget build(BuildContext context) {
     final route=companyDayMapRoutes[widget.route],leg=route.legs[widget.stop],destination=route.stops[widget.stop+1];
-    final number=CompanyOwnFleetDaySession.routes.take(widget.route).fold(0,(int n,r)=>n+r.length)+widget.stop+1;
+    final number=_number;
     const names=['Arroz (1 kg)','Aceite (1 L)','Café (250 g)','Pasta (500 g)'];
     final items=<String>['${1+(widget.stop%3)} × ${names[(number-1)%names.length]}','${1+((widget.route+widget.stop)%2)} × ${names[number%names.length]}'];
-    final live=_livePath,position=_position;
+    final live=_livePath,position=_position,contact=widget.current()?_contact:null;
+    final synthetic=widget.contactLoader==null;
     final segment=live!=null&&position!=null?CompanyDayMapRoute('Mi ubicación',live.meters,live.seconds,[position,destination],[CompanyDayMapLeg(leg.label,live.meters,live.seconds,live.geometry)],route.contextRoads):CompanyDayMapRoute(widget.stop==0?route.origin:route.legs[widget.stop-1].label,leg.meters,leg.seconds,[route.stops[widget.stop],destination],[leg],route.contextRoads);
     return Scaffold(appBar:AppBar(title:Text('Entrega $number de 15')),body:SafeArea(child:!widget.current()?const Center(child:Text('El acceso ya no está disponible.')):ListView(padding:const EdgeInsets.all(14),children:[
       Row(crossAxisAlignment:CrossAxisAlignment.center,children:[
@@ -248,6 +270,25 @@ class _CompanyPreviewStopScreenState extends State<_CompanyPreviewStopScreen> {
       ]),
       Text(CompanyOwnFleetDaySession.routes[widget.route][widget.stop],style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w800)),
       if(leg.label!=CompanyOwnFleetDaySession.routes[widget.route][widget.stop])Text(leg.label,style:Theme.of(context).textTheme.bodyMedium),
+      Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        if(contact!=null)...[
+          Text(contact.recipient,style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.w800)),
+          const SizedBox(height:4),
+          OutlinedButton.icon(key:const ValueKey('own-fleet-call-primary'),onPressed:()=>_call(contact.phone),icon:const Icon(Icons.phone_outlined,size:18),label:Text(contact.phone)),
+          if(contact.alternate!=null)OutlinedButton.icon(key:const ValueKey('own-fleet-call-alternate'),onPressed:()=>_call(contact.alternate!),icon:const Icon(Icons.phone_outlined,size:18),label:Text('Alternativo: ${contact.alternate}')),
+          Text('Dirección: ${contact.address}'),
+          if(contact.note!=null)Text(contact.note!,style:Theme.of(context).textTheme.bodySmall),
+        ]else if(synthetic)...[
+          Text('Destinatario de prueba $number',style:Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height:4),
+          const Row(children:[Icon(Icons.phone_outlined,size:18),SizedBox(width:6),Expanded(child:Text('+53 5XXX XXXX · ejemplo'))]),
+          Text('Dirección: ${leg.label} · La Habana'),
+          const Text('Referencia: cruce público de prueba'),
+        ]else...[
+          Text(_contactLoading?'Cargando ficha privada…':'Ficha privada no disponible',style:Theme.of(context).textTheme.titleMedium),
+          if(!_contactLoading)OutlinedButton.icon(onPressed:_loadContact,icon:const Icon(Icons.refresh),label:const Text('Actualizar ficha')),
+        ],
+      ]))),
       const SizedBox(height:12),
       CompanyPreviewStreetMap(route:segment,completed:widget.delivered?1:0,position:_position,activeLeg:widget.canDeliver()?0:null,height:258,loader:widget.mapLoader),
       Text(live==null?'${_companyDayKm(leg.meters)} · ${_companyDayMinutes(leg.seconds)} desde la parada anterior':'${_companyDayKm(live.meters)} · ${_companyDayMinutes(live.seconds)} desde mi ubicación',style:Theme.of(context).textTheme.titleMedium),
@@ -261,19 +302,14 @@ class _CompanyPreviewStopScreenState extends State<_CompanyPreviewStopScreen> {
       if(_locationStatus!=null&&live==null)Text(_locationStatus!,style:Theme.of(context).textTheme.labelMedium),
       if(_position!=null&&live==null)const Text('Trazado de la parada anterior · tu posición es el punto azul.',style:TextStyle(fontSize:11)),
       const SizedBox(height:12),
+
       Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-        Text('Destinatario de prueba $number',style:Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height:4),
-          const Row(children:[Icon(Icons.phone_outlined,size:18),SizedBox(width:6),Expanded(child:Text('+53 5XXX XXXX · ejemplo'))]),
-        Text('Dirección: ${leg.label} · La Habana'),
-        const Text('Referencia: cruce público de prueba'),
-      ]))),
-      Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-        Row(children:[const Icon(Icons.inventory_2_outlined),const SizedBox(width:8),Expanded(child:Text('Productos de prueba · 2 líneas',style:Theme.of(context).textTheme.titleMedium))]),
+        Row(children:[const Icon(Icons.inventory_2_outlined),const SizedBox(width:8),Expanded(child:Text(synthetic?'Productos de prueba · 2 líneas':contact==null?'Productos': 'Productos visibles · ${contact.products.length} líneas',style:Theme.of(context).textTheme.titleMedium))]),
         const SizedBox(height:8),
-        for(final item in items)Padding(padding:const EdgeInsets.symmetric(vertical:4),child:Text(item)),
+        for(final item in synthetic?items:contact?.products??const <String>[])Padding(padding:const EdgeInsets.symmetric(vertical:4),child:Text(item)),
+        if(!synthetic&&(contact?.products.isEmpty??true))const Text('No hay productos comprobados en la ficha.'),
         const Divider(),
-        const Text('Bultos físicos: 1 (ejemplo)'),
+        Text(synthetic?'Bultos físicos: 1 (ejemplo)':'Bultos físicos: por confirmar'),
       ]))),
       const SizedBox(height:8),
       FilledButton.icon(key:const ValueKey('own-fleet-preview-proof'),onPressed:widget.canDeliver()?()async {
@@ -292,9 +328,10 @@ class _CompanyPreviewStopScreenState extends State<_CompanyPreviewStopScreen> {
 }
 
 class CompanyOwnFleetDayPreviewScreen extends StatefulWidget {
-  const CompanyOwnFleetDayPreviewScreen({super.key, required this.current,this.mapLoader,this.resumeExample=true});
+  const CompanyOwnFleetDayPreviewScreen({super.key, required this.current,this.mapLoader,this.resumeExample=true,this.contactLoader});
   final bool resumeExample;
   final Future<CompanyPreviewMapData> Function()? mapLoader;
+  final Future<CompanyPreviewStopContact?> Function(int)? contactLoader;
   final bool Function() current;
   @override
   State<CompanyOwnFleetDayPreviewScreen> createState() => _CompanyOwnFleetDayPreviewScreenState();
@@ -319,7 +356,7 @@ class _CompanyOwnFleetDayPreviewScreenState extends State<CompanyOwnFleetDayPrev
     final session=_session;
     bool canDeliver()=>widget.current()&&identical(session,_session)&&session.accepted&&session.started&&!session.complete&&session.activeRoute==route&&session.deliveredOn(route)==stop;
     final done=await Navigator.of(context).push<bool>(MaterialPageRoute(builder:(_)=>_CompanyPreviewStopScreen(
-      route:route,stop:stop,current:widget.current,canDeliver:canDeliver,delivered:session.deliveredOn(route)>stop,mapLoader:widget.mapLoader,
+      route:route,stop:stop,current:widget.current,canDeliver:canDeliver,delivered:session.deliveredOn(route)>stop,mapLoader:widget.mapLoader,contactLoader:widget.contactLoader,
     )));
     if(done==true&&mounted&&canDeliver())_act(()=>session.simulateDelivery(route,stop));
   }

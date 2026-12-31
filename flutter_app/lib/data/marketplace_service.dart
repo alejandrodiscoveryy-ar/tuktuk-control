@@ -37,6 +37,23 @@ List<String> _marketStrings(Object? value) => value is List
         .toList()
     : const [];
 
+
+class CompanyPreviewStopContact {
+ const CompanyPreviewStopContact({required this.ordinal,required this.recipient,required this.phone,required this.alternate,required this.address,required this.note,required this.products});
+ final int ordinal;
+ final String recipient,phone,address;
+ final String? alternate,note;
+ final List<String> products;
+ static CompanyPreviewStopContact? fromMap(Object? value,int expected){
+  if(value is! Map||expected<1||expected>15||value.length!=7||value.keys.any((key)=>!const {'ordinal','recipient','phone','alternate','address','note','products'}.contains(key))||value['ordinal']!=expected)return null;
+  bool text(Object? v,int max)=>v is String&&v.trim().isNotEmpty&&v.length<=max;
+  bool phone(Object? v)=>v is String&&RegExp(r'^\+53[0-9]{8}$').hasMatch(v);
+  final recipient=value['recipient'],primary=value['phone'],alternate=value['alternate'],address=value['address'],note=value['note'],products=value['products'];
+  if(!text(recipient,120)||!phone(primary)||(alternate!=null&&!phone(alternate))||!text(address,400)||(note!=null&&!text(note,400))||products is! List||products.length>100||products.any((x)=>!text(x,250)))return null;
+  return CompanyPreviewStopContact(ordinal:expected,recipient:recipient as String,phone:primary as String,alternate:alternate as String?,address:address as String,note:note as String?,products:List<String>.unmodifiable(products.cast<String>()));
+ }
+}
+
 enum MarketplaceBillingMode { trialFree, platformFree, walletCommission, unknown }
 
 MarketplaceBillingMode marketplaceBillingMode(Object? value) =>
@@ -1148,6 +1165,17 @@ class MarketplaceService {
     } catch (_) {
       return false;
     }
+  }
+
+  // The source is private, ordinal-scoped and never cached. Failure returns no data.
+  Future<CompanyPreviewStopContact?> companyOwnerPreviewStop(int ordinal) async {
+    final actor=_client.auth.currentUser?.id;
+    if(!kIsWeb||actor==null||ordinal<1||ordinal>15||!await companyOwnerPreviewReady()||_client.auth.currentUser?.id!=actor)return null;
+    try{
+      final raw=await _client.rpc('driver_tuktuk_company_owner_preview_stop_v1',params:{'p_ordinal':ordinal}).timeout(const Duration(seconds:10));
+      if(_client.auth.currentUser?.id!=actor||!await companyOwnerPreviewReady()||_client.auth.currentUser?.id!=actor)return null;
+      return CompanyPreviewStopContact.fromMap(raw,ordinal);
+    }catch(_){return null;}
   }
 
   Future<bool> companyPrivateOffersReady() async {

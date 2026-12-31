@@ -100,6 +100,9 @@ class _EntryService extends Fake implements MarketplaceService {
   Future<bool> companyPrivateOffersReady() async => false;
   @override
   Future<bool> companyOwnerPreviewReady() async => ownerPreview;
+  int previewStopReads=0;
+  @override
+  Future<CompanyPreviewStopContact?> companyOwnerPreviewStop(int ordinal) async {previewStopReads++;return CompanyPreviewStopContact.fromMap({'ordinal':ordinal,'recipient':'Receptor sintético','phone':'+5350000000','alternate':'+5370000000','address':'Dirección sintética','note':null,'products':['1 × Producto sintético']},ordinal);}
 
   @override
   Future<MarketplaceOnboarding> onboarding() async =>
@@ -672,7 +675,14 @@ void main() {
     await tester.scrollUntilVisible(stop,150);
     await tester.ensureVisible(stop);await tester.tap(stop);await pumpWork();
     expect(find.text('Entrega 1 de 15'),findsOneWidget);
-    expect(find.byKey(const ValueKey('own-fleet-locate')),findsOneWidget);
+    expect(find.text('Receptor sintético'),findsOneWidget);
+    expect(find.text('+5350000000'),findsOneWidget);
+    expect(find.text('Alternativo: +5370000000'),findsOneWidget);
+    expect(service.previewStopReads,1);
+    expect(find.textContaining('Destinatario de prueba'),findsNothing);
+    final locate=find.byKey(const ValueKey('own-fleet-locate'));
+    if(locate.evaluate().isEmpty)await tester.scrollUntilVisible(locate,150);
+    expect(locate,findsOneWidget);
     expect(find.byKey(const ValueKey('own-fleet-navigate')),findsOneWidget);
     expect(service.claimCalls, 0);
     expect(tester.takeException(), isNull);
