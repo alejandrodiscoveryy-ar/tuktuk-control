@@ -4255,6 +4255,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
                           _workMenuItem(Icons.event_outlined, 'Programados', 1),
                           if (_openScheduledOffersReady) _openScheduledOffersTile(),
                           if (_companyPrivateOffersVisible) _companyPrivateOffersTile(),
+                          if (ownFleetDriverBuildEnabled) OwnFleetWorkEntry(store: widget.store, visible: widget.isVisible && _workDrawerOpen),
                           _workMenuItem(Icons.history_rounded, 'Historial', 2),
                           _workMenuItem(
                             Icons.star_outline_rounded,
@@ -5425,12 +5426,16 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
   Widget _workNonMapSafeArea(Widget content) =>
       SafeArea(top: false, left: false, right: false, child: content);
 
+  Widget _withOwnFleetFallback(Widget fallback) => ownFleetDriverBuildEnabled
+      ? OwnFleetWorkEntry(store: widget.store, visible: widget.isVisible, fallback: fallback)
+      : fallback;
+
   @override
   Widget build(BuildContext context) {
     // La pestaña Trabajo mantiene su estado y su muestreo previo de GPS.
     if (!widget.isVisible) return const SizedBox.shrink();
     if (_loading && _onboarding == null) {
-      return const Center(
+      return _withOwnFleetFallback(const Center(
         child: Padding(
           padding: EdgeInsets.all(24),
           child: Column(
@@ -5445,19 +5450,19 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
             ],
           ),
         ),
-      );
+      ));
     }
     final onboarding = _onboarding;
     if (onboarding == null) {
-      return _workNonMapSafeArea(_buildAvailableTab(context));
+      return _withOwnFleetFallback(_workNonMapSafeArea(_buildAvailableTab(context)));
     }
     if (_marketplaceDriverNeedsSetup(onboarding)) {
-      return _workNonMapSafeArea(
+      return _withOwnFleetFallback(_workNonMapSafeArea(
         MarketplaceOnboardingScreen(
           store: widget.store,
           onManagementChanged: _onManagementChanged,
         ),
-      );
+      ));
     }
     if (_workPanelIndex >= 0) {
       return _workNonMapSafeArea(_buildWorkPanel(context));
