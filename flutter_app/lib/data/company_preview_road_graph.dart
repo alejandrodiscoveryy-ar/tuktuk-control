@@ -156,8 +156,12 @@ class CompanyPreviewRoadGraph {
 }
 
 CompanyPreviewRoadGraph? _companyPreviewRoadCache;
-Future<CompanyPreviewRoadGraph> _loadCompanyPreviewRoadGraph() async {
-  if(_companyPreviewRoadCache!=null)return _companyPreviewRoadCache!;
+Future<CompanyPreviewRoadGraph>? _companyPreviewRoadPending;
+Future<CompanyPreviewRoadGraph> _loadCompanyPreviewRoadGraph(){
+  if(_companyPreviewRoadCache!=null)return Future.value(_companyPreviewRoadCache!);
+  return _companyPreviewRoadPending??=_downloadCompanyPreviewRoadGraph().whenComplete(()=>_companyPreviewRoadPending=null);
+}
+Future<CompanyPreviewRoadGraph> _downloadCompanyPreviewRoadGraph() async {
   if(!kIsWeb)throw StateError('WEB_PREVIEW_ONLY');
   final responses=await Future.wait(List.generate(6,(i)=>http.get(Uri.base.resolve('mipyme-road-v1.part$i.bin')).timeout(const Duration(seconds:18))));
   final bytes=BytesBuilder(copy:false);
