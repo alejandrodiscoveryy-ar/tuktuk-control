@@ -35,7 +35,7 @@ List<Offset> companyPreviewInitialMapMarkers(CompanyDayMapRoute route,Size size,
 }
 
 class _CompanyStreetPainter extends CustomPainter {
-  const _CompanyStreetPainter(this.data,this.route,this.position,this.completed,this.activeLeg,this.zoom,this.pan,this.dark);
+  const _CompanyStreetPainter(this.data,this.route,this.position,this.completed,this.activeLeg,this.zoom,this.pan,this.dark,this.completedLegs,this.incidentLegs,this.notPerformedLegs,this.markerColors);
   final CompanyPreviewMapData data;
   final CompanyDayMapRoute route;
   final List<int>? position;
@@ -44,6 +44,10 @@ class _CompanyStreetPainter extends CustomPainter {
   final double zoom;
   final Offset pan;
   final bool dark;
+  final Set<int>? completedLegs;
+  final Set<int> incidentLegs,notPerformedLegs;
+  final Map<int,Color> markerColors;
+  Color _legColor(int i)=>incidentLegs.contains(i)?Colors.orangeAccent:notPerformedLegs.contains(i)?const Color(0xff8c959f):(completedLegs?.contains(i)??i<completed)?const Color(0xff32cc85):i==activeLeg?Colors.orangeAccent:const Color(0xff438dff);
 
   @override
   void paint(Canvas canvas,Size size){
@@ -107,14 +111,14 @@ class _CompanyStreetPainter extends CustomPainter {
     // Keep an explicit colored route overlay and use only actual directed geometry.
     for(var i=0;i<route.legs.length;i++){
       final geometry=route.legs[i].geometry;if(geometry.length<2)continue;
-      final p=pathOf(geometry),color=i<completed?const Color(0xff32cc85):i==activeLeg?Colors.orangeAccent:const Color(0xff438dff);
+      final p=pathOf(geometry),color=_legColor(i);
       canvas.drawPath(p,Paint()..color=Colors.black.withValues(alpha:.48)..strokeWidth=8..style=PaintingStyle.stroke..strokeCap=StrokeCap.round..strokeJoin=StrokeJoin.round);
       canvas.drawPath(p,Paint()..color=color..strokeWidth=4.2..style=PaintingStyle.stroke..strokeCap=StrokeCap.round..strokeJoin=StrokeJoin.round);
     }
     for(var i=0;i<route.stops.length;i++){
       final label=route.markerLabel(i);if(label==null)continue;
       final p=f.pos(route.stops[i]);if(!viewport.inflate(14).contains(p))continue;
-      final color=i>0&&i<=completed?const Color(0xff32cc85):i==((activeLeg??-2)+1)?Colors.orangeAccent:const Color(0xff438dff);
+      final color=markerColors[i]??(i==0?const Color(0xff438dff):_legColor(i-1));
       canvas.drawCircle(p,12,Paint()..color=Colors.white);
       canvas.drawCircle(p,10,Paint()..color=color);
       final tp=TextPainter(text:TextSpan(text:label,style:const TextStyle(color:Colors.black,fontSize:10,fontWeight:FontWeight.w800)),textDirection:ui.TextDirection.ltr)..layout();
@@ -127,16 +131,19 @@ class _CompanyStreetPainter extends CustomPainter {
     tp.paint(canvas,north);tp.dispose();
     canvas.restore();
   }
-  @override bool shouldRepaint(covariant _CompanyStreetPainter old)=>old.data!=data||old.route!=route||old.position!=position||old.completed!=completed||old.activeLeg!=activeLeg||old.zoom!=zoom||old.pan!=pan||old.dark!=dark;
+  @override bool shouldRepaint(covariant _CompanyStreetPainter old)=>old.data!=data||old.route!=route||old.position!=position||old.completed!=completed||old.activeLeg!=activeLeg||old.zoom!=zoom||old.pan!=pan||old.dark!=dark||old.completedLegs!=completedLegs||old.incidentLegs!=incidentLegs||old.notPerformedLegs!=notPerformedLegs||old.markerColors!=markerColors;
 }
 
 /// Interactive, on-device map from the actual OSM road network. The first
 /// request fetches public map assets only; neither GPS nor destination is sent.
 class CompanyPreviewStreetMap extends StatefulWidget {
-  const CompanyPreviewStreetMap({super.key,required this.route,required this.completed,this.activeLeg,this.position,this.height=240,this.loader,this.allowExpand=true});
+  const CompanyPreviewStreetMap({super.key,required this.route,required this.completed,this.activeLeg,this.position,this.height=240,this.loader,this.allowExpand=true,this.completedLegs,this.incidentLegs=const {},this.notPerformedLegs=const {},this.markerColors=const {}});
   final CompanyDayMapRoute route;
   final int completed;
   final int? activeLeg;
+  final Set<int>? completedLegs;
+  final Set<int> incidentLegs,notPerformedLegs;
+  final Map<int,Color> markerColors;
   final List<int>? position;
   final double height;
   final bool allowExpand;
@@ -170,14 +177,14 @@ class _CompanyPreviewStreetMapState extends State<CompanyPreviewStreetMap> {
             Semantics(label:'Mapa de calles de La Habana con recorrido',child:GestureDetector(
               behavior:HitTestBehavior.opaque,onScaleStart:(d){_startZoom=_zoom;_startPan=_pan;_focal=d.localFocalPoint;},
               onScaleUpdate:(d){setState((){_zoom=(_startZoom*d.scale).clamp(.7,12).toDouble();final delta=d.localFocalPoint-_focal;_pan=Offset((_startPan.dx+delta.dx).clamp(-5000.0,5000.0).toDouble(),(_startPan.dy+delta.dy).clamp(-5000.0,5000.0).toDouble());});},
-              child:CustomPaint(painter:_CompanyStreetPainter(data,widget.route,widget.position,widget.completed,widget.activeLeg,_zoom,_pan,dark)),
+              child:CustomPaint(painter:_CompanyStreetPainter(data,widget.route,widget.position,widget.completed,widget.activeLeg,_zoom,_pan,dark,widget.completedLegs,widget.incidentLegs,widget.notPerformedLegs,widget.markerColors)),
             ))
-          else ColoredBox(color:colors.surfaceContainerHigh,child:CustomPaint(painter:_CompanyDayMapPainter(widget.route,widget.completed,Colors.blue.shade600,Colors.green.shade600,colors.outlineVariant,colors.onPrimary,currentPosition:widget.position,activeLeg:widget.activeLeg))),
+          else ColoredBox(color:colors.surfaceContainerHigh,child:CustomPaint(painter:_CompanyDayMapPainter(widget.route,widget.completed,Colors.blue.shade600,Colors.green.shade600,colors.outlineVariant,colors.onPrimary,currentPosition:widget.position,activeLeg:widget.activeLeg,completedLegs:widget.completedLegs,incidentLegs:widget.incidentLegs,notPerformedLegs:widget.notPerformedLegs,markerColors:widget.markerColors))),
           if(data!=null)Positioned(right:6,top:6,child:Material(color:colors.surface.withValues(alpha:.93),borderRadius:BorderRadius.circular(12),child:Column(mainAxisSize:MainAxisSize.min,children:[
             IconButton(tooltip:'Acercar mapa',onPressed:()=>_zoomBy(1.6),icon:const Icon(Icons.add),visualDensity:VisualDensity.compact),
             IconButton(tooltip:'Alejar mapa',onPressed:()=>_zoomBy(1/1.6),icon:const Icon(Icons.remove),visualDensity:VisualDensity.compact),
             IconButton(tooltip:'Centrar recorrido',onPressed:_center,icon:const Icon(Icons.center_focus_strong),visualDensity:VisualDensity.compact),
-            if(widget.allowExpand)IconButton(tooltip:'Ampliar mapa',onPressed:()=>Navigator.of(context).push<void>(MaterialPageRoute(builder:(_)=>Scaffold(appBar:AppBar(title:const Text('Mapa del recorrido')),body:SafeArea(child:LayoutBuilder(builder:(_,b)=>CompanyPreviewStreetMap(route:widget.route,completed:widget.completed,activeLeg:widget.activeLeg,position:widget.position,height:b.maxHeight,loader:()=>Future.value(data),allowExpand:false)))))),icon:const Icon(Icons.open_in_full),visualDensity:VisualDensity.compact),
+            if(widget.allowExpand)IconButton(tooltip:'Ampliar mapa',onPressed:()=>Navigator.of(context).push<void>(MaterialPageRoute(builder:(_)=>Scaffold(appBar:AppBar(title:const Text('Mapa del recorrido')),body:SafeArea(child:LayoutBuilder(builder:(_,b)=>CompanyPreviewStreetMap(route:widget.route,completed:widget.completed,activeLeg:widget.activeLeg,position:widget.position,completedLegs:widget.completedLegs,incidentLegs:widget.incidentLegs,notPerformedLegs:widget.notPerformedLegs,markerColors:widget.markerColors,height:b.maxHeight,loader:()=>Future.value(data),allowExpand:false)))))),icon:const Icon(Icons.open_in_full),visualDensity:VisualDensity.compact),
           ]))),
           if(state.connectionState!=ConnectionState.done||data==null||data.metadata==null)
             Positioned(left:5,bottom:5,right:5,child:Align(alignment:Alignment.bottomLeft,child:Material(color:colors.surface.withValues(alpha:.92),borderRadius:BorderRadius.circular(6),child:Padding(padding:const EdgeInsets.symmetric(horizontal:6,vertical:4),child:Text(state.connectionState!=ConnectionState.done?'Cargando calles…':data==null?'Mapa de calles no disponible · trazado de referencia':'Calles sin nombres disponibles',style:const TextStyle(fontSize:10)))))),

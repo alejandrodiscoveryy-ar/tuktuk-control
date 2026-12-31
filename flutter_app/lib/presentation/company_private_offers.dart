@@ -3,57 +3,87 @@ part of '../main.dart';
 /// Local rehearsal of the subscription-only own-fleet workflow. No private customer data is embedded in the bundle.
 /// Public crossings, no actual vehicle ID, transport offer or wallet effects.
 /// Public zone labels and the work-day grouping are the demonstration data.
+enum CompanyDayStopState { pending, delivered, incident, notPerformed }
+enum CompanyDayIssueReason { absent, refused, wrongAddress, vehicle, other, notPerformed }
+extension CompanyDayIssueReasonLabel on CompanyDayIssueReason {
+ String get label=>switch(this){
+  CompanyDayIssueReason.absent=>'Cliente ausente',
+  CompanyDayIssueReason.refused=>'Cliente rechazó entrega',
+  CompanyDayIssueReason.wrongAddress=>'Dirección incorrecta',
+  CompanyDayIssueReason.vehicle=>'Incidencia del vehículo',
+  CompanyDayIssueReason.other=>'Otro motivo',
+  CompanyDayIssueReason.notPerformed=>'No realizada',
+ };
+}
+class CompanyDayIssue {
+ const CompanyDayIssue(this.reason,this.note);
+ final CompanyDayIssueReason reason;
+ final String note;
+}
 class CompanyOwnFleetDaySession {
   CompanyOwnFleetDaySession({bool resumeExample=false}) {
-    if(resumeExample){_accepted=true;_activeRoute=3;for(var i=0;i<3;i++){_delivered[i]=routes[i].length;}}
+    if(resumeExample){
+      _accepted=true;
+      for(var r=0;r<2;r++){for(var j=0;j<routes[r].length;j++){_states[r][j]=CompanyDayStopState.delivered;}_closed[r]=true;}
+      for(var j=0;j<3;j++){_states[2][j]=CompanyDayStopState.delivered;}
+      _states[2][3]=CompanyDayStopState.notPerformed;_issues[2][3]=const CompanyDayIssue(CompanyDayIssueReason.notPerformed,'No realizada según el conductor.');_closed[2]=true;
+    }
   }
-  static const routeNames = <String>[
-    'Vedado y Centro Habana',
-    'Cerro, Habana Vieja y Diez de Octubre',
-    'Lawton y Arroyo Naranjo',
-    'Boyeros',
-  ];
+  static const routeNames = <String>['Vedado y Centro Habana','Cerro, Habana Vieja y Diez de Octubre','Lawton y Arroyo Naranjo','Boyeros'];
   static const routes = <List<String>>[
     ['D y Línea', 'Espada y Zanja', 'Carlos III y Oquendo', 'Benjumeda y Oquendo'],
     ['Matadero y Monte', 'Desamparado y Habana', 'Calzada de Luyanó', 'Santos Suárez'],
     ['Lawton', 'La Solita', 'Párraga', 'Los Pinos'],
     ['Aldabó', 'Miraflores', 'Embil'],
   ];
-  static int get total => routes.fold(0, (int sum, stops) => sum + stops.length);
-  final _delivered = <int>[0, 0, 0, 0];
-  var _accepted = false;
-  var _activeRoute = 0;
-  var _started = false;
-  bool get accepted => _accepted;
-  int get activeRoute => _activeRoute;
-  bool get started => _started;
-  bool get complete => _activeRoute == routes.length;
-  int get completedDeliveries => _delivered.fold(0, (sum, count) => sum + count);
-  int deliveredOn(int route) => _delivered[route];
-  String? get nextStop => complete || !_started || _delivered[_activeRoute] >= routes[_activeRoute].length
-      ? null : routes[_activeRoute][_delivered[_activeRoute]];
-  void accept() {
-    if (_accepted) throw StateError('PREVIEW_STATE');
-    _accepted = true;
+  static int get total => routes.fold(0,(sum,stops)=>sum+stops.length);
+  static int offset(int route)=>routes.take(route).fold(0,(n,r)=>n+r.length);
+  final _states=routes.map((r)=>List<CompanyDayStopState>.filled(r.length,CompanyDayStopState.pending)).toList();
+  final _issues=routes.map((r)=>List<CompanyDayIssue?>.filled(r.length,null)).toList();
+  final _closed=List<bool>.filled(routes.length,false);
+  bool _accepted=false,_started=false,_dayClosed=false;
+  String? _closeReason;
+  DateTime? _closedAt;
+  bool get accepted=>_accepted;
+  int get activeRoute=>_closed.indexOf(false)<0?routes.length:_closed.indexOf(false);
+  bool get started=>_started;
+  bool get complete=>activeRoute==routes.length;
+  bool get dayClosed=>_dayClosed;
+  String? get closeReason=>_closeReason;
+  DateTime? get closedAt=>_closedAt;
+  int count(CompanyDayStopState state)=>_states.expand((r)=>r).where((x)=>x==state).length;
+  int get completedDeliveries=>count(CompanyDayStopState.delivered);
+  int get pendingDeliveries=>count(CompanyDayStopState.pending);
+  int get incidentDeliveries=>count(CompanyDayStopState.incident);
+  int get notPerformedDeliveries=>count(CompanyDayStopState.notPerformed);
+  int get closedRoutes=>_closed.where((x)=>x).length;
+  int deliveredOn(int route)=>_states[route].where((x)=>x==CompanyDayStopState.delivered).length;
+  bool routeClosed(int route)=>_closed[route];
+  bool routeDelivered(int route)=>deliveredOn(route)==routes[route].length;
+  CompanyDayStopState state(int route,int stop)=>_states[route][stop];
+  CompanyDayIssue? issue(int route,int stop)=>_issues[route][stop];
+  int? get nextIndex{if(complete||!_started)return null;final i=_states[activeRoute].indexOf(CompanyDayStopState.pending);return i<0?null:i;}
+  String? get nextStop=>nextIndex==null?null:routes[activeRoute][nextIndex!];
+  Set<int> legs(CompanyDayStopState state,{int? route})=>{for(var r=0;r<routes.length;r++)if(route==null||r==route)for(var j=0;j<routes[r].length;j++)if(_states[r][j]==state)(route==null?offset(r):0)+j};
+  void accept(){if(_accepted)throw StateError('PREVIEW_STATE');_accepted=true;}
+  bool canDeliver(int route,int stop)=>_accepted&&!_dayClosed&&!complete&&_started&&route==activeRoute&&stop==nextIndex;
+  bool canReport(int route,int stop)=>_accepted&&!_dayClosed&&route>=0&&route<routes.length&&stop>=0&&stop<routes[route].length;
+  void startRoute(int route){if(!_accepted||_dayClosed||complete||_started||route!=activeRoute)throw StateError('PREVIEW_STATE');_started=true;}
+  void simulateDelivery(int route,int stop){if(!canDeliver(route,stop))throw StateError('PREVIEW_STATE');_states[route][stop]=CompanyDayStopState.delivered;_issues[route][stop]=null;}
+  void reportIssue(int route,int stop,CompanyDayIssue issue){
+    if(!canReport(route,stop)||issue.note.length>250||issue.reason==CompanyDayIssueReason.other&&issue.note.trim().isEmpty)throw StateError('PREVIEW_STATE');
+    _states[route][stop]=issue.reason==CompanyDayIssueReason.notPerformed?CompanyDayStopState.notPerformed:CompanyDayStopState.incident;_issues[route][stop]=issue;
   }
-  void startRoute(int route) {
-    if (!_accepted || complete || _started || route != _activeRoute) throw StateError('PREVIEW_STATE');
-    _started = true;
+  void closeRoute(int route){if(!_accepted||_dayClosed||complete||!_started||route!=activeRoute||_states[route].contains(CompanyDayStopState.pending))throw StateError('PREVIEW_STATE');_started=false;_closed[route]=true;}
+  void closeRouteIncomplete(int route,CompanyDayIssue issue){
+    if(!_accepted||_dayClosed||complete||route!=activeRoute||issue.reason!=CompanyDayIssueReason.notPerformed||issue.note.trim().isEmpty||issue.note.length>250)throw StateError('PREVIEW_STATE');
+    for(var j=0;j<routes[route].length;j++){if(state(route,j)==CompanyDayStopState.pending)reportIssue(route,j,issue);}
+    _closed[route]=true;_started=false;
   }
-  void simulateDelivery(int route, int stop) {
-    if (!_accepted || complete || !_started || route != _activeRoute ||
-        stop != _delivered[route] || stop >= routes[route].length) {
-      throw StateError('PREVIEW_STATE');
-    }
-    _delivered[route]++;
-  }
-  void closeRoute(int route) {
-    if (!_accepted || complete || !_started || route != _activeRoute ||
-        _delivered[route] != routes[route].length) {
-      throw StateError('PREVIEW_STATE');
-    }
-    _started = false;
-    _activeRoute++;
+  void closeDay(String reason){
+    if(!_accepted||_dayClosed||reason.length>250||pendingDeliveries>0&&reason.trim().isEmpty)throw StateError('PREVIEW_STATE');
+    for(var r=0;r<routes.length;r++){for(var j=0;j<routes[r].length;j++){if(state(r,j)==CompanyDayStopState.pending)reportIssue(r,j,CompanyDayIssue(CompanyDayIssueReason.notPerformed,reason.trim()));}_closed[r]=true;}
+    _closeReason=reason.trim().isEmpty?null:reason.trim();_dayClosed=true;_closedAt=DateTime.now();_started=false;
   }
 }
 
@@ -138,12 +168,16 @@ CompanyDayMapRoute _companyDayOverview(){
 String _companyDayKm(int m)=>"${(m/1000).toStringAsFixed(1).replaceAll('.',',')} km";
 String _companyDayMinutes(int seconds)=>'${(seconds/60).round()} min';
 class _CompanyDayMapPainter extends CustomPainter {
-  const _CompanyDayMapPainter(this.route,this.completed,this.routeColor,this.doneColor,this.roadColor,this.labelColor,{this.currentPosition,this.activeLeg});
+  const _CompanyDayMapPainter(this.route,this.completed,this.routeColor,this.doneColor,this.roadColor,this.labelColor,{this.currentPosition,this.activeLeg,this.completedLegs,this.incidentLegs=const {},this.notPerformedLegs=const {},this.markerColors=const {}});
   final CompanyDayMapRoute route;
   final int completed;
   final Color routeColor,doneColor,roadColor,labelColor;
   final List<int>? currentPosition;
   final int? activeLeg;
+  final Set<int>? completedLegs;
+  final Set<int> incidentLegs,notPerformedLegs;
+  final Map<int,Color> markerColors;
+  Color _legColor(int i)=>incidentLegs.contains(i)?Colors.orangeAccent:notPerformedLegs.contains(i)?const Color(0xff8c959f):(completedLegs?.contains(i)??i<completed)?doneColor:i==activeLeg?Colors.orangeAccent:routeColor;
   @override
   void paint(Canvas canvas,Size size){
     final all=[...route.stops,...route.legs.expand((leg)=>leg.geometry),if(currentPosition!=null)currentPosition!];
@@ -163,12 +197,12 @@ class _CompanyDayMapPainter extends CustomPainter {
       if(points.isEmpty)continue;
       final start=pos(points.first),path=ui.Path()..moveTo(start.dx,start.dy);
       for(final p in points.skip(1)){final q=pos(p);path.lineTo(q.dx,q.dy);}
-      canvas.drawPath(path,Paint()..color=(i<completed?doneColor:i==activeLeg?Colors.orangeAccent:routeColor)..strokeWidth=3.3..style=PaintingStyle.stroke..strokeCap=StrokeCap.round..strokeJoin=StrokeJoin.round);
+      canvas.drawPath(path,Paint()..color=_legColor(i)..strokeWidth=3.3..style=PaintingStyle.stroke..strokeCap=StrokeCap.round..strokeJoin=StrokeJoin.round);
     }
     for(var i=0;i<route.stops.length;i++){
       final label=route.markerLabel(i);if(label==null)continue;
       final point=pos(route.stops[i]);
-      final color=i>0&&i<=completed?doneColor:i==((activeLeg??-2)+1)?Colors.orangeAccent:routeColor;
+      final color=markerColors[i]??(i==0?routeColor:_legColor(i-1));
       canvas.drawCircle(point,10,Paint()..color=color);
       final text=TextPainter(text:TextSpan(text:label,style:TextStyle(color:labelColor,fontSize:11,fontWeight:FontWeight.w800)),textDirection:ui.TextDirection.ltr)..layout();
       text.paint(canvas,Offset(point.dx-text.width/2,point.dy-text.height/2));
@@ -181,15 +215,45 @@ class _CompanyDayMapPainter extends CustomPainter {
     canvas.restore();
   }
   @override
-  bool shouldRepaint(covariant _CompanyDayMapPainter old)=>route!=old.route||completed!=old.completed||routeColor!=old.routeColor||doneColor!=old.doneColor||roadColor!=old.roadColor||labelColor!=old.labelColor||currentPosition!=old.currentPosition||activeLeg!=old.activeLeg;
+  bool shouldRepaint(covariant _CompanyDayMapPainter old)=>route!=old.route||completed!=old.completed||routeColor!=old.routeColor||doneColor!=old.doneColor||roadColor!=old.roadColor||labelColor!=old.labelColor||currentPosition!=old.currentPosition||activeLeg!=old.activeLeg||completedLegs!=old.completedLegs||incidentLegs!=old.incidentLegs||notPerformedLegs!=old.notPerformedLegs||markerColors!=old.markerColors;
 }
 
+String _companyDayStopLabel(CompanyDayStopState s)=>switch(s){
+ CompanyDayStopState.pending=>'Pendiente',CompanyDayStopState.delivered=>'Realizada',
+ CompanyDayStopState.incident=>'Incidencia',CompanyDayStopState.notPerformed=>'No realizada',
+};
+Color _companyDayStateColor(CompanyDayStopState state,{bool active=false})=>switch(state){
+ CompanyDayStopState.delivered=>const Color(0xff32cc85),CompanyDayStopState.incident=>Colors.orangeAccent,
+ CompanyDayStopState.notPerformed=>const Color(0xff8c959f),CompanyDayStopState.pending=>active?Colors.orangeAccent:Colors.blueAccent,
+};
+class _CompanyIssueDialog extends StatefulWidget {
+ const _CompanyIssueDialog({required this.current,required this.notPerformed,required this.title,this.count=0,this.summary});
+ final bool Function() current; final bool notPerformed;final String title;final int count;final String? summary;
+ @override State<_CompanyIssueDialog> createState()=>_CompanyIssueDialogState();
+}
+class _CompanyIssueDialogState extends State<_CompanyIssueDialog>{
+ CompanyDayIssueReason _reason=CompanyDayIssueReason.absent;
+ final _note=TextEditingController();
+ @override void dispose(){_note.dispose();super.dispose();}
+ @override Widget build(BuildContext context){
+  final safe=widget.current(),reason=widget.notPerformed?CompanyDayIssueReason.notPerformed:_reason;
+  return AlertDialog(title:Text(widget.title),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+   if(widget.summary!=null)Text(widget.summary!,style:Theme.of(context).textTheme.titleMedium),
+   if(widget.count>0)Text('${widget.count} entrega(s) sin realizar. No se marcarán como entregadas.'),
+   if(!widget.notPerformed)DropdownButtonFormField<CompanyDayIssueReason>(initialValue:_reason,decoration:const InputDecoration(labelText:'Motivo'),items:CompanyDayIssueReason.values.where((r)=>r!=CompanyDayIssueReason.notPerformed).map((r)=>DropdownMenuItem(value:r,child:Text(r.label))).toList(),onChanged:!safe?null:(r){if(r!=null)setState(()=>_reason=r);}),
+   if(widget.notPerformed)Wrap(spacing:6,children:[for(final reason in const ['Fin de jornada','Falta de tiempo','Vehículo'])ActionChip(label:Text(reason),onPressed:!safe?null:()=>setState(()=>_note.text=reason))]),
+   TextField(key:const ValueKey('own-fleet-issue-note'),controller:_note,maxLength:250,maxLines:2,enabled:safe,decoration:InputDecoration(labelText:widget.notPerformed?'Motivo del cierre o no realización':'Observación',hintText:widget.notPerformed?'Ej. Fin de jornada':null),onChanged:(_)=>setState((){})),
+  ])),actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Cancelar')),FilledButton(key:const ValueKey('own-fleet-issue-confirm'),onPressed:!safe||(widget.notPerformed||reason==CompanyDayIssueReason.other)&&_note.text.trim().isEmpty?null:()=>Navigator.pop(context,CompanyDayIssue(reason,_note.text.trim())),child:const Text('Confirmar'))]);
+ }
+}
 
 class _CompanyPreviewStopScreen extends StatefulWidget {
-  const _CompanyPreviewStopScreen({required this.route,required this.stop,required this.current,required this.canDeliver,required this.delivered,this.mapLoader,this.contactLoader});
+  const _CompanyPreviewStopScreen({required this.route,required this.stop,required this.current,required this.canDeliver,required this.canReport,required this.state,required this.issue,this.mapLoader,this.contactLoader});
   final int route,stop;
-  final bool Function() current,canDeliver;
-  final bool delivered;
+  final bool Function() current,canDeliver,canReport;
+  final CompanyDayStopState state;
+  final CompanyDayIssue? issue;
+  bool get delivered=>state==CompanyDayStopState.delivered;
   final Future<CompanyPreviewMapData> Function()? mapLoader;
   final Future<CompanyPreviewStopContact?> Function(int)? contactLoader;
   @override
@@ -243,6 +307,11 @@ class _CompanyPreviewStopScreenState extends State<_CompanyPreviewStopScreen> wi
     }catch(_){if(mounted&&widget.current())setState(()=>_locationStatus='Ubicación no disponible. Revisa el permiso y el GPS.');}
     finally{if(mounted)setState(()=>_locating=false);}
   }
+  Future<void> _report(bool notPerformed) async {
+    if(!widget.current()||!widget.canReport())return;
+    final issue=await showDialog<CompanyDayIssue>(context:context,builder:(_)=>_CompanyIssueDialog(current:()=>widget.current()&&widget.canReport(),notPerformed:notPerformed,title:notPerformed?'Marcar entrega no realizada':'Reportar incidencia'));
+    if(issue!=null&&mounted&&widget.current()&&widget.canReport())Navigator.of(context).pop(issue);
+  }
   Future<void> _navigate(List<int> p) async {
     if(!widget.current())return;
     final lat=p[1]/1000000,lon=p[0]/1000000;
@@ -265,7 +334,7 @@ class _CompanyPreviewStopScreenState extends State<_CompanyPreviewStopScreen> wi
     final segment=live!=null&&position!=null?CompanyDayMapRoute('Mi ubicación',live.meters,live.seconds,[position,destination],[CompanyDayMapLeg(leg.label,live.meters,live.seconds,live.geometry)],route.contextRoads):CompanyDayMapRoute(widget.stop==0?route.origin:route.legs[widget.stop-1].label,leg.meters,leg.seconds,[route.stops[widget.stop],destination],[leg],route.contextRoads);
     return Scaffold(appBar:AppBar(title:Text('Entrega $number de 15')),body:SafeArea(child:!widget.current()?const Center(child:Text('El acceso ya no está disponible.')):ListView(padding:const EdgeInsets.all(14),children:[
       Row(crossAxisAlignment:CrossAxisAlignment.center,children:[
-        Expanded(child:Text('Ruta ${widget.route+1} · ${widget.delivered?'Entregada':'Pendiente'}',style:Theme.of(context).textTheme.labelLarge)),
+        Expanded(child:Text('Ruta ${widget.route+1} · ${_companyDayStopLabel(widget.state)}',style:Theme.of(context).textTheme.labelLarge)),
         const Chip(label:Text('PRUEBA')),
       ]),
       Text(CompanyOwnFleetDaySession.routes[widget.route][widget.stop],style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w800)),
@@ -290,7 +359,7 @@ class _CompanyPreviewStopScreenState extends State<_CompanyPreviewStopScreen> wi
         ],
       ]))),
       const SizedBox(height:12),
-      CompanyPreviewStreetMap(route:segment,completed:widget.delivered?1:0,position:_position,activeLeg:widget.canDeliver()?0:null,height:258,loader:widget.mapLoader),
+      CompanyPreviewStreetMap(route:segment,completed:widget.delivered?1:0,position:_position,activeLeg:widget.canDeliver()?0:null,incidentLegs:widget.state==CompanyDayStopState.incident?const {0}:const {},notPerformedLegs:widget.state==CompanyDayStopState.notPerformed?const {0}:const {},height:258,loader:widget.mapLoader),
       Text(live==null?'${_companyDayKm(leg.meters)} · ${_companyDayMinutes(leg.seconds)} desde la parada anterior':'${_companyDayKm(live.meters)} · ${_companyDayMinutes(live.seconds)} desde mi ubicación',style:Theme.of(context).textTheme.titleMedium),
       if(live!=null&&(live.startSnap>15||live.endSnap>15))Text('Acceso inicial: ${live.startSnap} m · final: ${live.endSnap} m (sin trazar)',style:Theme.of(context).textTheme.labelSmall),
       const Text('Ruta estimada · sin tráfico · © OpenStreetMap contributors',style:TextStyle(fontSize:11)),
@@ -311,6 +380,11 @@ class _CompanyPreviewStopScreenState extends State<_CompanyPreviewStopScreen> wi
         const Divider(),
         Text(synthetic?'Bultos físicos: 1 (ejemplo)':'Bultos físicos: por confirmar'),
       ]))),
+      if(widget.issue!=null)Card(child:ListTile(leading:Icon(Icons.warning_amber_rounded,color:_companyDayStateColor(widget.state)),title:Text(widget.issue!.reason.label),subtitle:widget.issue!.note.isEmpty?null:Text(widget.issue!.note))),
+      if(widget.canReport())Wrap(spacing:8,runSpacing:6,children:[
+        OutlinedButton.icon(key:const ValueKey('own-fleet-report-incident'),onPressed:()=>_report(false),icon:const Icon(Icons.warning_amber_rounded),label:const Text('Reportar incidencia')),
+        OutlinedButton.icon(key:const ValueKey('own-fleet-not-performed'),onPressed:()=>_report(true),icon:const Icon(Icons.remove_circle_outline),label:const Text('Marcar no realizada')),
+      ]),
       const SizedBox(height:8),
       FilledButton.icon(key:const ValueKey('own-fleet-preview-proof'),onPressed:widget.canDeliver()?()async {
         final result=await showDialog<bool>(context:context,builder:(_)=>CompanyDeliveryReceiptDialog(
@@ -322,7 +396,7 @@ class _CompanyPreviewStopScreenState extends State<_CompanyPreviewStopScreen> wi
         ));
         if(result==true&&mounted&&widget.current()&&widget.canDeliver())Navigator.of(this.context).pop(true);
       }:null,icon:const Icon(Icons.draw_outlined),label:Text(widget.delivered?'Entrega simulada':'Firmar y confirmar entrega')),
-      if(!widget.canDeliver()&&!widget.delivered)const Text('Disponible al iniciar esta parada.'),
+      if(!widget.canDeliver()&&widget.state==CompanyDayStopState.pending)const Text('Disponible al iniciar esta parada.'),
     ])));
   }
 }
@@ -354,12 +428,36 @@ class _CompanyOwnFleetDayPreviewScreenState extends State<CompanyOwnFleetDayPrev
   Future<void> _openStop(int route,int stop) async {
     if(!widget.current()||!mounted)return;
     final session=_session;
-    bool canDeliver()=>widget.current()&&identical(session,_session)&&session.accepted&&session.started&&!session.complete&&session.activeRoute==route&&session.deliveredOn(route)==stop;
-    final done=await Navigator.of(context).push<bool>(MaterialPageRoute(builder:(_)=>_CompanyPreviewStopScreen(
-      route:route,stop:stop,current:widget.current,canDeliver:canDeliver,delivered:session.deliveredOn(route)>stop,mapLoader:widget.mapLoader,contactLoader:widget.contactLoader,
+    bool valid()=>widget.current()&&identical(session,_session);
+    bool canDeliver()=>valid()&&session.canDeliver(route,stop);
+    bool canReport()=>valid()&&session.canReport(route,stop);
+    final result=await Navigator.of(context).push<Object?>(MaterialPageRoute(builder:(_)=>_CompanyPreviewStopScreen(
+      route:route,stop:stop,current:widget.current,canDeliver:canDeliver,canReport:canReport,state:session.state(route,stop),issue:session.issue(route,stop),mapLoader:widget.mapLoader,contactLoader:widget.contactLoader,
     )));
-    if(done==true&&mounted&&canDeliver())_act(()=>session.simulateDelivery(route,stop));
+    if(!mounted||!valid())return;
+    if(result==true&&canDeliver())_act(()=>session.simulateDelivery(route,stop));
+    if(result is CompanyDayIssue&&canReport())_act(()=>session.reportIssue(route,stop,result));
   }
+  Future<void> _closeIncompleteRoute(int route) async {
+    final session=_session;if(!widget.current()||session.dayClosed||session.activeRoute!=route)return;
+    final pending=CompanyOwnFleetDaySession.routes[route].length-session.deliveredOn(route)-session.legs(CompanyDayStopState.incident,route:route).length-session.legs(CompanyDayStopState.notPerformed,route:route).length;
+    final issue=await showDialog<CompanyDayIssue>(context:context,builder:(_)=>_CompanyIssueDialog(current:()=>widget.current()&&identical(session,_session)&&!session.dayClosed,notPerformed:true,title:'Cerrar ruta sin completar',count:pending));
+    if(issue!=null&&mounted&&identical(session,_session))_act(()=>session.closeRouteIncomplete(route,issue));
+  }
+  Future<void> _closeDay() async {
+    final session=_session;if(!widget.current()||session.dayClosed||!session.accepted)return;
+    String reason='';
+    if(session.pendingDeliveries>0){
+      final issue=await showDialog<CompanyDayIssue>(context:context,builder:(_)=>_CompanyIssueDialog(current:()=>widget.current()&&identical(session,_session)&&!session.dayClosed,notPerformed:true,title:'Cerrar jornada',count:session.pendingDeliveries,summary:'${session.completedDeliveries} realizadas · ${session.notPerformedDeliveries+session.pendingDeliveries} no realizadas · ${session.incidentDeliveries} incidencias'));
+      if(issue==null)return;reason=issue.note;
+    }else{
+      final confirmed=await showDialog<bool>(context:context,builder:(dialogContext)=>AlertDialog(title:const Text('Cerrar jornada'),content:Text('${session.completedDeliveries} realizadas · ${session.incidentDeliveries} incidencias · ${session.notPerformedDeliveries} no realizadas.'),actions:[TextButton(onPressed:()=>Navigator.pop(dialogContext,false),child:const Text('Cancelar')),FilledButton(key:const ValueKey('own-fleet-issue-confirm'),onPressed:()=>Navigator.pop(dialogContext,true),child:const Text('Confirmar'))]));
+      if(confirmed!=true)return;
+    }
+    if(mounted&&identical(session,_session))_act((){session.closeDay(reason);_mapRoute=-1;});
+  }
+  Color _routeColor(CompanyOwnFleetDaySession session,int i)=>session.routeDelivered(i)?Colors.green.shade500:session.routeClosed(i)?(session.deliveredOn(i)>0||session.legs(CompanyDayStopState.incident,route:i).isNotEmpty?Colors.orangeAccent:const Color(0xff8c959f)):session.activeRoute==i&&session.started?Colors.orangeAccent:Colors.blueAccent;
+  String _routeLabel(CompanyOwnFleetDaySession session,int i)=>session.routeDelivered(i)?(session.routeClosed(i)?'Cerrada':'Entregas realizadas'):session.routeClosed(i)?(session.deliveredOn(i)==0&&session.legs(CompanyDayStopState.incident,route:i).isEmpty?'No realizada':'Incompleta'):session.activeRoute==i&&session.started?'En curso':'Pendiente';
   Widget _metric(String value, String label) => Expanded(
     child: Column(mainAxisSize: MainAxisSize.min, children: [
       Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
@@ -372,12 +470,13 @@ class _CompanyOwnFleetDayPreviewScreenState extends State<CompanyOwnFleetDayPrev
     final session = _session;
     final allowed = widget.current();
     final active = session.activeRoute;
-    final activeStop = session.complete ? null : session.deliveredOn(active);
+    final activeStop = session.nextIndex;
     final overview=_mapRoute<0;
     final map=overview?companyDayOverview:companyDayMapRoutes[_mapRoute];
     final completed=overview?session.completedDeliveries:session.deliveredOn(_mapRoute);
-    final activeLeg=session.started&&!session.complete?(overview?session.completedDeliveries:active==_mapRoute?activeStop:null):null;
-    final doneLegs=companyDayOverview.legs.take(session.completedDeliveries);
+    final deliveredLegs=session.legs(CompanyDayStopState.delivered,route:overview?null:_mapRoute),incidentLegs=session.legs(CompanyDayStopState.incident,route:overview?null:_mapRoute),notPerformedLegs=session.legs(CompanyDayStopState.notPerformed,route:overview?null:_mapRoute);
+    final activeLeg=activeStop==null?null:overview?CompanyOwnFleetDaySession.offset(active)+activeStop:active==_mapRoute?activeStop:null;
+    final doneLegs=session.legs(CompanyDayStopState.delivered).map((i)=>companyDayOverview.legs[i]);
     final doneMeters=doneLegs.fold(0,(int n,l)=>n+l.meters),doneSeconds=doneLegs.fold(0,(int n,l)=>n+l.seconds);
     final colors=Theme.of(context).colorScheme;
     final remainingLeg=activeStop==null||session.complete||activeStop>=companyDayMapRoutes[active].legs.length?null:companyDayMapRoutes[active].legs[activeStop];
@@ -392,7 +491,8 @@ class _CompanyOwnFleetDayPreviewScreenState extends State<CompanyOwnFleetDayPrev
             const Text('Mipyme', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 23)),
             const Text('Flota propia · Tu triciclo Topmaq 2026'),
             const SizedBox(height: 12),
-            Row(children: [_metric('4', 'rutas'), _metric('15', 'entregas'), _metric('${session.completedDeliveries}/15', 'simuladas')]),
+            Row(children: [_metric('4', 'rutas'), _metric('${session.completedDeliveries}/15', 'realizadas'), _metric('${session.pendingDeliveries}', 'pendientes')]),
+            if(session.notPerformedDeliveries>0||session.incidentDeliveries>0)Wrap(spacing:8,children:[if(session.notPerformedDeliveries>0)Chip(label:Text('${session.notPerformedDeliveries} no realizadas')),if(session.incidentDeliveries>0)Chip(label:Text('${session.incidentDeliveries} incidencias'))]),
             const SizedBox(height: 12),
             Text('${_companyDayKm(companyDayMapRoutes.fold(0,(int n,r)=>n+r.meters))} · ${_companyDayMinutes(companyDayMapRoutes.fold(0,(int n,r)=>n+r.seconds))} estimados de conducción',
               style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -400,7 +500,7 @@ class _CompanyOwnFleetDayPreviewScreenState extends State<CompanyOwnFleetDayPrev
             LinearProgressIndicator(value: session.completedDeliveries / CompanyOwnFleetDaySession.total),
             const SizedBox(height:8),
             Text('Completado (estim.): ${_companyDayKm(doneMeters)} · ${_companyDayMinutes(doneSeconds)}',style:TextStyle(color:Colors.green.shade500,fontWeight:FontWeight.w700)),
-            Text('Pendiente (estim.): ${_companyDayKm(companyDayOverview.meters-doneMeters)} · ${_companyDayMinutes(companyDayOverview.seconds-doneSeconds)}',style:TextStyle(color:Colors.blue.shade400,fontWeight:FontWeight.w700)),
+            Text('No completado (estim.): ${_companyDayKm(companyDayOverview.meters-doneMeters)} · ${_companyDayMinutes(companyDayOverview.seconds-doneSeconds)}',style:TextStyle(color:Colors.blue.shade400,fontWeight:FontWeight.w700)),
             const Text('Km y tiempo reales: sin registro de jornada',style:TextStyle(fontSize:12)),
             const SizedBox(height: 12),
             if (!session.accepted)
@@ -408,8 +508,10 @@ class _CompanyOwnFleetDayPreviewScreenState extends State<CompanyOwnFleetDayPrev
                 key: const ValueKey('own-fleet-preview-accept'),
                 onPressed: () => _act(session.accept), child: const Text('Aceptar jornada de prueba'),
               ))
-            else Text(session.complete ? 'Jornada de prueba completada' : 'Jornada aceptada · Ruta ${active + 1} de 4',
-              style: const TextStyle(fontWeight: FontWeight.w700)),
+            else ...[
+              Text(session.dayClosed?(session.completedDeliveries==CompanyOwnFleetDaySession.total?'Jornada cerrada':'Jornada cerrada · incompleta'):session.complete?'Rutas cerradas · cerrar jornada':'Jornada aceptada · Ruta ${active + 1} de 4',style:const TextStyle(fontWeight:FontWeight.w700)),
+              if(session.dayClosed)...[if(session.closeReason!=null)Text('Motivo: ${session.closeReason}'),Text('Cierre de prueba: ${DateFormat('HH:mm').format(session.closedAt!)}')]else SizedBox(width:double.infinity,child:OutlinedButton.icon(key:const ValueKey('own-fleet-close-day'),onPressed:_closeDay,icon:const Icon(Icons.flag_outlined),label:const Text('Cerrar jornada'))),
+            ],
           ]))),
           if (session.accepted && !session.complete)
             Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -422,7 +524,7 @@ class _CompanyOwnFleetDayPreviewScreenState extends State<CompanyOwnFleetDayPrev
                   onPressed: () => _act(() {session.startRoute(active);_mapRoute=active;}), icon: const Icon(Icons.play_arrow),
                   label: const Text('Iniciar ruta de prueba')))
               else if (session.nextStop != null) ...[
-                Text('Entrega ${session.completedDeliveries + 1} de 15'),
+                Text('Entrega ${CompanyOwnFleetDaySession.offset(active)+activeStop!+1} de 15'),
                 Text(session.nextStop!, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
 
                 if(remainingLeg!=null) Text('Tramo estimado: ${_companyDayKm(remainingLeg.meters)} · ${_companyDayMinutes(remainingLeg.seconds)}'),
@@ -435,6 +537,7 @@ class _CompanyOwnFleetDayPreviewScreenState extends State<CompanyOwnFleetDayPrev
                   key: const ValueKey('own-fleet-preview-close'),
                   onPressed: () => _act(() {session.closeRoute(active);if(!session.complete){_mapRoute=session.activeRoute;}}), icon: const Icon(Icons.flag_outlined),
                   label: const Text('Cerrar ruta de prueba'))),
+              if(session.legs(CompanyDayStopState.pending,route:active).isNotEmpty)OutlinedButton.icon(key:const ValueKey('own-fleet-close-route-incomplete'),onPressed:()=>_closeIncompleteRoute(active),icon:const Icon(Icons.remove_circle_outline),label:const Text('Cerrar ruta sin completar')),
             ]))),
           Card(child: Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
             const Text('Mapa de referencia',style:TextStyle(fontWeight:FontWeight.w800,fontSize:16)),
@@ -444,7 +547,7 @@ class _CompanyOwnFleetDayPreviewScreenState extends State<CompanyOwnFleetDayPrev
               ChoiceChip(key:const ValueKey('own-fleet-map-all'),label:const Text('Jornada'),selected:overview,onSelected:(_)=>_act(()=>_mapRoute=-1)),
               for(var i=0;i<companyDayMapRoutes.length;i++)ChoiceChip(
                 key:ValueKey('own-fleet-map-route-${i+1}'),
-                avatar:Icon(i<active?Icons.check_circle:Icons.route,size:16,color:i<active?Colors.green.shade500:i==active&&session.started?Colors.orangeAccent:Colors.blueAccent),
+                avatar:Icon(session.routeDelivered(i)?Icons.check_circle:session.routeClosed(i)?Icons.warning_amber_rounded:Icons.route,size:16,color:_routeColor(session,i)),
                 label:Text('Ruta ${i+1}'),selected:_mapRoute==i,
                 onSelected:(_)=>_act(()=>_mapRoute=i),
               )
@@ -454,32 +557,30 @@ class _CompanyOwnFleetDayPreviewScreenState extends State<CompanyOwnFleetDayPrev
             Text(overview||_mapRoute==0?'Almacén (A): ${map.origin}':'Desde parada anterior: ${map.origin}'),
             const SizedBox(height:6),
             Semantics(label:overview?'Jornada completa, almacén, cuatro bloques y última entrega':'Trazado vial estimado de ruta ${_mapRoute+1}, ${map.legs.length} paradas',
-              child:CompanyPreviewStreetMap(route:map,completed:completed,activeLeg:activeLeg,height:225,loader:widget.mapLoader)),
+              child:CompanyPreviewStreetMap(route:map,completed:completed,completedLegs:deliveredLegs,incidentLegs:incidentLegs,notPerformedLegs:notPerformedLegs,markerColors:overview?{for(var r=0;r<CompanyOwnFleetDaySession.routes.length;r++)CompanyOwnFleetDaySession.offset(r)+1:_routeColor(session,r)}:const {},activeLeg:activeLeg,height:225,loader:widget.mapLoader)),
             const SizedBox(height:4),
+            const Text('Verde: realizada · naranja: incidencia/activa · gris: no realizada · azul: pendiente',style:TextStyle(fontSize:11)),
             Text(overview?'A = almacén · B1–B4 = bloques · F = final. © OpenStreetMap contributors.':'${_mapRoute==0?'A = almacén':'P = parada anterior'} · 1–4 = entregas. © OpenStreetMap contributors.',style:const TextStyle(fontSize:11)),
            ]))),
           for (var i = 0; i < CompanyOwnFleetDaySession.routes.length; i++)
-            Card(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14),side:BorderSide(color:i<active?Colors.green.shade600:i==active&&session.started?Colors.orangeAccent:colors.outlineVariant)),child: ExpansionTile(
+            Card(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14),side:BorderSide(color:session.routeDelivered(i)||session.routeClosed(i)||i==active&&session.started?_routeColor(session,i):colors.outlineVariant)),child: ExpansionTile(
               key: ValueKey('own-fleet-preview-route-${i + 1}'),
               title: Text('Ruta ${i + 1} · ${CompanyOwnFleetDaySession.routeNames[i]}'),
-              subtitle: Text('${session.deliveredOn(i)}/${CompanyOwnFleetDaySession.routes[i].length} entregas · ${i < active ? 'Cerrada' : session.started && i == active ? 'En curso' : 'Pendiente'}'),
-              leading: Icon(i < active ? Icons.check_circle : Icons.route_outlined,color:i<active?Colors.green.shade500:i==active&&session.started?Colors.orangeAccent:Colors.blueAccent),
+              subtitle: Text('${session.deliveredOn(i)}/${CompanyOwnFleetDaySession.routes[i].length} entregas · ${_routeLabel(session,i)}'),
+              leading: Icon(session.routeDelivered(i)?Icons.check_circle:session.routeClosed(i)?Icons.warning_amber_rounded:Icons.route_outlined,color:_routeColor(session,i)),
               children: [
                 for (var j = 0; j < CompanyOwnFleetDaySession.routes[i].length; j++)
                   ListTile(dense: true,
                     key:ValueKey('own-fleet-stop-$i-$j'),
                     onTap:()=>_openStop(i,j),
-                    leading: Icon(j < session.deliveredOn(i) ? Icons.check_circle_outline : Icons.location_on_outlined,color:j<session.deliveredOn(i)?Colors.green.shade500:i==active&&session.started&&j==session.deliveredOn(i)?Colors.orangeAccent:Colors.blueAccent),
+                    leading: Icon(switch(session.state(i,j)){CompanyDayStopState.delivered=>Icons.check_circle_outline,CompanyDayStopState.incident=>Icons.warning_amber_rounded,CompanyDayStopState.notPerformed=>Icons.remove_circle_outline,CompanyDayStopState.pending=>Icons.location_on_outlined},color:_companyDayStateColor(session.state(i,j),active:i==active&&j==activeStop)),
                     title: Text(CompanyOwnFleetDaySession.routes[i][j]),
-                    subtitle:Text('${_companyDayKm(companyDayMapRoutes[i].legs[j].meters)} · ${_companyDayMinutes(companyDayMapRoutes[i].legs[j].seconds)}'),
+                    subtitle:Text('${_companyDayStopLabel(session.state(i,j))} · ${_companyDayKm(companyDayMapRoutes[i].legs[j].meters)} · ${_companyDayMinutes(companyDayMapRoutes[i].legs[j].seconds)}'),
                     trailing:const Icon(Icons.chevron_right)),
               ],
             )),
           if (session.complete)
-            const Card(child: Padding(padding: EdgeInsets.all(14), child: Text(
-              '15 de 15 entregas simuladas · 4 de 4 rutas cerradas. Sin efecto en la operación real.',
-              style: TextStyle(fontWeight: FontWeight.w700),
-            ))),
+            Card(child: Padding(padding:const EdgeInsets.all(14),child:Text(session.completedDeliveries==15?'15 de 15 entregas simuladas · 4 de 4 rutas cerradas. Sin efecto en la operación real.':'${session.completedDeliveries} realizadas · ${session.incidentDeliveries} incidencias · ${session.notPerformedDeliveries} no realizadas. Conservadas para revisión. Sin efecto en la operación real.',style:const TextStyle(fontWeight:FontWeight.w700)))),
           TextButton(key: const ValueKey('own-fleet-preview-reset'),
             onPressed: () => _act(() {_session=CompanyOwnFleetDaySession();_mapRoute=-1;}),
             child: const Text('Reiniciar prueba')),

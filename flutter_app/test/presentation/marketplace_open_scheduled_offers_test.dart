@@ -656,7 +656,7 @@ void main() {
     expect(find.text('Paquetería'), findsOneWidget);
     expect(find.textContaining('PRUEBA PRIVADA'), findsOneWidget);
     expect(find.text('Mipyme'), findsOneWidget);
-    expect(find.text('12/15'), findsOneWidget);
+    expect(find.text('11/15'), findsOneWidget);
     expect(find.text('Jornada aceptada · Ruta 4 de 4'), findsOneWidget);
     expect(find.text('Flota propia · Tu triciclo Topmaq 2026'), findsOneWidget);
     expect(find.textContaining('Neto:'), findsNothing);
