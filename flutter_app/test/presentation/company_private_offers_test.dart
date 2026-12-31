@@ -107,6 +107,8 @@ void main(){
   await tester.pumpAndSettle();
   final route4=find.byKey(const ValueKey('own-fleet-map-route-4'));
   await tester.scrollUntilVisible(route4,220);
+  await Scrollable.ensureVisible(tester.element(route4),alignment:.5,duration:Duration.zero);await tester.pumpAndSettle();
+  expect(route4.hitTestable(),findsOneWidget);
   await tester.tap(route4);await tester.pumpAndSettle();
   expect(find.text('6,8 km · 19 min de conducción estimada'),findsOneWidget);
   expect(find.text('Desde parada anterior: Tuinicú y Guáimaro'),findsOneWidget);
