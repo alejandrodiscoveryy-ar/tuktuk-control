@@ -352,6 +352,26 @@ void main(){
   expect(companyPrivateOfferResponseKey(id,other,true),companyPrivateOfferResponseKey(id,other,true));
   expect(companyPrivateOfferResponseKey(id,other,true),isNot(companyPrivateOfferResponseKey(id,other,false)));
  });
+
+ testWidgets('GPS sharing is explicit only after private start and can be revoked',(tester)async{
+   tester.view.physicalSize=const Size(412,900);tester.view.devicePixelRatio=1;
+   addTearDown(tester.view.resetPhysicalSize);addTearDown(tester.view.resetDevicePixelRatio);
+   final writes=<bool>[];
+   final offer=CompanyPrivateOffer(id:id,departure:now,expires:now,deliveries:1,netCents:200,
+      supportIncluded:false,state:'in_progress_company',executionId:other);
+   final itinerary=CompanyExecutionItinerary(other,'Almacén fixture',[
+      const CompanyDeliveryStop(id:id,ordinal:1,recipient:'Receptor fixture',address:'Dirección fixture',phone:'fixture',alternate:null,reference:'fixture',delivered:false)]);
+   await tester.pumpWidget(MaterialApp(home:CompanyPrivateOffersScreen(
+      current:()=>true,load:()async=>[offer],respond:(a,b,c)async=>'declined',itinerary:(_)async=>itinerary,
+      transition:(a,b,c)async{},shareLocation:(execution,share)async{expect(execution,other);writes.add(share);return share;})));
+   await tester.pumpAndSettle();
+   expect(writes,isEmpty);expect(find.byType(SwitchListTile),findsNothing);
+   await tester.tap(find.text('Ver recorrido'));await tester.pumpAndSettle();
+   final sharing=find.byType(SwitchListTile);await tester.ensureVisible(sharing);expect(tester.widget<SwitchListTile>(sharing).value,isFalse);
+   await tester.tap(sharing);await tester.pumpAndSettle();expect(writes,[true]);
+   await tester.ensureVisible(sharing);await tester.tap(sharing);await tester.pumpAndSettle();expect(writes,[true,false]);
+   expect(tester.widget<SwitchListTile>(sharing).value,isFalse);
+ });
  testWidgets('private ticket shows net only and pending response, not confirmed service',(tester)async{
   var state='pending'; bool current=true;
   await tester.pumpWidget(MaterialApp(home:CompanyPrivateOffersScreen(

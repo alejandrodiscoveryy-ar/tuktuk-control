@@ -1236,6 +1236,25 @@ class MarketplaceService {
   }
 
 
+  Future<bool> companyTrackingShare(String execution,bool share) async {
+    final actor=_client.auth.currentUser?.id;
+    if(actor==null||!companyPrivateOffersBuildEnabled||!_openScheduledUuid(execution))throw StateError('Acceso no confirmado');
+    final value=await _client.rpc('tuktuk_company_tracking_share_v1',params:{'p_execution':execution,'p_share':share}).timeout(const Duration(seconds:12));
+    if(_client.auth.currentUser?.id!=actor||value!=share)throw StateError('Consentimiento no confirmado');
+    return share;
+  }
+
+  Future<bool> companyTrackingPublish(String execution,Position fix) async {
+    final actor=_client.auth.currentUser?.id;
+    if(actor==null||!companyPrivateOffersBuildEnabled||!_openScheduledUuid(execution)||!fix.latitude.isFinite||!fix.longitude.isFinite||!fix.accuracy.isFinite)throw StateError('Ubicación no válida');
+    final value=await _client.rpc('tuktuk_company_tracking_publish_v1',params:{
+      'p_execution':execution,'p_lat':fix.latitude,'p_lon':fix.longitude,
+      'p_accuracy':fix.accuracy,'p_captured':fix.timestamp.toUtc().toIso8601String(),
+    }).timeout(const Duration(seconds:12));
+    if(_client.auth.currentUser?.id!=actor||value is! bool)throw StateError('Ubicación no confirmada');
+    return value;
+  }
+
   Future<void> companyConfirmDelivery(String execution,String parcel,String request,
       String name,Uint8List signature,Uint8List photo) async {
     final actor=_client.auth.currentUser?.id;

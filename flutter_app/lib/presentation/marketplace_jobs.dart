@@ -416,6 +416,9 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
   MarketplaceWorkAccess? _workAccess;
 
   Timer? _operationalLocationTimer;
+  String? _companyTrackingExecutionId, _companyTrackingActor;
+  Position? _companyTrackingLastPosition;
+  DateTime? _companyTrackingSentAt;
   Timer? _presenceHeartbeatTimer;
   Timer? _availableRecoveryTimer;
   String? _recoveredOffersOwnerId;
@@ -523,6 +526,9 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
 
   @override
   void dispose() {
+    final tracking=_companyTrackingExecutionId;
+    _companyTrackingExecutionId=null;_companyTrackingActor=null;
+    if(tracking!=null)unawaited(_service.companyTrackingShare(tracking,false).catchError((_)=>false));
     _stopOperationalLocationSampling();
     _operationalGpsReadinessTimer?.cancel();
     _operationalGpsRecoveryWatchdog?.cancel();
@@ -845,7 +851,12 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     }
   }
 
+  bool _canPublishCompanyTracking() => kIsWeb && mounted && _companyTrackingExecutionId!=null &&
+      _companyTrackingActor!=null && widget.store.user?.id==_companyTrackingActor &&
+      _companyOfferScreenOpen && _operationalLifecycleState==AppLifecycleState.resumed &&
+      _operationalActiveJob()==null;
   bool _canPublishOperationalLocation() {
+    if(_companyTrackingExecutionId!=null)return _canPublishCompanyTracking();
     if (widget.store.user == null ||
         widget.store.user?.id != _workOnboardingUserId) {
       return false;
@@ -1086,7 +1097,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     required bool activeService,
   }) async {
     final currentActiveService = _operationalActiveJob() != null;
-    if (_activeOperationalLocationPublishInFlight ||
+    if (_companyTrackingExecutionId!=null || _activeOperationalLocationPublishInFlight ||
         _gpsDeliveryPaused ||
         !_canPublishOperationalLocation() ||
         currentActiveService != activeService ||
@@ -1300,7 +1311,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
 
     if (!_canPublishOperationalLocation()) return;
 
-    final activeService = _operationalActiveJob() != null;
+    final activeService = _companyTrackingExecutionId!=null || _operationalActiveJob() != null;
     final interval = overrideDelay ??
         MarketplaceOperationalLocationPolicy.sampleInterval(
           activeService: activeService,
@@ -1322,6 +1333,14 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
       return;
     }
 
+    if(_companyTrackingExecutionId!=null){
+      if(_activeOperationalLocationSubscription!=null)_stopOperationalLocationSampling();
+      if(immediate&&!_operationalLocationInFlight){
+        _operationalLocationTimer?.cancel();_operationalLocationTimer=null;
+        unawaited(_sampleOperationalLocation(requestPermission:requestPermission));
+      }else if(_operationalLocationTimer==null){_scheduleNextOperationalLocationSample();}
+      return;
+    }
     _gpsExpectedSince ??= DateTime.now().toUtc();
     final activeService = _operationalActiveJob() != null;
     if (MarketplaceOperationalLocationPolicy.usesContinuousStream(
@@ -1359,9 +1378,68 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     }
   }
 
+  Future<bool> _setCompanyTracking(String execution,bool share) async {
+    if(!kIsWeb||!_companyOfferScreenOpen||!mounted)throw StateError('Sesión no confirmada');
+    if(!share){
+      if(_companyTrackingExecutionId==execution){
+        _companyTrackingExecutionId=null;_companyTrackingActor=null;_companyTrackingLastPosition=null;_companyTrackingSentAt=null;
+        _stopOperationalLocationSampling();
+      }
+      final result=await _service.companyTrackingShare(execution,false);
+      if(mounted)_syncOperationalLocationSampling();
+      return result;
+    }
+    final actor=widget.store.user?.id;
+    if(actor==null||_operationalActiveJob()!=null||_companyTrackingExecutionId!=null)throw StateError('Servicio no confirmado');
+    final issue=await _operationalGpsIo.checkAccess(requestPermission:true);
+    if(issue!=null||!mounted||widget.store.user?.id!=actor||!_companyOfferScreenOpen)throw StateError('GPS no autorizado');
+    await _service.companyTrackingShare(execution,true);
+    if(!mounted||widget.store.user?.id!=actor||!_companyOfferScreenOpen){
+      if(widget.store.user?.id==actor)unawaited(_service.companyTrackingShare(execution,false).catchError((_)=>false));
+      throw StateError('Sesión cambió');
+    }
+    _companyTrackingExecutionId=execution;_companyTrackingActor=actor;
+    _companyTrackingLastPosition=null;_companyTrackingSentAt=null;
+    _stopOperationalLocationSampling();
+    _syncOperationalLocationSampling(immediate:true,requestPermission:true);
+    return true;
+  }
+
+  Future<void> _sampleCompanyTracking({required bool requestPermission}) async {
+    final execution=_companyTrackingExecutionId;
+    if(execution==null||_operationalLocationInFlight||!_canPublishCompanyTracking())return;
+    bool current()=>_companyTrackingExecutionId==execution&&_canPublishCompanyTracking();
+    _operationalLocationInFlight=true;
+    Duration? retry;
+    try{
+      final issue=await _operationalGpsIo.checkAccess(requestPermission:requestPermission);
+      if(!current()||issue!=null){retry=const Duration(seconds:30);return;}
+      final fix=await _operationalGpsIo.readPosition(activeService:true,isWeb:true,allowCache:false);
+      if(!current()||!_operationalGpsIo.validCoordinates(fix))return;
+      final now=DateTime.now().toUtc();
+      if(!MarketplaceOperationalLocationPolicy.isFreshStreamFix(capturedAt:fix.timestamp,nowUtc:now,activeService:true))return;
+      if(_operationalGpsIo.shouldPublish(position:fix,lastPosition:_companyTrackingLastPosition,lastSentAt:_companyTrackingSentAt,nowUtc:now,activeService:true,motion:motionConfig.snapshot())){
+        final sent=await _service.companyTrackingPublish(execution,fix);
+        if(current()&&sent){_companyTrackingLastPosition=fix;_companyTrackingSentAt=now;}
+      }
+    }catch(error){
+      if(current()&&error is PostgrestException&&error.code=='42501'){
+        _companyTrackingExecutionId=null;_companyTrackingActor=null;_companyTrackingLastPosition=null;_companyTrackingSentAt=null;
+        _stopOperationalLocationSampling();
+        unawaited(_service.companyTrackingShare(execution,false).catchError((_)=>false));
+      }else{retry=const Duration(seconds:30);}
+    }
+    finally{
+      _operationalLocationInFlight=false;
+      if(current())_scheduleNextOperationalLocationSample(overrideDelay:retry);
+      else if(mounted&&_companyTrackingExecutionId==null)_syncOperationalLocationSampling();
+    }
+  }
+
   Future<void> _sampleOperationalLocation({
     bool requestPermission = false,
   }) async {
+    if(_companyTrackingExecutionId!=null){await _sampleCompanyTracking(requestPermission:requestPermission);return;}
     if (_operationalLocationInFlight || !_canPublishOperationalLocation()) {
       return;
     }
@@ -1394,7 +1472,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
         isWeb: kIsWeb,
       );
 
-      if (!mounted || widget.store.user?.id != ownerId ||
+      if (_companyTrackingExecutionId!=null || !mounted || widget.store.user?.id != ownerId ||
           _operationalLocationVehicle()?.id != vehicle.id ||
           !_canPublishOperationalLocation()) {
           return;
@@ -5794,12 +5872,19 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
             if(!current())throw StateError('SESSION');
             await _service.companyConfirmDelivery(execution,parcel,request,name,signature,photo);
           },
+          shareLocation:_setCompanyTracking,
           transition:(id,event,helper) async {
             if(!current())throw StateError('SESSION');
             await _service.companyExecutionTransition(id,event,helper);
           },
         )));
-    } finally { _companyOfferScreenOpen=false; }
+    } finally {
+      final execution=_companyTrackingExecutionId;
+      if(execution!=null){
+        try{await _setCompanyTracking(execution,false);}catch(_){}
+      }
+      _companyOfferScreenOpen=false;
+    }
   }
 
   // Open scheduled bookings are independent from the immediate radar and the
