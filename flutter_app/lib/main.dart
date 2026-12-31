@@ -78,6 +78,7 @@ part 'presentation/marketplace_jobs.dart';
 part 'presentation/marketplace_scheduled_assignments.dart';
 part 'presentation/marketplace_open_scheduled_offers.dart';
 part 'presentation/company_private_offers.dart';
+part 'presentation/company_own_fleet.dart';
 part 'data/company_preview_road_graph.dart';
 part 'presentation/company_preview_street_map.dart';
 part 'data/company_preview_map_context.dart';
