@@ -5759,6 +5759,10 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
           CompanyOwnFleetDayPreviewScreen(
             current:()=>current() && _companyPreviewReady && !_companyRealReady,
             mapLoader:widget.companyPreviewMapLoader,
+            contactLoader:(ordinal) async {
+              if(!current())return null;
+              return _service.companyOwnerPreviewStop(ordinal);
+            },
           )));
         return;
       }
