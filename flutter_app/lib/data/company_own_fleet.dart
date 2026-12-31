@@ -50,11 +50,11 @@ class OwnFleetDayRow {
     final exec=x['execution_id']==null?null:_fleetUuid(x['execution_id']);
     final pre=x['preselection_id']==null?null:_fleetUuid(x['preselection_id']);
     if((assigned&&(exec!=null||pre==null||x['can_request_start'] is! bool))||
-       (!assigned&&exec==null)||(state=='started'&&pre==null))throw const FormatException('OWN_FLEET_DAY');
+       (!assigned&&exec==null)||(state=='started'&&pre==null)){throw const FormatException('OWN_FLEET_DAY');}
     final count=_fleetInt(x['stop_count'],1,50),delivered=closed?_fleetInt(x['delivered'],0,count):null,
       incidents=closed?_fleetInt(x['incidents'],0,count):null,missing=closed?_fleetInt(x['not_performed'],0,count):null;
     if(closed&&(delivered!+incidents!+missing! !=count||(state=='closed_complete')!=(delivered==count)||
-       x['actual_distance_m']!=null||x['actual_duration_s']!=null))throw const FormatException('OWN_FLEET_DAY');
+       x['actual_distance_m']!=null||x['actual_duration_s']!=null)){throw const FormatException('OWN_FLEET_DAY');}
     final departure=_openScheduledLocalLabel(x['depart_local']),end=_openScheduledInstant(x['closed_at']);
     if((assigned&&departure==null)||(closed&&end==null))throw const FormatException('OWN_FLEET_DATE');
     return OwnFleetDayRow._(exec,pre,state,_fleetText(x['org_name'],160),_fleetInt(x['route_ordinal'],1,50),count,
@@ -89,7 +89,7 @@ class OwnFleetItinerary {
   static OwnFleetItinerary parse(Object? raw,String expected) {
     final x=_fleetMap(raw),pickup=_fleetMap(x['pickup']);
     if(_fleetUuid(x['execution_id'])!=expected||x['route_source']!='reviewed_road_estimate'||
-       x['actual_distance_m']!=null||x['actual_duration_s']!=null)throw const FormatException('OWN_FLEET_ROUTE');
+       x['actual_distance_m']!=null||x['actual_duration_s']!=null){throw const FormatException('OWN_FLEET_ROUTE');}
     final stops=<OwnFleetMapStop>[],seen=<String>{};
     for(final v in _fleetList(x['stops'],50,min:1)){
       final z=_fleetMap(v),i=_fleetInt(z['ordinal'],1,50),key=_fleetText(z['parcel_key'],80);
@@ -101,13 +101,13 @@ class OwnFleetItinerary {
     for(final v in _fleetList(x['blocks'],50,min:1)){
       final z=_fleetMap(v),items=_fleetList(z['parcel_keys'],50,min:1);
       if(_fleetInt(z['ordinal'],1,50)!=blocks.length+1||_fleetInt(z['offset'],0,49)!=offset||
-         offset+items.length>stops.length)throw const FormatException('OWN_FLEET_BLOCK');
+         offset+items.length>stops.length){throw const FormatException('OWN_FLEET_BLOCK');}
       for(final key in items){if(key!=stops[offset++].parcelKey)throw const FormatException('OWN_FLEET_BLOCK');}
       blocks.add(items.length);
     }
     final m=_fleetInt(x['planned_distance_m'],0,500000),s=_fleetInt(x['planned_duration_s'],0,360000);
     if(offset!=stops.length||stops.fold<int>(0,(n,x)=>n+x.meters)!=m||
-       stops.fold<int>(0,(n,x)=>n+x.seconds)!=s)throw const FormatException('OWN_FLEET_ROUTE');
+       stops.fold<int>(0,(n,x)=>n+x.seconds)!=s){throw const FormatException('OWN_FLEET_ROUTE');}
     return OwnFleetItinerary._(expected,_fleetText(pickup['label'],300),OwnFleetPoint.parse(pickup['point']),
       List.unmodifiable(stops),List.unmodifiable(blocks),m,s);
   }
@@ -135,7 +135,7 @@ class OwnFleetStopCard {
     final x=_fleetMap(raw),phone=_fleetText(x['phone'],16),alt=_fleetOptionalText(x['alternate_phone'],16);
     if(_fleetUuid(x['execution_id'])!=expected||_fleetInt(x['ordinal'],1,50)!=stop||
        !RegExp(r'^\+?[0-9]{8,15}$').hasMatch(phone)||(alt!=null&&!RegExp(r'^\+?[0-9]{8,15}$').hasMatch(alt))||
-       x['contents_recorded'] is! bool)throw const FormatException('OWN_FLEET_CARD');
+       x['contents_recorded'] is! bool){throw const FormatException('OWN_FLEET_CARD');}
     final recorded=x['contents_recorded']==true;
     if(recorded!=(x['products'] is List)||(!recorded&&(x['products']!=null||x['package_count']!=null||x['order_ref']!=null)))throw const FormatException('OWN_FLEET_CONTENTS');
     final products=recorded?List<OwnFleetProduct>.unmodifiable(_fleetList(x['products'],100).map(OwnFleetProduct.parse)):null;
@@ -174,7 +174,7 @@ class OwnFleetDayStatus {
     if(count!=stops.length||[delivered,incidents,missing,pending].asMap().entries.any((v)=>
       v.value!=stops.where((s)=>s.status==['delivered','incident','not_performed','pending'][v.key]).length)||
       (state.startsWith('closed_'))!=(closure!=null)||(closure!=null&&pending!=0)||
-      (state=='closed_complete')!=(closure!=null&&delivered==count))throw const FormatException('OWN_FLEET_DAY');
+      (state=='closed_complete')!=(closure!=null&&delivered==count)){throw const FormatException('OWN_FLEET_DAY');}
     return OwnFleetDayStatus._(expected,state,closure,delivered,incidents,missing,pending,List.unmodifiable(stops));
   }
 }
@@ -264,7 +264,7 @@ class OwnFleetApi {
       (disposition=='incident'&&!const {'client_absent','client_refused','address_wrong','vehicle_issue','other'}.contains(reason))||
       (disposition=='not_performed'&&reason!='not_performed')||
       ((reason=='other'||disposition=='not_performed'||corrects!=null)&&(n==null||n.isEmpty))||
-      (n!=null&&n.length>250)||(corrects!=null&&!_openScheduledUuid(corrects)))throw StateError('OWN_FLEET_OUTCOME');
+      (n!=null&&n.length>250)||(corrects!=null&&!_openScheduledUuid(corrects))){throw StateError('OWN_FLEET_OUTCOME');}
     final key=ownFleetRequestKey(a,'outcome',[id,stop,disposition,reason,n,corrects]);
     final event=_fleetUuid(await _call(a,'tuktuk_fleet_record_outcome_v1',{'p_execution':id,'p_stop':stop,'p_key':key,'p_disposition':disposition,'p_reason':reason,'p_note':n==null||n.isEmpty?null:n,'p_receipt':null,'p_corrects':corrects,'p_confirmed':true}));
     final status=await _read(a,id);
