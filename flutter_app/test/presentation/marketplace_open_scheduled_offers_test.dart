@@ -5,6 +5,7 @@ import 'package:control_tuk_tuk/main.dart';
 import 'package:control_tuk_tuk/services/push_notification_service.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart'
     show User, Supabase, SupabaseClient, PostgrestException, AuthClientOptions, FlutterAuthClientOptions, EmptyLocalStorage;
@@ -222,6 +223,14 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
     if (!marketplaceOpenScheduledOffersBuildEnabled) return;
+    if (!kIsWeb) {
+      // Supabase initializes its preferences adapter even with EmptyLocalStorage.
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(const MethodChannel('plugins.flutter.io/shared_preferences'), (call) async {
+        if (call.method == 'getAll') return <String, Object>{};
+        return true;
+      });
+    }
     await initializeDateFormatting('es');
     // Core Work also reads the community and optional visual configuration
     // through Supabase.instance. A synthetic authenticated store alone does
@@ -242,12 +251,17 @@ void main() {
   tearDownAll(() async {
     if (marketplaceOpenScheduledOffersBuildEnabled) {
       await Supabase.instance.dispose();
+      if (!kIsWeb) {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(const MethodChannel('plugins.flutter.io/shared_preferences'), null);
+      }
     }
   });
 
-  test('la compilación sin Web y define nunca expone reservas abiertas', () {
+  test('capacidad de compilación requiere definir Web o Android explícitamente', () {
     expect(marketplaceOpenScheduledOffersBuildEnabled,
-      kIsWeb && const bool.fromEnvironment('TUKTUK_OPEN_SCHEDULED_OFFERS_ENABLED'));
+      const bool.fromEnvironment('TUKTUK_OPEN_SCHEDULED_OFFERS_ENABLED') &&
+        (kIsWeb || const bool.fromEnvironment('TUKTUK_OPEN_SCHEDULED_ANDROID_CAPABLE')));
   });
 
   test('actual platform opts into v2 only in WebApp; native filters tiers', () async {
