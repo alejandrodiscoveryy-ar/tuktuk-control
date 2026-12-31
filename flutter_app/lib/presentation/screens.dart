@@ -1016,7 +1016,10 @@ class _AppShellState extends State<AppShell> {
           ),
           MarketplaceRecordsScreen(store: store),
           if (localOnly)
-            _AgencyAccessUnavailable(store: store)
+            ownFleetDriverBuildEnabled
+                ? OwnFleetWorkEntry(store: store, visible: index == 2,
+                    fallback: _AgencyAccessUnavailable(store: store))
+                : _AgencyAccessUnavailable(store: store)
           else
             MarketplaceJobsScreen(
               store: store,
