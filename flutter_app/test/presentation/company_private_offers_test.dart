@@ -177,7 +177,8 @@ void main(){
     expect(find.byKey(const ValueKey('own-fleet-locate')),findsOneWidget);
     final proof=find.byKey(const ValueKey('own-fleet-preview-proof'));
     if(proof.evaluate().isEmpty)await tester.scrollUntilVisible(proof,220);
-    await Scrollable.ensureVisible(tester.element(proof),alignment:.5);
+    await Scrollable.ensureVisible(tester.element(proof),alignment:.5,duration:Duration.zero);
+    await tester.pumpAndSettle();expect(proof.hitTestable(),findsOneWidget);
     await tester.tap(proof);await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last,'Receptor de prueba');
     await tester.testTextInput.receiveAction(TextInputAction.done);
