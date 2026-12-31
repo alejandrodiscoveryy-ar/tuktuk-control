@@ -826,8 +826,8 @@ class MarketplaceJob {
   /// retain itinerary, billing, and customer metadata from the last full read
   /// when a network refresh is delayed or incomplete.
   MarketplaceJob withConfirmedServiceStart(MarketplaceJob confirmed) {
-    if (status != 'pickup' || confirmed.id != id ||
-        confirmed.status != 'in_progress') {
+    if (!const {'accepted', 'en_route', 'pickup'}.contains(status) ||
+        confirmed.id != id || confirmed.status != 'in_progress') {
       throw StateError('START_SERVICE_NOT_CONFIRMED');
     }
     return MarketplaceJob(

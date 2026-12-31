@@ -213,8 +213,8 @@ IconData _marketplaceJobStatusIcon(String status) {
 String _marketplaceJobStatusMessage(String status) {
   return switch (status) {
     'accepted' => 'Servicio aceptado · prepárate para salir',
-    'en_route' => 'Vas camino al punto de recogida',
-    'pickup' => 'Aviso enviado al cliente · confirma la recogida para iniciar',
+    'en_route' => 'Vas camino a recoger · toca el claxon al completar la recogida',
+    'pickup' => 'Aviso enviado · toca el claxon al completar la recogida',
     'in_progress' => 'Servicio en curso hacia el destino',
     'completed' => 'Servicio finalizado · pendiente de liquidación',
     'settled' => 'Servicio completado y liquidado',
@@ -257,7 +257,7 @@ String? _marketplaceJobActionLabel(String? action) {
   return switch (action) {
     'start_en_route' => 'Tocar claxon',
     'mark_pickup' => 'Tocar claxon',
-    'start_service' => 'Iniciar servicio',
+    'start_service' => 'Tocar claxon',
     'complete_service' => 'Completar servicio',
     _ => null,
   };
@@ -266,23 +266,22 @@ String? _marketplaceJobActionLabel(String? action) {
 bool _marketplaceJobCanFinish(MarketplaceJob job) =>
     job.status == 'in_progress';
 
-bool _marketplaceJobCanStartService(MarketplaceJob job) =>
-    job.status == 'pickup';
+// GPS arrival is not boarding. A driver can still confirm pickup manually
+// after the automatic GPS notice. The manual claxon RPC commits the start.
+bool _marketplaceJobCanClaxon(MarketplaceJob job) =>
+    job.status == 'pickup' ||
+    (job.status == 'accepted' && job.nextAction == 'start_en_route') ||
+    (job.status == 'en_route' && job.nextAction == 'mark_pickup');
 
 String? _marketplaceJobPrimaryAction(MarketplaceJob job) {
   if (_marketplaceJobCanFinish(job)) return 'finish_service';
-  if (_marketplaceJobCanStartService(job)) return 'start_service';
-  if ((job.status == 'accepted' && job.nextAction == 'start_en_route') ||
-      (job.status == 'en_route' && job.nextAction == 'mark_pickup')) {
-    return 'mark_pickup';
-  }
+  if (_marketplaceJobCanClaxon(job)) return 'mark_pickup';
   return null;
 }
 
 String? _marketplaceJobPrimaryLabel(MarketplaceJob job) =>
     switch (_marketplaceJobPrimaryAction(job)) {
       'finish_service' => 'Finalizar carrera',
-      'start_service' => 'Iniciar servicio',
       'mark_pickup' => 'Tocar claxon',
       _ => null,
     };
@@ -2931,7 +2930,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
   Future<void> _advanceJob(MarketplaceJob job) async {
     final action = _marketplaceJobPrimaryAction(job);
     final finishing = action == 'finish_service';
-    final starting = action == 'start_service';
+    final manualClaxon = action == 'mark_pickup';
     final requestUserId = widget.store.user?.id;
     if (requestUserId == null || action == null || _busyJobId != null ||
         _autoEnRouteInFlight.contains(job.id)) {
@@ -2939,54 +2938,14 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     }
 
     setState(() => _busyJobId = job.id);
-
     final keyName = '${job.id}:$action';
     final key = _operationKey(job.id, action);
     try {
-      if (starting) {
-        final confirmed = await showDialog<bool>(
-          context: context,
-          builder: (dialogContext) => AlertDialog(
-            title: const Text('¿Iniciar servicio?'),
-            content: Text(job.serviceCode == 'passenger'
-                ? 'Confirma que el cliente ya está a bordo. El recorrido hacia el destino comenzará ahora.'
-                : 'Confirma que la recogida ya está completada para iniciar el recorrido hacia el destino.'),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext, false),
-                child: const Text('Cancelar'),
-              ),
-              FilledButton(
-                key: const ValueKey('confirm-start-service'),
-                onPressed: () => Navigator.pop(dialogContext, true),
-                child: const Text('Confirmar inicio'),
-              ),
-            ],
-          ),
-        );
-        if (confirmed != true || !mounted ||
-            widget.store.user?.id != requestUserId) {
-          return;
-        }
-        // The driver may have reopened/refreshed this ride on another device
-        // while deciding. Never start another ride or a terminal state.
-        final pending = _scopeRequests['active'];
-        if (pending != null) await pending;
-        if (!mounted || widget.store.user?.id != requestUserId) return;
-        final stillPickup = _active.any((latest) =>
-            latest.id == job.id && _marketplaceJobCanStartService(latest));
-        if (!stillPickup) {
-          toast(context, 'El estado de la carrera cambió. Revisa el servicio.');
-          return;
-        }
-      }
       if (finishing) {
         await _showCustomerRatingSurvey(job.id, forFinishing: true);
         _ratingsLoaded = false;
         if (mounted && widget.store.user?.id == requestUserId) {
           await _refreshAfterJobMutation();
-          // Si se ha cerrado desde una pantalla anterior, vuelve al mapa.
-          // Si el backend mantiene la carrera activa, no ocultar el servicio.
           if (mounted && _active.isEmpty && _workPanelIndex == 0) {
             setState(() => _workPanelIndex = -1);
           }
@@ -2994,94 +2953,63 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
         }
         return;
       }
-      if (job.status == 'accepted') {
-        final startKeyName = '${job.id}:start_en_route';
-        await _service.advance(job.id, 'start_en_route',
-            _operationKey(job.id, 'start_en_route'));
-        _operationKeys.remove(startKeyName);
-      }
-      final advance = _service.advance(job.id, action, key);
-      final advanced = await (starting
-          ? advance.timeout(const Duration(seconds: 15))
-          : advance);
+      if (!manualClaxon) return;
+      // A single manual tap explicitly confirms pickup. Do not call a
+      // separate client start action: the server atomically promotes this
+      // manual claxon to in_progress, including the GPS-arrived pickup case.
+      final pending = _scopeRequests['active'];
+      if (pending != null) await pending;
       if (!mounted || widget.store.user?.id != requestUserId) return;
-      if (starting) {
-        if (advanced.id != job.id || advanced.status != 'in_progress') {
-          throw StateError('START_SERVICE_NOT_CONFIRMED');
-        }
-        await _refreshStartedService(requestUserId);
-        if (!mounted || widget.store.user?.id != requestUserId) return;
-        // If the fresh read failed or still returned the old pickup state,
-        // the successful server mutation itself is authoritative for this
-        // same active ride. Never resurrect a ride no longer in the list.
-        if (_active.any((latest) =>
-            latest.id == job.id && latest.status == 'pickup')) {
-          setState(() => _active = _active.map((latest) =>
-              latest.id == job.id
-                  ? latest.withConfirmedServiceStart(advanced)
-                  : latest).toList());
-        }
-        _operationKeys.remove(keyName);
-        if (_active.any((latest) =>
-            latest.id == job.id && latest.status == 'in_progress')) {
-          toast(context, 'Servicio iniciado. Continúa hacia el destino.');
-        }
+      if (!_active.any((latest) =>
+          latest.id == job.id && _marketplaceJobCanClaxon(latest))) {
+        toast(context, 'El estado de la carrera cambió. Revisa el servicio.');
         return;
       }
-      _operationKeys.remove(keyName);
-      await _refreshAfterJobMutation();
-      if (mounted && action == 'mark_pickup') {
-        toast(context, 'Llegada confirmada: el cliente recibirá el aviso.');
-      }
-    } catch (error) {
+      final advanced = await _service.advance(job.id, action, key)
+          .timeout(const Duration(seconds: 15));
       if (!mounted || widget.store.user?.id != requestUserId) return;
-
-      if (starting) {
-        // A timeout can occur after the server commits. Do not send a new
-        // key, start automatically, or open rating from an uncertain state.
+      if (advanced.id != job.id || advanced.status != 'in_progress') {
+        throw StateError('MANUAL_PICKUP_NOT_CONFIRMED');
+      }
+      await _refreshStartedService(requestUserId);
+      if (!mounted || widget.store.user?.id != requestUserId) return;
+      // A delayed or failed read must not lose itinerary/customer/billing
+      // information. The successful mutation is authoritative only for this
+      // same still-active ride; never resurrect a terminal/absent ride.
+      if (_active.any((latest) =>
+          latest.id == job.id && _marketplaceJobCanClaxon(latest))) {
+        setState(() => _active = _active.map((latest) =>
+            latest.id == job.id
+                ? latest.withConfirmedServiceStart(advanced)
+                : latest).toList());
+      }
+      _operationKeys.remove(keyName);
+      if (_active.any((latest) =>
+          latest.id == job.id && latest.status == 'in_progress')) {
+        toast(context, 'Recogida confirmada. Servicio en curso hacia el destino.');
+      }
+    } catch (_) {
+      if (!mounted || widget.store.user?.id != requestUserId) return;
+      if (manualClaxon) {
+        // A lost response may still have committed. A GPS-only pickup is
+        // NOT confirmation; keep the claxon and the original operation key.
         await _refreshStartedService(requestUserId);
         if (!mounted || widget.store.user?.id != requestUserId) return;
         if (_active.any((latest) =>
             latest.id == job.id && latest.status == 'in_progress')) {
           _operationKeys.remove(keyName);
-          toast(context, 'El inicio del servicio está confirmado.');
+          toast(context, 'La recogida y el inicio del servicio están confirmados.');
         } else {
-          toast(context, 'No pudimos confirmar el inicio. Actualiza y vuelve a intentarlo.');
+          toast(context, 'No pudimos confirmar la recogida. Actualiza y vuelve a tocar el claxon.');
         }
         return;
       }
       if (finishing) {
-        toast(
-          context,
-          'No pudimos confirmar el cierre. '
-          'Actualiza los trabajos para comprobar su estado '
-          'antes de volver a intentarlo.',
-        );
+        toast(context, 'No pudimos confirmar el cierre. Actualiza los trabajos para comprobar su estado antes de volver a intentarlo.');
         await _refreshAfterJobMutation();
-      } else {
-        if (action == 'mark_pickup') {
-          try {
-            await _refreshAfterJobMutation();
-            if (!mounted) return;
-            if (_active.any((latest) =>
-              latest.id == job.id &&
-              (latest.status == 'pickup' ||
-               latest.status == 'in_progress'))) {
-              toast(context, 'La llegada ya estaba confirmada por GPS.');
-              return;
-            }
-          } catch (_) {}
-        }
-        toast(
-          context,
-          'No se pudo actualizar el trabajo. '
-          'Actualiza la sección y vuelve a intentarlo.',
-        );
       }
     } finally {
-      if (mounted) {
-        setState(() => _busyJobId = null);
-      }
+      if (mounted) setState(() => _busyJobId = null);
     }
   }
 
@@ -5048,7 +4976,6 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     final primaryAction = active == null ? null : _marketplaceJobPrimaryAction(active);
     final canFinish = primaryAction == 'finish_service';
     final canNotify = primaryAction == 'mark_pickup';
-    final canStartService = primaryAction == 'start_service';
     final manualFinishAction = _manualFinishAction(active);
     final canCancel = active != null && _marketplaceJobCanDriverCancel(active);
     final busy = active != null &&
@@ -5396,7 +5323,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
                                   ),
                                 ),
                               ),
-                              if (canFinish || canNotify || canStartService) ...[
+                              if (canFinish || canNotify) ...[
                                 SizedBox(
                                   width: double.infinity,
                                   height: 48,
@@ -5416,9 +5343,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
                                         : Icon(
                                             canFinish
                                                 ? Icons.check_circle_outline_rounded
-                                                : canStartService
-                                                    ? Icons.route_rounded
-                                                    : Icons.volume_up_rounded,
+                                                : Icons.volume_up_rounded,
                                           ),
                                     label: Text(
                                       _marketplaceJobPrimaryLabel(active)!,
@@ -5454,7 +5379,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
                                   ),
                                 ),
                               ),
-                              if (!canFinish && !canNotify && !canStartService && !canCancel)
+                              if (!canFinish && !canNotify && !canCancel)
                                 TextButton(
                                   onPressed: () => _openWorkPanel(0),
                                   child: const Text(
