@@ -15,6 +15,48 @@ Map<String,dynamic> row([String state='pending'])=>{
  'phone':'private','gross':300000,'support_cup_cents':300000,
 };
 void main(){
+ test('overview starts at the only warehouse and keeps all four contiguous blocks',(){
+  final all=companyDayOverview;
+  expect(all.stops.length,16);expect(all.legs.length,15);expect(all.meters,34516);expect(all.seconds,5366);
+  expect(List.generate(all.stops.length,all.markerLabel).whereType<String>().toList(),['A','B1','B2','B3','B4','F']);
+  for(var i=0,offset=0;i<4;i++){final route=companyDayMapRoutes[i];expect(all.stops[offset],route.stops.first);offset+=route.legs.length;expect(all.stops[offset],route.stops.last);}
+  final session=CompanyOwnFleetDaySession(resumeExample:true);
+  expect(session.accepted,isTrue);expect(session.activeRoute,3);expect(session.started,isFalse);expect(session.completedDeliveries,12);
+  expect(List.generate(4,session.deliveredOn),[4,4,4,0]);session.startRoute(3);expect(session.nextStop,CompanyOwnFleetDaySession.routes[3].first);
+ });
+ testWidgets('owner rehearsal starts with three completed blocks and shows estimated accumulated/remaining totals',(tester)async{
+  tester.view.physicalSize=const Size(390,844);tester.view.devicePixelRatio=1;
+  addTearDown(tester.view.resetPhysicalSize);addTearDown(tester.view.resetDevicePixelRatio);
+  await tester.pumpWidget(MaterialApp(home:CompanyOwnFleetDayPreviewScreen(current:()=>true,mapLoader:()=>Future.error(StateError('FIXTURE_MAP_OFFLINE')))));
+  await tester.pumpAndSettle();
+  expect(find.text('12/15'),findsOneWidget);
+  expect(find.text('Completado (estim.): 27,7 km · 71 min'),findsOneWidget);
+  expect(find.text('Pendiente (estim.): 6,8 km · 19 min'),findsOneWidget);
+  expect(find.text('Jornada aceptada · Ruta 4 de 4'),findsOneWidget);
+  expect(find.byKey(const ValueKey('own-fleet-preview-start')),findsOneWidget);
+  expect(find.byKey(const ValueKey('own-fleet-preview-accept')),findsNothing);
+  final all=find.byKey(const ValueKey('own-fleet-map-all'));
+  await tester.scrollUntilVisible(all,200);expect(all,findsOneWidget);
+  expect(tester.widget<ChoiceChip>(all).selected,isTrue);
+  expect(tester.takeException(),isNull);
+ });
+
+ test('all fifteen delivery markers fit clear of the map toolbar at phone widths',(){
+  for(final width in [280.0,320.0,390.0,480.0]){
+   final size=Size(width,225);
+   for(final route in companyDayMapRoutes){
+    final markers=companyPreviewInitialMapMarkers(route,size);
+    expect(markers.length,route.stops.length);
+    for(final point in markers){
+     expect(point.dx,greaterThanOrEqualTo(18));
+     expect(point.dx,lessThanOrEqualTo(width-70));
+     expect(point.dy,greaterThanOrEqualTo(18));
+     expect(point.dy,lessThanOrEqualTo(size.height-18));
+    }
+   }
+  }
+ });
+
  testWidgets('interactive street map renders a named local graph and preserves route controls',(tester)async{
   final semantics=tester.ensureSemantics();try{
   final bytes=<int>[72,82,71,49];
@@ -67,7 +109,7 @@ void main(){
   await tester.scrollUntilVisible(route4,220);
   await tester.tap(route4);await tester.pumpAndSettle();
   expect(find.text('6,8 km · 19 min de conducción estimada'),findsOneWidget);
-  expect(find.text('Salida: Tuinicú y Guáimaro'),findsOneWidget);
+  expect(find.text('Desde parada anterior: Tuinicú y Guáimaro'),findsOneWidget);
   expect(find.text('Mapa de referencia'),findsOneWidget);
   expect(find.textContaining('OpenStreetMap contributors'),findsOneWidget);
   expect(find.textContaining('Sin tráfico ni GPS en vivo'),findsOneWidget);
@@ -102,7 +144,7 @@ void main(){
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   var allowed = true;
-  await tester.pumpWidget(MaterialApp(home:CompanyOwnFleetDayPreviewScreen(current:()=>allowed,mapLoader:()=>Future.error(StateError('FIXTURE_MAP_OFFLINE')))));
+  await tester.pumpWidget(MaterialApp(home:CompanyOwnFleetDayPreviewScreen(current:()=>allowed,resumeExample:false,mapLoader:()=>Future.error(StateError('FIXTURE_MAP_OFFLINE')))));
   await tester.pumpAndSettle();
   expect(find.text('Paquetería'),findsOneWidget);
   expect(find.text('Mipyme'),findsOneWidget);
@@ -163,7 +205,7 @@ void main(){
   allowed=false;
   await tap('own-fleet-preview-accept');
   expect(find.byKey(const ValueKey('own-fleet-preview-start')),findsNothing);
-  await tester.pumpWidget(MaterialApp(home:CompanyOwnFleetDayPreviewScreen(current:()=>allowed,mapLoader:()=>Future.error(StateError('FIXTURE_MAP_OFFLINE')))));
+  await tester.pumpWidget(MaterialApp(home:CompanyOwnFleetDayPreviewScreen(current:()=>allowed,resumeExample:false,mapLoader:()=>Future.error(StateError('FIXTURE_MAP_OFFLINE')))));
   await tester.pumpAndSettle();
   expect(find.text('El acceso ya no está disponible.'),findsOneWidget);
  });

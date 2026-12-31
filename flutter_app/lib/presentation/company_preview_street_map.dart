@@ -7,7 +7,10 @@ class _CompanyMapFrame {
     final y0=pts.map((p)=>p[1]).reduce((a,b)=>a<b?a:b),y1=pts.map((p)=>p[1]).reduce((a,b)=>a>b?a:b);
     cx=(x0+x1)/2;cy=(y0+y1)/2;
     final dx=max(450.0,(x1-x0)*.92),dy=max(450.0,(y1-y0).toDouble());
-    baseScale=min(max(1,size.width-48)/dx,max(1,size.height-48)/dy);
+    // The right-side toolbar must never cover a marker at the initial fit.
+    final toolbarSpace=size.width>=140?52.0:0.0;
+    mapCenterX=(size.width-toolbarSpace)/2;
+    baseScale=min(max(1,size.width-toolbarSpace-48)/dx,max(1,size.height-48)/dy);
     scale=baseScale*zoom;
   }
   final Size size;
@@ -15,13 +18,20 @@ class _CompanyMapFrame {
   final List<int>? position;
   final double zoom;
   final Offset pan;
-  late final double cx,cy,baseScale,scale;
-  Offset pos(List<int> p)=>Offset(size.width/2+pan.dx+(p[0]-cx)*.92*scale,size.height/2+pan.dy-(p[1]-cy)*scale);
-  double get west=>cx+(-size.width/2-pan.dx)/(.92*scale);
-  double get east=>cx+(size.width/2-pan.dx)/(.92*scale);
+  late final double cx,cy,baseScale,scale,mapCenterX;
+  Offset pos(List<int> p)=>Offset(mapCenterX+pan.dx+(p[0]-cx)*.92*scale,size.height/2+pan.dy-(p[1]-cy)*scale);
+  double get west=>cx+(-mapCenterX-pan.dx)/(.92*scale);
+  double get east=>cx+(size.width-mapCenterX-pan.dx)/(.92*scale);
   double get south=>cy+(-size.height/2+pan.dy)/scale;
   double get north=>cy+(size.height/2+pan.dy)/scale;
   double get widthMeters=>(east-west)*.102;
+}
+
+/// Initial marker positions for phone-size fit regression; not used for routes.
+@visibleForTesting
+List<Offset> companyPreviewInitialMapMarkers(CompanyDayMapRoute route,Size size,{List<int>? position}){
+ final f=_CompanyMapFrame(size,route,position,1,Offset.zero);
+ return [...route.stops,if(position!=null)position].map(f.pos).toList(growable:false);
 }
 
 class _CompanyStreetPainter extends CustomPainter {
@@ -102,11 +112,12 @@ class _CompanyStreetPainter extends CustomPainter {
       canvas.drawPath(p,Paint()..color=color..strokeWidth=4.2..style=PaintingStyle.stroke..strokeCap=StrokeCap.round..strokeJoin=StrokeJoin.round);
     }
     for(var i=0;i<route.stops.length;i++){
+      final label=route.markerLabel(i);if(label==null)continue;
       final p=f.pos(route.stops[i]);if(!viewport.inflate(14).contains(p))continue;
       final color=i>0&&i<=completed?const Color(0xff32cc85):i==((activeLeg??-2)+1)?Colors.orangeAccent:const Color(0xff438dff);
       canvas.drawCircle(p,12,Paint()..color=Colors.white);
       canvas.drawCircle(p,10,Paint()..color=color);
-      final tp=TextPainter(text:TextSpan(text:i==0?'S':'$i',style:const TextStyle(color:Colors.black,fontSize:10,fontWeight:FontWeight.w800)),textDirection:ui.TextDirection.ltr)..layout();
+      final tp=TextPainter(text:TextSpan(text:label,style:const TextStyle(color:Colors.black,fontSize:10,fontWeight:FontWeight.w800)),textDirection:ui.TextDirection.ltr)..layout();
       tp.paint(canvas,Offset(p.dx-tp.width/2,p.dy-tp.height/2));tp.dispose();
     }
     if(position!=null){final p=f.pos(position!);canvas.drawCircle(p,10,Paint()..color=Colors.white);canvas.drawCircle(p,8,Paint()..color=Colors.blueAccent);}

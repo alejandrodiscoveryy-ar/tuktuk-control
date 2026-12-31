@@ -4,6 +4,9 @@ part of '../main.dart';
 /// identity, private coordinates, actual vehicle ID, transport offer, wallet or I/O.
 /// Public zone labels and the work-day grouping are the demonstration data.
 class CompanyOwnFleetDaySession {
+  CompanyOwnFleetDaySession({bool resumeExample=false}) {
+    if(resumeExample){_accepted=true;_activeRoute=3;for(var i=0;i<3;i++){_delivered[i]=routes[i].length;}}
+  }
   static const routeNames = <String>[
     'Vedado y Centro Habana',
     'Cerro, Habana Vieja y Diez de Octubre',
@@ -62,11 +65,17 @@ class CompanyDayMapLeg {
   final List<List<int>> geometry;
 }
 class CompanyDayMapRoute {
-  const CompanyDayMapRoute(this.origin,this.meters,this.seconds,this.stops,this.legs,this.contextRoads);
+  const CompanyDayMapRoute(this.origin,this.meters,this.seconds,this.stops,this.legs,this.contextRoads,{this.markerLabels});
   final String origin;
   final int meters,seconds;
   final List<List<int>> stops,contextRoads;
   final List<CompanyDayMapLeg> legs;
+  final List<String?>? markerLabels;
+  String? markerLabel(int i){
+    if(markerLabels!=null)return markerLabels![i];
+    if(i>0)return '$i';
+    return origin==companyDayMapRoutes.first.origin?'A':origin=='Mi ubicación'?'U':'P';
+  }
 }
 // Public crossings and bounded context from the ODbL OpenStreetMap road
 // snapshot 2026-12-29, generated with HavanaRoadGraph (no customer addresses).
@@ -110,6 +119,22 @@ const companyDayMapRoutes=<CompanyDayMapRoute>[
     ],
     [[-82378766,23059727,-82378746,23059752],[-82379912,23057327,-82379946,23057345],[-82384772,23078894,-82384801,23078868],[-82378443,23061199,-82378402,23061204],[-82391261,23071919,-82391237,23071888],[-82383355,23079503,-82383318,23079521],[-82384222,23079044,-82384229,23079082],[-82376739,23053749,-82376709,23053777],[-82391237,23071888,-82391197,23071868],[-82380015,23057400,-82380050,23057428],[-82377670,23077525,-82377624,23077532],[-82391026,23071856,-82391051,23071893],[-82391259,23071964,-82391261,23071919],[-82380513,23056855,-82380547,23056889],[-82391140,23071880,-82391088,23071875],[-82378604,23062223,-82378552,23062230],[-82378761,23063224,-82378707,23063231],[-82377636,23077058,-82377582,23077067],[-82384181,23079010,-82384222,23079044],[-82377726,23077516,-82377670,23077525],[-82391197,23071868,-82391140,23071880],[-82377544,23076865,-82377501,23076904],[-82377591,23076828,-82377544,23076865],[-82378918,23064350,-82378925,23064409],[-82376739,23053749,-82376794,23053717],[-82391088,23071875,-82391026,23071856],[-82386989,23076799,-82387030,23076752],[-82376936,23053714,-82377003,23053733],[-82376866,23053710,-82376936,23053714],[-82383386,23079443,-82383355,23079503],[-82376794,23053717,-82376866,23053710],[-82376874,23053621,-82376739,23053749],[-82377003,23053733,-82376874,23053621],[-82383866,23079533,-82383810,23079587],[-82384229,23079082,-82384231,23079159],[-82391140,23071880,-82391078,23071937],[-82391208,23072026,-82391259,23071964],[-82379424,23058942,-82379372,23059005],[-82377528,23076785,-82377544,23076865],[-82384125,23079528,-82384188,23079468],[-82380015,23057400,-82379946,23057345],[-82378573,23070168,-82378482,23070185],[-82378008,23054604,-82377940,23054545],[-82391051,23071893,-82391078,23071937],[-82379287,23055749,-82379360,23055816],[-82377564,23076970,-82377582,23077067],[-82377751,23077940,-82377772,23078041],[-82378002,23065514,-82377889,23065526],[-82377544,23076865,-82377564,23076970],[-82378690,23070152,-82378573,23070168],[-82378880,23063209,-82378761,23063224],[-82378907,23064238,-82378918,23064350],[-82378727,23062208,-82378604,23062223],[-82380425,23056772,-82380513,23056855],[-82384681,23078977,-82384772,23078894],[-82378571,23061182,-82378443,23061199],[-82378412,23060149,-82378277,23060162],[-82384360,23078989,-82384181,23079010],[-82379233,23075212,-82379252,23075338],[-82379606,23078538,-82379562,23078660],[-82380547,23056889,-82380652,23056977],[-82386093,23077956,-82385979,23077859],[-82384573,23079081,-82384681,23078977],[-82380169,23057533,-82380260,23057659],[-82380050,23057428,-82380169,23057533],[-82380303,23057043,-82380170,23057136],[-82380024,23078602,-82379852,23078624],[-82384801,23078868,-82384926,23078755],[-82384455,23079201,-82384573,23079081],[-82379840,23057264,-82379912,23057327],[-82385373,23078372,-82385510,23078268],[-82383986,23079411,-82383866,23079533],[-82380201,23078578,-82380024,23078602],[-82385101,23078597,-82385234,23078486],[-82378713,23071754,-82378739,23071920],[-82385234,23078486,-82385373,23078372],[-82384414,23078970,-82384231,23079159],[-82378746,23059752,-82378624,23059896],[-82383119,23080605,-82382961,23080483],[-82374241,23055455,-82374331,23055626],[-82377854,23078440,-82377892,23078629],[-82377786,23054409,-82377940,23054545],[-82375814,23054618,-82375660,23054762],[-82377670,23077525,-82377708,23077724],[-82387420,23076307,-82387559,23076149],[-82377892,23078629,-82377938,23078840],[-82386841,23076966,-82386989,23076799],[-82379051,23065375,-82379084,23065590],[-82377708,23077724,-82377751,23077940],[-82374860,23055893,-82374667,23056024],[-82384926,23078755,-82385101,23078597],[-82379642,23078313,-82379606,23078538],[-82383342,23080526,-82383142,23080754],[-82375997,23054447,-82375814,23054618],[-82379341,23058714,-82379424,23058942],[-82380595,23057979,-82380337,23058021],[-82389024,23067832,-82388917,23067602],[-82379255,23064835,-82378984,23064859],[-82387793,23075882,-82387966,23075688],[-82375454,23054938,-82375238,23055092],[-82379088,23055574,-82379287,23055749],[-82378920,23063204,-82378880,23063209],[-82375660,23054762,-82375454,23054938],[-82389056,23074459,-82388867,23074261],[-82379852,23078624,-82379562,23078660],[-82385771,23078050,-82385979,23077859],[-82380547,23056889,-82380303,23057043],[-82378775,23062202,-82378727,23062208],[-82376709,23053777,-82376500,23053973],[-82375617,23054410,-82375814,23054618],[-82378617,23061176,-82378571,23061182],[-82387966,23075688,-82388167,23075462],[-82391026,23071856,-82390865,23071604],[-82380170,23057136,-82379946,23057345],[-82377889,23065526,-82377797,23065540],[-82380201,23056554,-82380425,23056772],[-82374558,23055365,-82374241,23055455],[-82390896,23070946,-82390592,23071074],[-82376240,23054220,-82375997,23054447],[-82374881,23055248,-82374558,23055365],[-82378624,23059896,-82378412,23060149],[-82382961,23080483,-82382731,23080728],[-82385510,23078268,-82385771,23078050],[-82384414,23078970,-82384360,23078989],[-82383348,23079109,-82383386,23079443],[-82388784,23067289,-82388917,23067602],[-82384231,23079159,-82383986,23079411],[-82387559,23076149,-82387793,23075882],[-82376500,23053973,-82376240,23054220],[-82388815,23074732,-82389056,23074459],[-82379979,23055857,-82379715,23056117],[-82380015,23057400,-82379711,23057622],[-82384188,23079468,-82384455,23079201],[-82375238,23055092,-82374881,23055248],[-82385979,23077859,-82386259,23077599],[-82384459,23078924,-82384414,23078970],[-82377786,23054409,-82377456,23054616],[-82380260,23057659,-82380337,23058021],[-82391078,23071937,-82389810,23073308],[-82384629,23078748,-82384459,23078924],[-82386093,23077956,-82386165,23078027],[-82378990,23072196,-82379139,23073202],[-82378392,23069604,-82378410,23069722],[-82383318,23079521,-82382896,23079593],[-82384645,23078732,-82384629,23078748],[-82384673,23078702,-82384645,23078732],[-82378690,23070152,-82378840,23071183],[-82388538,23075044,-82388815,23074732],[-82384425,23078902,-82384414,23078970],[-82377772,23078041,-82377854,23078440],[-82378385,23069555,-82378392,23069604],[-82384839,23078531,-82384673,23078702],[-82378089,23067586,-82378240,23068588],[-82380170,23057136,-82380521,23057411],[-82377929,23076536,-82377591,23076828],[-82378416,23069761,-82378482,23070185],[-82391259,23071964,-82391614,23071586],[-82378852,23063804,-82378907,23064238],[-82377933,23066544,-82378089,23067586],[-82375650,23056504,-82375266,23056766],[-82378410,23069722,-82378416,23069761],[-82379360,23055816,-82379715,23056117],[-82388988,23066566,-82388510,23066643],[-82381068,23078938,-82380994,23078494],[-82389056,23074459,-82389418,23074761],[-82380547,23056234,-82380201,23056554],[-82378925,23064409,-82378984,23064859],[-82378106,23054062,-82377786,23054409],[-82378240,23068588,-82378385,23069555],[-82378541,23069159,-82378608,23069614],[-82382077,23078339,-82382145,23078794],[-82380127,23078120,-82380201,23078578],[-82378727,23062208,-82378666,23061807],[-82377582,23077067,-82377670,23077525],[-82378562,23070740,-82378632,23071206],[-82383262,23078643,-82383348,23079109],[-82390080,23068888,-82389609,23069094],[-82391543,23071456,-82391140,23071880],[-82381068,23078938,-82380546,23079023],[-82378945,23071892,-82378990,23072196],[-82377938,23078840,-82378030,23079330],[-82379255,23064835,-82379257,23064873],[-82374331,23055626,-82374667,23056024],[-82385349,23078004,-82384839,23078531],[-82389810,23073308,-82388998,23074129],[-82379614,23057104,-82379840,23057264],[-82377453,23076388,-82377528,23076785],[-82378984,23064859,-82379051,23065375],[-82384791,23078496,-82384839,23078531],[-82380922,23077969,-82380994,23078494],[-82388303,23066148,-82388510,23066643],[-82389388,23068599,-82389609,23069094],[-82388167,23075462,-82388538,23075044],[-82390338,23070586,-82390592,23071074],[-82390079,23070100,-82390338,23070586],[-82378608,23069614,-82378690,23070152],[-82378840,23071183,-82378945,23071892],[-82389844,23069600,-82390079,23070100],[-82389609,23069094,-82389844,23069600],[-82378632,23071206,-82378713,23071754],[-82378188,23059610,-82378277,23060162],[-82388867,23074261,-82388237,23074922],[-82378482,23070185,-82378562,23070740],[-82379646,23078206,-82379642,23078313],[-82383142,23080754,-82382905,23080991],[-82386165,23078027,-82386237,23078085],[-82387030,23076752,-82387420,23076307],[-82388998,23074129,-82388867,23074261],[-82389476,23073966,-82389869,23073517],[-82382896,23079593,-82382279,23079702],[-82374667,23056024,-82374162,23056370],[-82375266,23056766,-82374767,23057123],[-82378761,23063224,-82378852,23063804],[-82390592,23071074,-82390865,23071604],[-82379237,23064521,-82379255,23064835],[-82379562,23078660,-82379176,23079153],[-82383456,23080360,-82383342,23080526],[-82378150,23066520,-82378240,23067123],[-82384723,23078488,-82384791,23078496],[-82388797,23074201,-82388867,23074261]]),
 ];
+/// General view of one whole workday. Every transition already follows the
+/// last point of the previous route; the warehouse appears only once.
+final CompanyDayMapRoute companyDayOverview=_companyDayOverview();
+CompanyDayMapRoute _companyDayOverview(){
+  final stops=<List<int>>[companyDayMapRoutes.first.stops.first],legs=<CompanyDayMapLeg>[],roads=<List<int>>[];
+  final markers=<String?>['A'];
+  var meters=0,seconds=0;
+  for(var ri=0;ri<companyDayMapRoutes.length;ri++){
+    final r=companyDayMapRoutes[ri];meters+=r.meters;seconds+=r.seconds;roads.addAll(r.contextRoads);
+    for(var i=0;i<r.legs.length;i++){
+      stops.add(r.stops[i+1]);legs.add(r.legs[i]);
+      markers.add(i==0?'B${ri+1}':ri==companyDayMapRoutes.length-1&&i==r.legs.length-1?'F':null);
+    }
+  }
+  return CompanyDayMapRoute(companyDayMapRoutes.first.origin,meters,seconds,stops,legs,roads,markerLabels:markers);
+}
 String _companyDayKm(int m)=>"${(m/1000).toStringAsFixed(1).replaceAll('.',',')} km";
 String _companyDayMinutes(int seconds)=>'${(seconds/60).round()} min';
 class _CompanyDayMapPainter extends CustomPainter {
@@ -141,10 +166,11 @@ class _CompanyDayMapPainter extends CustomPainter {
       canvas.drawPath(path,Paint()..color=(i<completed?doneColor:i==activeLeg?Colors.orangeAccent:routeColor)..strokeWidth=3.3..style=PaintingStyle.stroke..strokeCap=StrokeCap.round..strokeJoin=StrokeJoin.round);
     }
     for(var i=0;i<route.stops.length;i++){
+      final label=route.markerLabel(i);if(label==null)continue;
       final point=pos(route.stops[i]);
       final color=i>0&&i<=completed?doneColor:i==((activeLeg??-2)+1)?Colors.orangeAccent:routeColor;
       canvas.drawCircle(point,10,Paint()..color=color);
-      final text=TextPainter(text:TextSpan(text:i==0?'S':'$i',style:TextStyle(color:labelColor,fontSize:11,fontWeight:FontWeight.w800)),textDirection:ui.TextDirection.ltr)..layout();
+      final text=TextPainter(text:TextSpan(text:label,style:TextStyle(color:labelColor,fontSize:11,fontWeight:FontWeight.w800)),textDirection:ui.TextDirection.ltr)..layout();
       text.paint(canvas,Offset(point.dx-text.width/2,point.dy-text.height/2));
     }
     if(currentPosition!=null){
@@ -266,7 +292,8 @@ class _CompanyPreviewStopScreenState extends State<_CompanyPreviewStopScreen> {
 }
 
 class CompanyOwnFleetDayPreviewScreen extends StatefulWidget {
-  const CompanyOwnFleetDayPreviewScreen({super.key, required this.current,this.mapLoader});
+  const CompanyOwnFleetDayPreviewScreen({super.key, required this.current,this.mapLoader,this.resumeExample=true});
+  final bool resumeExample;
   final Future<CompanyPreviewMapData> Function()? mapLoader;
   final bool Function() current;
   @override
@@ -274,8 +301,9 @@ class CompanyOwnFleetDayPreviewScreen extends StatefulWidget {
 }
 
 class _CompanyOwnFleetDayPreviewScreenState extends State<CompanyOwnFleetDayPreviewScreen> {
-  var _session = CompanyOwnFleetDaySession();
-  var _mapRoute=0;
+  late CompanyOwnFleetDaySession _session;
+  var _mapRoute=-1;
+  @override void initState(){super.initState();_session=CompanyOwnFleetDaySession(resumeExample:widget.resumeExample);}
 
   void _act(VoidCallback action) {
     if (!widget.current() || !mounted) return;
@@ -308,7 +336,12 @@ class _CompanyOwnFleetDayPreviewScreenState extends State<CompanyOwnFleetDayPrev
     final allowed = widget.current();
     final active = session.activeRoute;
     final activeStop = session.complete ? null : session.deliveredOn(active);
-    final map=companyDayMapRoutes[_mapRoute];
+    final overview=_mapRoute<0;
+    final map=overview?companyDayOverview:companyDayMapRoutes[_mapRoute];
+    final completed=overview?session.completedDeliveries:session.deliveredOn(_mapRoute);
+    final activeLeg=session.started&&!session.complete?(overview?session.completedDeliveries:active==_mapRoute?activeStop:null):null;
+    final doneLegs=companyDayOverview.legs.take(session.completedDeliveries);
+    final doneMeters=doneLegs.fold(0,(int n,l)=>n+l.meters),doneSeconds=doneLegs.fold(0,(int n,l)=>n+l.seconds);
     final colors=Theme.of(context).colorScheme;
     final remainingLeg=activeStop==null||session.complete||activeStop>=companyDayMapRoutes[active].legs.length?null:companyDayMapRoutes[active].legs[activeStop];
     return Scaffold(
@@ -328,6 +361,10 @@ class _CompanyOwnFleetDayPreviewScreenState extends State<CompanyOwnFleetDayPrev
               style: const TextStyle(fontWeight: FontWeight.w700)),
             const SizedBox(height: 6),
             LinearProgressIndicator(value: session.completedDeliveries / CompanyOwnFleetDaySession.total),
+            const SizedBox(height:8),
+            Text('Completado (estim.): ${_companyDayKm(doneMeters)} · ${_companyDayMinutes(doneSeconds)}',style:TextStyle(color:Colors.green.shade500,fontWeight:FontWeight.w700)),
+            Text('Pendiente (estim.): ${_companyDayKm(companyDayOverview.meters-doneMeters)} · ${_companyDayMinutes(companyDayOverview.seconds-doneSeconds)}',style:TextStyle(color:Colors.blue.shade400,fontWeight:FontWeight.w700)),
+            const Text('Km y tiempo reales: sin registro de jornada',style:TextStyle(fontSize:12)),
             const SizedBox(height: 12),
             if (!session.accepted)
               SizedBox(width: double.infinity, child: FilledButton(
@@ -367,6 +404,7 @@ class _CompanyOwnFleetDayPreviewScreenState extends State<CompanyOwnFleetDayPrev
             const Text('Sin tráfico ni GPS en vivo · referencia',style:TextStyle(fontSize:11)),
             const SizedBox(height:8),
             Wrap(spacing:5,children:[
+              ChoiceChip(key:const ValueKey('own-fleet-map-all'),label:const Text('Jornada'),selected:overview,onSelected:(_)=>_act(()=>_mapRoute=-1)),
               for(var i=0;i<companyDayMapRoutes.length;i++)ChoiceChip(
                 key:ValueKey('own-fleet-map-route-${i+1}'),
                 avatar:Icon(i<active?Icons.check_circle:Icons.route,size:16,color:i<active?Colors.green.shade500:i==active&&session.started?Colors.orangeAccent:Colors.blueAccent),
@@ -376,12 +414,12 @@ class _CompanyOwnFleetDayPreviewScreenState extends State<CompanyOwnFleetDayPrev
             ]),
             Text('${_companyDayKm(map.meters)} · ${_companyDayMinutes(map.seconds)} de conducción estimada',
               style:const TextStyle(fontWeight:FontWeight.w700)),
-            Text('Salida: ${map.origin}'),
+            Text(overview||_mapRoute==0?'Almacén (A): ${map.origin}':'Desde parada anterior: ${map.origin}'),
             const SizedBox(height:6),
-            Semantics(label:'Trazado vial estimado de ruta ${_mapRoute+1}, ${map.legs.length} paradas',
-              child:CompanyPreviewStreetMap(route:map,completed:session.deliveredOn(_mapRoute),activeLeg:session.started&&active==_mapRoute?activeStop:null,height:225,loader:widget.mapLoader)),
+            Semantics(label:overview?'Jornada completa, almacén, cuatro bloques y última entrega':'Trazado vial estimado de ruta ${_mapRoute+1}, ${map.legs.length} paradas',
+              child:CompanyPreviewStreetMap(route:map,completed:completed,activeLeg:activeLeg,height:225,loader:widget.mapLoader)),
             const SizedBox(height:4),
-            const Text('S = salida · 1–4 = paradas. © OpenStreetMap contributors, ODbL 1.0 · diciembre 2026.',style:TextStyle(fontSize:11)),
+            Text(overview?'A = almacén · B1–B4 = bloques · F = final. © OpenStreetMap contributors.':'${_mapRoute==0?'A = almacén':'P = parada anterior'} · 1–4 = entregas. © OpenStreetMap contributors.',style:const TextStyle(fontSize:11)),
            ]))),
           for (var i = 0; i < CompanyOwnFleetDaySession.routes.length; i++)
             Card(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14),side:BorderSide(color:i<active?Colors.green.shade600:i==active&&session.started?Colors.orangeAccent:colors.outlineVariant)),child: ExpansionTile(
@@ -406,7 +444,7 @@ class _CompanyOwnFleetDayPreviewScreenState extends State<CompanyOwnFleetDayPrev
               style: TextStyle(fontWeight: FontWeight.w700),
             ))),
           TextButton(key: const ValueKey('own-fleet-preview-reset'),
-            onPressed: () => _act(() {_session=CompanyOwnFleetDaySession();_mapRoute=0;}),
+            onPressed: () => _act(() {_session=CompanyOwnFleetDaySession();_mapRoute=-1;}),
             child: const Text('Reiniciar prueba')),
       ])),
     );
