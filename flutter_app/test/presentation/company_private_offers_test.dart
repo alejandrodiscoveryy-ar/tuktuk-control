@@ -261,6 +261,29 @@ void main(){
   expect(find.text('Ruta 4 · No realizada'),findsOneWidget);expect(find.byKey(const ValueKey('own-fleet-report-incident')),findsNothing);
   expect(tester.takeException(),isNull);
  });
+
+ testWidgets('report absent customer and continue to next pending stop without incrementing delivered',(tester)async{
+  tester.view.physicalSize=const Size(390,844);tester.view.devicePixelRatio=1;
+  addTearDown(tester.view.resetPhysicalSize);addTearDown(tester.view.resetDevicePixelRatio);
+  await tester.pumpWidget(MaterialApp(home:CompanyOwnFleetDayPreviewScreen(current:()=>true,mapLoader:()=>Future.error(StateError('FIXTURE_MAP_OFFLINE')))));
+  await tester.pumpAndSettle();
+  Future<void> tapKey(String key)async{
+   final f=find.byKey(ValueKey(key));if(f.evaluate().isEmpty)await tester.scrollUntilVisible(f,200);
+   await Scrollable.ensureVisible(tester.element(f),alignment:.5);await tester.pumpAndSettle();await tester.tap(f);await tester.pumpAndSettle();
+  }
+  await tapKey('own-fleet-preview-start');await tapKey('own-fleet-preview-deliver');
+  expect(find.text('Entrega 13 de 15'),findsOneWidget);
+  await tapKey('own-fleet-report-incident');
+  expect(find.text('Cliente ausente'),findsOneWidget);
+  await tester.tap(find.byKey(const ValueKey('own-fleet-issue-confirm')));await tester.pumpAndSettle();
+  expect(find.text('Jornada aceptada · Ruta 4 de 4'),findsOneWidget);
+  expect(find.text('11/15'),findsOneWidget);
+  final next=find.text('Entrega 14 de 15');if(next.evaluate().isEmpty)await tester.scrollUntilVisible(next,150);
+  expect(next,findsOneWidget);
+  final map=find.byType(CompanyPreviewStreetMap);if(map.evaluate().isEmpty)await tester.scrollUntilVisible(map,150);
+  expect(tester.widget<CompanyPreviewStreetMap>(map).incidentLegs,{0});
+  expect(tester.takeException(),isNull);
+ });
  test('owner preview rehearses an entire local route without any service client', () async {
   final session=CompanyOwnerPreviewSession(now: now);
   final offer=(await session.load()).single;

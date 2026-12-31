@@ -45,7 +45,7 @@ class CompanyOwnFleetDaySession {
   String? _closeReason;
   DateTime? _closedAt;
   bool get accepted=>_accepted;
-  int get activeRoute=>_closed.indexOf(false)<0?routes.length:_closed.indexOf(false);
+  int get activeRoute=>_closed.contains(false)?_closed.indexOf(false):routes.length;
   bool get started=>_started;
   bool get complete=>activeRoute==routes.length;
   bool get dayClosed=>_dayClosed;
@@ -240,7 +240,7 @@ class _CompanyIssueDialogState extends State<_CompanyIssueDialog>{
   return AlertDialog(title:Text(widget.title),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
    if(widget.summary!=null)Text(widget.summary!,style:Theme.of(context).textTheme.titleMedium),
    if(widget.count>0)Text('${widget.count} entrega(s) sin realizar. No se marcarán como entregadas.'),
-   if(!widget.notPerformed)DropdownButtonFormField<CompanyDayIssueReason>(initialValue:_reason,decoration:const InputDecoration(labelText:'Motivo'),items:CompanyDayIssueReason.values.where((r)=>r!=CompanyDayIssueReason.notPerformed).map((r)=>DropdownMenuItem(value:r,child:Text(r.label))).toList(),onChanged:!safe?null:(r){if(r!=null)setState(()=>_reason=r);}),
+   if(!widget.notPerformed)DropdownButtonFormField<CompanyDayIssueReason>(initialValue:_reason,isExpanded:true,decoration:const InputDecoration(labelText:'Motivo'),items:CompanyDayIssueReason.values.where((r)=>r!=CompanyDayIssueReason.notPerformed).map((r)=>DropdownMenuItem(value:r,child:Text(r.label))).toList(),onChanged:!safe?null:(r){if(r!=null)setState(()=>_reason=r);}),
    if(widget.notPerformed)Wrap(spacing:6,children:[for(final reason in const ['Fin de jornada','Falta de tiempo','Vehículo'])ActionChip(label:Text(reason),onPressed:!safe?null:()=>setState(()=>_note.text=reason))]),
    TextField(key:const ValueKey('own-fleet-issue-note'),controller:_note,maxLength:250,maxLines:2,enabled:safe,decoration:InputDecoration(labelText:widget.notPerformed?'Motivo del cierre o no realización':'Observación',hintText:widget.notPerformed?'Ej. Fin de jornada':null),onChanged:(_)=>setState((){})),
   ])),actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Cancelar')),FilledButton(key:const ValueKey('own-fleet-issue-confirm'),onPressed:!safe||(widget.notPerformed||reason==CompanyDayIssueReason.other)&&_note.text.trim().isEmpty?null:()=>Navigator.pop(context,CompanyDayIssue(reason,_note.text.trim())),child:const Text('Confirmar'))]);
@@ -309,7 +309,7 @@ class _CompanyPreviewStopScreenState extends State<_CompanyPreviewStopScreen> wi
   }
   Future<void> _report(bool notPerformed) async {
     if(!widget.current()||!widget.canReport())return;
-    final issue=await showDialog<CompanyDayIssue>(context:context,builder:(_)=>_CompanyIssueDialog(current:()=>widget.current()&&widget.canReport(),notPerformed:notPerformed,title:notPerformed?'Marcar entrega no realizada':'Reportar incidencia'));
+    final issue=await showDialog<CompanyDayIssue>(context:context,builder:(_)=>_CompanyIssueDialog(current:()=>widget.current()&&widget.canReport(),notPerformed:notPerformed,title:notPerformed?'Marcar entrega no realizada':'Reportar incidencia',summary:widget.delivered?'La entrega dejará de contar como realizada.':null));
     if(issue!=null&&mounted&&widget.current()&&widget.canReport())Navigator.of(context).pop(issue);
   }
   Future<void> _navigate(List<int> p) async {
@@ -523,15 +523,15 @@ class _CompanyOwnFleetDayPreviewScreenState extends State<CompanyOwnFleetDayPrev
                   key: const ValueKey('own-fleet-preview-start'),
                   onPressed: () => _act(() {session.startRoute(active);_mapRoute=active;}), icon: const Icon(Icons.play_arrow),
                   label: const Text('Iniciar ruta de prueba')))
-              else if (session.nextStop != null) ...[
-                Text('Entrega ${CompanyOwnFleetDaySession.offset(active)+activeStop!+1} de 15'),
+              else if (activeStop != null) ...[
+                Text('Entrega ${CompanyOwnFleetDaySession.offset(active)+activeStop+1} de 15'),
                 Text(session.nextStop!, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
 
                 if(remainingLeg!=null) Text('Tramo estimado: ${_companyDayKm(remainingLeg.meters)} · ${_companyDayMinutes(remainingLeg.seconds)}'),
                 const SizedBox(height: 8),
                 SizedBox(width: double.infinity, child: FilledButton.icon(
                   key: const ValueKey('own-fleet-preview-deliver'),
-                  onPressed: () => _openStop(active, activeStop!), icon: const Icon(Icons.arrow_forward), label: const Text('Abrir entrega'))),
+                  onPressed: () => _openStop(active, activeStop), icon: const Icon(Icons.arrow_forward), label: const Text('Abrir entrega'))),
               ] else
                 SizedBox(width: double.infinity, child: FilledButton.icon(
                   key: const ValueKey('own-fleet-preview-close'),
