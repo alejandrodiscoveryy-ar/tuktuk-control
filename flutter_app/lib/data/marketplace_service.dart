@@ -822,6 +822,66 @@ class MarketplaceJob {
               lon: destinationLon!,
             );
 
+  /// Use only a successful server start response for this same active ride;
+  /// retain itinerary, billing, and customer metadata from the last full read
+  /// when a network refresh is delayed or incomplete.
+  MarketplaceJob withConfirmedServiceStart(MarketplaceJob confirmed) {
+    if (!const {'accepted', 'en_route', 'pickup'}.contains(status) ||
+        confirmed.id != id || confirmed.status != 'in_progress') {
+      throw StateError('START_SERVICE_NOT_CONFIRMED');
+    }
+    return MarketplaceJob(
+      status: confirmed.status,
+      nextAction: confirmed.nextAction,
+      updatedAt: confirmed.updatedAt ?? updatedAt,
+      id: id,
+      billingMode: billingMode,
+      finalPrice: finalPrice,
+      currency: currency,
+      ridePaymentMethod: ridePaymentMethod,
+      commercialTier: commercialTier,
+      isTest: isTest,
+      vehicleName: vehicleName,
+      vehicleRegistration: vehicleRegistration,
+      serviceCode: serviceCode,
+      originText: originText,
+      destinationText: destinationText,
+      originLat: originLat,
+      originLon: originLon,
+      destinationLat: destinationLat,
+      destinationLon: destinationLon,
+      distanceKm: distanceKm,
+      scheduledFor: scheduledFor,
+      passengerCount: passengerCount,
+      cargoWeightKg: cargoWeightKg,
+      cargoVolumeM3: cargoVolumeM3,
+      cargoLengthCm: cargoLengthCm,
+      cargoWidthCm: cargoWidthCm,
+      cargoHeightCm: cargoHeightCm,
+      requiredBodyType: requiredBodyType,
+      customerNotes: customerNotes,
+      loadHelp: loadHelp,
+      unloadHelp: unloadHelp,
+      urgent: urgent,
+      stopCount: stopCount,
+      vehicleId: vehicleId,
+      commissionAmountSnapshot: commissionAmountSnapshot,
+      trialStartedAtSnapshot: trialStartedAtSnapshot,
+      trialEndsAtSnapshot: trialEndsAtSnapshot,
+      acceptedAt: acceptedAt,
+      completedAt: completedAt,
+      cancelledAt: cancelledAt,
+      publishedAt: publishedAt,
+      expiresAt: expiresAt,
+      createdAt: createdAt,
+      incidentFromStatus: incidentFromStatus,
+      incidentOpenedAt: incidentOpenedAt,
+      incidentReason: incidentReason,
+      incidentResolution: incidentResolution,
+      incidentResolvedAt: incidentResolvedAt,
+    );
+  }
+
   factory MarketplaceJob.fromMap(Map map) => MarketplaceJob(
         id: _marketText(map['job_id'] ?? map['id']) ?? '',
         status: _marketText(map['status']) ?? 'unknown',

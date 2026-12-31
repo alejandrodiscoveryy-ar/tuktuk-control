@@ -194,10 +194,8 @@ class _AssignedJobCard extends StatelessWidget {
                 label: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 3),
                   child: Text(
-                    _marketplaceJobCanFinish(job)
-                        ? 'Finalizar carrera'
-                        : (_marketplaceJobActionLabel(job.nextAction) ??
-                            'Continuar'),
+                    _marketplaceJobPrimaryLabel(job) ??
+                        (_marketplaceJobActionLabel(job.nextAction) ?? 'Continuar'),
                     style: const TextStyle(fontWeight: FontWeight.w900),
                   ),
                 ),

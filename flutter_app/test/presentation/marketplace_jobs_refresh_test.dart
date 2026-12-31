@@ -99,6 +99,10 @@ class _JobsService extends MarketplaceService {
   bool get supportsComfortOffers => comfortSupport;
 
   int advanceCalls = 0;
+  final advanceKeys = <String>[];
+  bool failStartService = false;
+  bool loseStartResponse = false;
+  bool staleStartRead = false;
   int finishCalls = 0;
   int ratingCalls = 0;
   int privateFinishCalls = 0;
@@ -357,7 +361,25 @@ class _JobsService extends MarketplaceService {
     String idempotencyKey,
   ) async {
     advanceCalls++;
+    advanceKeys.add(idempotencyKey);
     lastAdvanceAction = action;
+    if (action == 'mark_pickup') {
+      if (failStartService) throw const SocketException('offline');
+      final current = active.firstWhere((job) => job.id == jobId);
+      final started = current.withConfirmedServiceStart(
+        MarketplaceJob.fromMap({
+          'job_id': jobId,
+          'status': 'in_progress',
+          'next_driver_action': 'complete_service',
+        }),
+      );
+      if (!staleStartRead) {
+        active = active.map((job) => job.id == jobId ? started : job).toList();
+      }
+      if (loseStartResponse) throw const SocketException('response lost');
+      // The native RPC returns public.jobs, not a complete itinerary.
+      return MarketplaceJob.fromMap({'id': jobId, 'status': 'in_progress'});
+    }
     return MarketplaceJob.fromMap({
       'job_id': jobId,
       'status': 'en_route',
@@ -939,7 +961,7 @@ void main() {
     service.active = [
       MarketplaceJob.fromMap({
         'job_id': offer.id,
-        'status': 'pickup',
+        'status': 'in_progress',
         'final_price': 100,
       }),
     ];
@@ -1204,29 +1226,118 @@ void main() {
     expect(store.incomes[offer.id], 'assigned-vehicle');
   }, skip: !const bool.fromEnvironment('TUKTUK_PRIVATE_RESERVATIONS_ENABLED'));
 
-  testWidgets('legacy pickup remains finishable without extra visual steps', (
-    tester,
-  ) async {
-    service.active = [
-      MarketplaceJob.fromMap({
-        'job_id': offer.id,
-        'status': 'pickup',
-        'next_driver_action': 'start_service',
-        'service_code': 'passenger',
-        'origin_text': 'Origen de prueba',
-        'destination_text': 'Destino de prueba',
-        'final_price': 100,
-        'currency': 'CUP',
-      }),
-    ];
+  MarketplaceJob pickupFixture({String status = 'pickup'}) => MarketplaceJob.fromMap({
+    'job_id': offer.id,
+    'status': status,
+    'next_driver_action': status == 'pickup' ? 'start_service' : 'mark_pickup',
+    'service_code': 'passenger',
+    'origin_text': 'Origen de prueba',
+    'destination_text': 'Destino de prueba',
+    'final_price': 100,
+    'currency': 'CUP',
+  });
 
+  Future<void> tapClaxon(WidgetTester tester) async {
+    await tester.ensureVisible(find.text('Tocar claxon'));
+    await tester.tap(find.text('Tocar claxon'));
+    await pumpJobs(tester);
+  }
+
+  testWidgets('one manual claxon confirms pickup and starts the destination leg before rating',
+      (tester) async {
+    service.active = [pickupFixture(status: 'en_route')];
     await open(tester);
     expect(find.byKey(const ValueKey('tuktuk-work-map-home')), findsOneWidget);
-
-    expect(find.text('Llegada confirmada'), findsOneWidget);
-    expect(find.byKey(const ValueKey('work-map-advance-job')), findsOneWidget);
-    expect(find.text('Recogida'), findsOneWidget);
+    expect(find.text('Tocar claxon'), findsOneWidget);
+    expect(find.text('Finalizar carrera'), findsNothing);
+    expect(service.advanceCalls, 0);
+    await tapClaxon(tester);
+    expect(service.advanceCalls, 1);
+    expect(service.lastAdvanceAction, 'mark_pickup');
+    expect(service.active.single.status, 'in_progress');
     expect(find.text('Finalizar carrera'), findsOneWidget);
+    expect(find.text('Tocar claxon'), findsNothing);
+    expect(find.text('Iniciar servicio'), findsNothing);
+    expect(service.ratingCalls, 0);
+    expect(store.incomes, isEmpty);
+    expect(marketplaceDriverGoingToPickup('pickup'), isTrue);
+    expect(marketplaceDriverGoingToPickup('in_progress'), isFalse);
+    await tester.ensureVisible(find.text('Finalizar carrera'));
+    await tester.tap(find.text('Finalizar carrera'));
+    await pumpJobs(tester);
+    expect(find.text('Evalúa al cliente'), findsOneWidget);
+    await tester.tap(find.byTooltip('5 estrellas'));
+    await tester.ensureVisible(find.text('Enviar evaluación'));
+    await tester.tap(find.text('Enviar evaluación'));
+    await pumpJobs(tester);
+    expect(service.advanceCalls, 1);
+    expect(service.finishCalls, 0);
+    expect(service.ratingCalls, 1);
+    expect(store.incomes[offer.id], 'assigned-vehicle');
+  });
+
+  testWidgets('automatic GPS arrival never starts without manual claxon, then one tap starts',
+      (tester) async {
+    service.active = [pickupFixture()];
+    await open(tester);
+    expect(find.text('Llegada confirmada'), findsOneWidget);
+    expect(find.text('Tocar claxon'), findsOneWidget);
+    expect(find.text('Finalizar carrera'), findsNothing);
+    expect(find.text('Iniciar servicio'), findsNothing);
+    expect(service.advanceCalls, 0);
+    await tapClaxon(tester);
+    expect(service.advanceCalls, 1);
+    expect(service.lastAdvanceAction, 'mark_pickup');
+    expect(service.active.single.status, 'in_progress');
+    expect(find.text('Finalizar carrera'), findsOneWidget);
+    expect(find.text('Tocar claxon'), findsNothing);
+    expect(service.ratingCalls, 0);
+  });
+
+  testWidgets('offline claxon retries same idempotency key, with no finish or rating',
+      (tester) async {
+    service.active = [pickupFixture()];
+    service.failStartService = true;
+    await open(tester);
+    await tapClaxon(tester);
+    expect(service.advanceCalls, 1);
+    expect(service.active.single.status, 'pickup');
+    expect(find.text('Tocar claxon'), findsOneWidget);
+    expect(find.text('Finalizar carrera'), findsNothing);
+    expect(service.ratingCalls, 0);
+    service.failStartService = false;
+    await tapClaxon(tester);
+    expect(service.advanceCalls, 2);
+    expect(service.advanceKeys.toSet(), hasLength(1));
+    expect(find.text('Finalizar carrera'), findsOneWidget);
+    expect(service.ratingCalls, 0);
+    expect(store.incomes, isEmpty);
+  });
+
+  testWidgets('lost claxon response is confirmed by readback without duplicate action',
+      (tester) async {
+    service.active = [pickupFixture()];
+    service.loseStartResponse = true;
+    await open(tester);
+    await tapClaxon(tester);
+    expect(service.advanceCalls, 1);
+    expect(service.active.single.status, 'in_progress');
+    expect(find.text('Finalizar carrera'), findsOneWidget);
+    expect(find.text('Tocar claxon'), findsNothing);
+    expect(service.ratingCalls, 0);
+  });
+
+  testWidgets('stale GPS pickup read cannot undo a confirmed manual claxon or lose itinerary',
+      (tester) async {
+    service.active = [pickupFixture()];
+    service.staleStartRead = true;
+    await open(tester);
+    await tapClaxon(tester);
+    expect(service.advanceCalls, 1);
+    expect(find.text('Finalizar carrera'), findsOneWidget);
+    expect(find.text('Tocar claxon'), findsNothing);
+    expect(find.textContaining('Destino de prueba'), findsWidgets);
+    expect(store.incomes, isEmpty);
   });
 
   testWidgets('ongoing ride finishes without intermediate steps', (
@@ -1235,8 +1346,8 @@ void main() {
     service.active = [
       MarketplaceJob.fromMap({
         'job_id': offer.id,
-        'status': 'pickup',
-        'next_driver_action': 'start_service',
+        'status': 'in_progress',
+        'next_driver_action': 'complete_service',
         'service_code': 'passenger',
         'origin_text': 'Origen de prueba',
         'destination_text': 'Destino de prueba',
@@ -1275,7 +1386,7 @@ void main() {
       service.active = [
         MarketplaceJob.fromMap({
           'job_id': offer.id,
-          'status': 'pickup',
+          'status': 'in_progress',
           'final_price': 100,
         }),
       ];
@@ -1292,7 +1403,7 @@ void main() {
       await tester.tap(find.text('Enviar evaluación'));
       await pumpJobs(tester);
       expect(store.incomes, isEmpty);
-      expect(service.active.single.status, 'pickup');
+      expect(service.active.single.status, 'in_progress');
       service.failRating = false;
       await tester.tap(find.text('Enviar evaluación'));
       await pumpJobs(tester);
