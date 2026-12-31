@@ -62,7 +62,8 @@ void main(){
   final session=ValueNotifier(true);addTearDown(session.dispose);var closed=false;
   final api=fake(current:()=>session.value,closed:()=>closed,close:()=>closed=true);
   await open(tester,api,session);
-  await tester.scrollUntilVisible(find.byKey(const ValueKey('own-fleet-close-day')),300);
+  expect(find.byKey(const ValueKey('own-fleet-close-day')).hitTestable(),findsOneWidget);
+  expect(find.byKey(const ValueKey('own-fleet-next-stop')).hitTestable(),findsOneWidget);
   await tester.tap(find.byKey(const ValueKey('own-fleet-close-day')));await tester.pumpAndSettle();
   expect(find.text('11 realizadas · 4 no realizadas · 0 incidencias'),findsOneWidget);
   await tester.tap(find.byKey(const ValueKey('own-fleet-close-confirm')));await tester.pumpAndSettle();
