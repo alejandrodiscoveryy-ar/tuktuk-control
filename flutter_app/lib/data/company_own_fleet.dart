@@ -205,8 +205,8 @@ class OwnFleetApi {
   final String? Function() _actor;
   final OwnFleetRpc _rpc;
   final OwnFleetMedia _media;
-  // Only an ephemeral request handle, not name, contact or proof bytes.
-  ({String actor,String execution,int stop,String request,String intent})? _uploaded;
+  // Only an ephemeral request handle and input digests, not name, contact or proof bytes.
+  ({String actor,String execution,int stop,String request,String intent,String signatureDigest,String photoDigest})? _uploaded;
   String _session() {
     final a=_actor();
     if(!_enabled||a==null||!_openScheduledUuid(a)){_uploaded=null;throw StateError('OWN_FLEET_SESSION');}
@@ -284,6 +284,7 @@ class OwnFleetApi {
       Uint8List signature,Uint8List photo,{required bool confirmed})async{
     final a=_session(),id=_fleetUuid(execution),stop=_fleetInt(ordinal,1,50),key=_fleetUuid(request),n=name.trim();
     if(!confirmed||n.isEmpty||n.length>120||signature.isEmpty||signature.length>1048576||photo.isEmpty||photo.length>5242880)throw StateError('OWN_FLEET_RECEIPT');
+    final signatureDigest=sha256.convert(signature).toString(),photoDigest=sha256.convert(photo).toString();
     var attempt=_uploaded;
     if(attempt==null||attempt.actor!=a||attempt.execution!=id||attempt.stop!=stop||attempt.request!=key){
       final prepared=_fleetMap((await _send(a,{'X-Entrega-Operacion':'prepare','Content-Type':'application/json'},{'execution':id,'stop':stop,'request':key})).data),intent=_fleetUuid(prepared['intent_id']);
@@ -292,7 +293,9 @@ class OwnFleetApi {
         if(x['intent_id']!=intent||x['evidence']!=kind||x['verified']!=true)throw StateError('OWN_FLEET_RECEIPT');
       }
       await upload('signature','image/png',signature);await upload('photo','image/jpeg',photo);
-      attempt=(actor:a,execution:id,stop:stop,request:key,intent:intent);_uploaded=attempt;
+      attempt=(actor:a,execution:id,stop:stop,request:key,intent:intent,signatureDigest:signatureDigest,photoDigest:photoDigest);_uploaded=attempt;
+    }else if(attempt.signatureDigest!=signatureDigest||attempt.photoDigest!=photoDigest){
+      throw StateError('OWN_FLEET_RECEIPT_CHANGED');
     }
     // A lost finalization response retries that exact already-uploaded intent.
     final result=_fleetMap((await _send(a,{'X-Entrega-Operacion':'finalize','Content-Type':'application/json'},{'execution':id,'stop':stop,'request':key,'intent':attempt.intent,'name':n,'confirmed':true})).data);
