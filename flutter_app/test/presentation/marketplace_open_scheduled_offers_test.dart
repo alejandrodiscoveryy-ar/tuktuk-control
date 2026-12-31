@@ -245,9 +245,10 @@ void main() {
     }
   });
 
-  test('la compilación sin Web y define nunca expone reservas abiertas', () {
+  test('capacidad de compilación requiere definir Web o Android explícitamente', () {
     expect(marketplaceOpenScheduledOffersBuildEnabled,
-      kIsWeb && const bool.fromEnvironment('TUKTUK_OPEN_SCHEDULED_OFFERS_ENABLED'));
+      const bool.fromEnvironment('TUKTUK_OPEN_SCHEDULED_OFFERS_ENABLED') &&
+        (kIsWeb || const bool.fromEnvironment('TUKTUK_OPEN_SCHEDULED_ANDROID_CAPABLE')));
   });
 
   test('actual platform opts into v2 only in WebApp; native filters tiers', () async {
