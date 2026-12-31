@@ -225,14 +225,19 @@ class _OwnFleetWorkScreenState extends State<OwnFleetWorkScreen> with WidgetsBin
     key:ValueKey('own-fleet-stop-${s.ordinal}'),dense:true,leading:Icon(s.ordinal==d.nextOrdinal?Icons.navigation_outlined:Icons.circle,size:17,color:_ownFleetStatusColor(s.status)),
     title:Text('Entrega ${s.ordinal}'),subtitle:Text('${_ownFleetStatusLabel(s.status)} · ${_ownFleetKm(s.meters)} · ${_ownFleetMin(s.seconds)}'),
     trailing:const Icon(Icons.chevron_right),onTap:_busy?null:()=>_stop(s.ordinal))),
-   const SizedBox(height:8),
-   SizedBox(width:double.infinity,child:FilledButton.icon(key:const ValueKey('own-fleet-close-day'),onPressed:_busy?null:_close,icon:const Icon(Icons.done_all),label:const Text('Cerrar jornada'))),
   ]);
  }
  @override Widget build(BuildContext context)=>Scaffold(
   appBar:AppBar(title:Text(_day==null?'Paquetería · Mi empresa':'Mi jornada'),
    leading:_day==null?null:IconButton(tooltip:'Mis jornadas',icon:const Icon(Icons.arrow_back),onPressed:_busy?null:()=>unawaited(_refresh())),
    actions:[IconButton(tooltip:'Actualizar',icon:const Icon(Icons.refresh),onPressed:_busy?null:()=>unawaited(_refreshCurrent()))]),
+  bottomNavigationBar:widget.current()&&_day!=null&&!_day!.closed&&_itinerary!=null?SafeArea(top:false,child:Padding(padding:const EdgeInsets.fromLTRB(12,4,12,8),child:Row(children:[
+    if(_day!.nextOrdinal!=null)...[
+      Expanded(child:FilledButton.icon(key:const ValueKey('own-fleet-next-stop'),onPressed:_busy?null:()=>_stop(_day!.nextOrdinal!),icon:const Icon(Icons.navigation_outlined),label:const Text('Siguiente'))),
+      const SizedBox(width:8),
+    ],
+    Expanded(child:OutlinedButton.icon(key:const ValueKey('own-fleet-close-day'),onPressed:_busy?null:_close,icon:const Icon(Icons.done_all),label:const Text('Cerrar jornada'))),
+  ]))):null,
   body:SafeArea(child:!widget.current()?const Center(child:Text('Acceso no disponible')):ListView(key:ValueKey(_day?.state??'days'),padding:const EdgeInsets.all(12),children:[
    if(_busy)const LinearProgressIndicator(),if(_error!=null)Text(_error!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
    if(_day==null)_listDays()else _work(_day!),
