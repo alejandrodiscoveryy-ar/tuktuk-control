@@ -1385,7 +1385,8 @@ class MarketplaceService {
     if (!marketplaceOpenScheduledOffersBuildEnabled || user == null) return false;
     try {
       final ready = await _client
-          .rpc('driver_marketplace_open_scheduled_ready')
+          .rpc(kIsWeb ? 'driver_marketplace_open_scheduled_ready'
+              : 'driver_marketplace_open_scheduled_android_ready')
           .timeout(const Duration(seconds: 8));
       return ready == true && _client.auth.currentUser?.id == user;
     } catch (_) {
@@ -1398,7 +1399,8 @@ class MarketplaceService {
     if (!marketplaceOpenScheduledOffersBuildEnabled || user == null) {
       throw StateError('Acceso a reservas disponibles no confirmado.');
     }
-    final rows = await _list('driver_list_marketplace_open_scheduled_offers')
+    final rows = await _list(kIsWeb ? 'driver_list_marketplace_open_scheduled_offers'
+        : 'driver_list_marketplace_open_scheduled_android_offers')
         .timeout(const Duration(seconds: 12));
     if (_client.auth.currentUser?.id != user) {
       throw StateError('La sesión de conductor cambió.');
@@ -1437,7 +1439,8 @@ class MarketplaceService {
     final operationKey = marketplaceOpenScheduledClaimKey(
       driverId: user, offerId: offerId, vehicleId: vehicleId,
     );
-    final value = await _one('driver_claim_marketplace_open_scheduled_offer', {
+    final value = await _one(kIsWeb ? 'driver_claim_marketplace_open_scheduled_offer'
+        : 'driver_claim_marketplace_open_scheduled_android_offer', {
       'p_offer_id': offerId,
       'p_vehicle_id': vehicleId,
       'p_idempotency_key': operationKey,
