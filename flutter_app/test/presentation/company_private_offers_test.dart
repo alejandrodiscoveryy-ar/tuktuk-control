@@ -61,7 +61,7 @@ void main(){
   }
  });
  testWidgets('owner preview plots public routes and their leg estimates without GPS',(tester)async{
-  await tester.pumpWidget(MaterialApp(home:CompanyOwnFleetDayPreviewScreen(current:()=>true)));
+  await tester.pumpWidget(MaterialApp(home:CompanyOwnFleetDayPreviewScreen(current:()=>true,mapLoader:()=>Future.error(StateError('FIXTURE_MAP_OFFLINE')))));
   await tester.pumpAndSettle();
   final route4=find.byKey(const ValueKey('own-fleet-map-route-4'));
   await tester.scrollUntilVisible(route4,220);
@@ -71,6 +71,7 @@ void main(){
   expect(find.text('Mapa de referencia'),findsOneWidget);
   expect(find.textContaining('OpenStreetMap contributors'),findsOneWidget);
   expect(find.textContaining('Sin tráfico ni GPS en vivo'),findsOneWidget);
+  expect(find.textContaining('Mapa de calles no disponible'),findsOneWidget);
   expect(tester.takeException(),isNull);
  });
  test('own fleet day has four sequential routes and exactly fifteen deliveries', () {
@@ -101,7 +102,7 @@ void main(){
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   var allowed = true;
-  await tester.pumpWidget(MaterialApp(home:CompanyOwnFleetDayPreviewScreen(current:()=>allowed)));
+  await tester.pumpWidget(MaterialApp(home:CompanyOwnFleetDayPreviewScreen(current:()=>allowed,mapLoader:()=>Future.error(StateError('FIXTURE_MAP_OFFLINE')))));
   await tester.pumpAndSettle();
   expect(find.text('Paquetería'),findsOneWidget);
   expect(find.text('Mipyme'),findsOneWidget);
@@ -162,7 +163,7 @@ void main(){
   allowed=false;
   await tap('own-fleet-preview-accept');
   expect(find.byKey(const ValueKey('own-fleet-preview-start')),findsNothing);
-  await tester.pumpWidget(MaterialApp(home:CompanyOwnFleetDayPreviewScreen(current:()=>allowed)));
+  await tester.pumpWidget(MaterialApp(home:CompanyOwnFleetDayPreviewScreen(current:()=>allowed,mapLoader:()=>Future.error(StateError('FIXTURE_MAP_OFFLINE')))));
   await tester.pumpAndSettle();
   expect(find.text('El acceso ya no está disponible.'),findsOneWidget);
  });

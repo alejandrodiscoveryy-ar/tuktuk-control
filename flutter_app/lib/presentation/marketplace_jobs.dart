@@ -278,12 +278,14 @@ class MarketplaceJobsScreen extends StatefulWidget {
     required this.store,
     this.service,
     this.isVisible = true,
+    this.companyPreviewMapLoader,
     super.key,
   });
 
   final RecordStore store;
   final MarketplaceService? service;
   final bool isVisible;
+  final Future<CompanyPreviewMapData> Function()? companyPreviewMapLoader;
 
   @override
   State<MarketplaceJobsScreen> createState() => _MarketplaceJobsScreenState();
@@ -5756,6 +5758,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
         await Navigator.of(context).push<void>(MaterialPageRoute<void>(builder:(_)=>
           CompanyOwnFleetDayPreviewScreen(
             current:()=>current() && _companyPreviewReady && !_companyRealReady,
+            mapLoader:widget.companyPreviewMapLoader,
           )));
         return;
       }

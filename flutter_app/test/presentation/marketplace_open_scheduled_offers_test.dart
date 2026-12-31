@@ -640,7 +640,7 @@ void main() {
       }
     }
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: MarketplaceJobsScreen(
-      store: _EntryStore(), service: service,
+      store: _EntryStore(), service: service,companyPreviewMapLoader:()=>Future.error(StateError('FIXTURE_MAP_OFFLINE')),
     ))));
     await pumpWork();
     await tester.tap(find.byKey(const ValueKey('work-map-open-menu')));

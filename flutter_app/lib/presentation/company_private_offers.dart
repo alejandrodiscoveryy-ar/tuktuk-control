@@ -160,10 +160,11 @@ class _CompanyDayMapPainter extends CustomPainter {
 
 
 class _CompanyPreviewStopScreen extends StatefulWidget {
-  const _CompanyPreviewStopScreen({required this.route,required this.stop,required this.current,required this.canDeliver,required this.delivered});
+  const _CompanyPreviewStopScreen({required this.route,required this.stop,required this.current,required this.canDeliver,required this.delivered,this.mapLoader});
   final int route,stop;
   final bool Function() current,canDeliver;
   final bool delivered;
+  final Future<CompanyPreviewMapData> Function()? mapLoader;
   @override
   State<_CompanyPreviewStopScreen> createState()=>_CompanyPreviewStopScreenState();
 }
@@ -222,7 +223,7 @@ class _CompanyPreviewStopScreenState extends State<_CompanyPreviewStopScreen> {
       Text(CompanyOwnFleetDaySession.routes[widget.route][widget.stop],style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w800)),
       if(leg.label!=CompanyOwnFleetDaySession.routes[widget.route][widget.stop])Text(leg.label,style:Theme.of(context).textTheme.bodyMedium),
       const SizedBox(height:12),
-      CompanyPreviewStreetMap(route:segment,completed:widget.delivered?1:0,position:_position,activeLeg:widget.canDeliver()?0:null,height:258),
+      CompanyPreviewStreetMap(route:segment,completed:widget.delivered?1:0,position:_position,activeLeg:widget.canDeliver()?0:null,height:258,loader:widget.mapLoader),
       Text(live==null?'${_companyDayKm(leg.meters)} · ${_companyDayMinutes(leg.seconds)} desde la parada anterior':'${_companyDayKm(live.meters)} · ${_companyDayMinutes(live.seconds)} desde mi ubicación',style:Theme.of(context).textTheme.titleMedium),
       if(live!=null&&(live.startSnap>15||live.endSnap>15))Text('Acceso inicial: ${live.startSnap} m · final: ${live.endSnap} m (sin trazar)',style:Theme.of(context).textTheme.labelSmall),
       const Text('Ruta estimada · sin tráfico · © OpenStreetMap contributors',style:TextStyle(fontSize:11)),
@@ -265,7 +266,8 @@ class _CompanyPreviewStopScreenState extends State<_CompanyPreviewStopScreen> {
 }
 
 class CompanyOwnFleetDayPreviewScreen extends StatefulWidget {
-  const CompanyOwnFleetDayPreviewScreen({super.key, required this.current});
+  const CompanyOwnFleetDayPreviewScreen({super.key, required this.current,this.mapLoader});
+  final Future<CompanyPreviewMapData> Function()? mapLoader;
   final bool Function() current;
   @override
   State<CompanyOwnFleetDayPreviewScreen> createState() => _CompanyOwnFleetDayPreviewScreenState();
@@ -289,7 +291,7 @@ class _CompanyOwnFleetDayPreviewScreenState extends State<CompanyOwnFleetDayPrev
     final session=_session;
     bool canDeliver()=>widget.current()&&identical(session,_session)&&session.accepted&&session.started&&!session.complete&&session.activeRoute==route&&session.deliveredOn(route)==stop;
     final done=await Navigator.of(context).push<bool>(MaterialPageRoute(builder:(_)=>_CompanyPreviewStopScreen(
-      route:route,stop:stop,current:widget.current,canDeliver:canDeliver,delivered:session.deliveredOn(route)>stop,
+      route:route,stop:stop,current:widget.current,canDeliver:canDeliver,delivered:session.deliveredOn(route)>stop,mapLoader:widget.mapLoader,
     )));
     if(done==true&&mounted&&canDeliver())_act(()=>session.simulateDelivery(route,stop));
   }
@@ -377,7 +379,7 @@ class _CompanyOwnFleetDayPreviewScreenState extends State<CompanyOwnFleetDayPrev
             Text('Salida: ${map.origin}'),
             const SizedBox(height:6),
             Semantics(label:'Trazado vial estimado de ruta ${_mapRoute+1}, ${map.legs.length} paradas',
-              child:CompanyPreviewStreetMap(route:map,completed:session.deliveredOn(_mapRoute),activeLeg:session.started&&active==_mapRoute?activeStop:null,height:225)),
+              child:CompanyPreviewStreetMap(route:map,completed:session.deliveredOn(_mapRoute),activeLeg:session.started&&active==_mapRoute?activeStop:null,height:225,loader:widget.mapLoader)),
             const SizedBox(height:4),
             const Text('S = salida · 1–4 = paradas. © OpenStreetMap contributors, ODbL 1.0 · diciembre 2026.',style:TextStyle(fontSize:11)),
            ]))),
