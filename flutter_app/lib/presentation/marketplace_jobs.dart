@@ -418,6 +418,8 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
   Timer? _operationalLocationTimer;
   String? _companyTrackingExecutionId, _companyTrackingActor, _companyTrackingVehicle;
   bool _companyTrackingManual=false;
+  OwnFleetApi? _companyTrackingOwnApi;
+  final ValueNotifier<String?> _companyTrackingShared=ValueNotifier(null);
   Position? _companyTrackingLastPosition;
   DateTime? _companyTrackingSentAt;
   Timer? _presenceHeartbeatTimer;
@@ -528,8 +530,9 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
   @override
   void dispose() {
     final tracking=_companyTrackingExecutionId;
-    if(tracking!=null)unawaited(_stopCompanyTrackingRemote(tracking,_companyTrackingManual,_companyTrackingVehicle).catchError((_)=>false));
+    if(tracking!=null)unawaited(_stopCompanyTrackingRemote(tracking,_companyTrackingManual,_companyTrackingVehicle,_companyTrackingOwnApi).catchError((_)=>false));
     _companyTrackingExecutionId=null;_companyTrackingActor=null;
+    _companyTrackingShared.dispose();
     _stopOperationalLocationSampling();
     _operationalGpsReadinessTimer?.cancel();
     _operationalGpsRecoveryWatchdog?.cancel();
@@ -1379,16 +1382,17 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     }
   }
 
-  Future<bool> _stopCompanyTrackingRemote(String execution,bool manual,String? vehicle)=>manual?_service.companyManualTrackingShare(execution,vehicle,false):_service.companyTrackingShare(execution,false);
-  Future<bool> _setCompanyTracking(String execution,bool share,{bool manual=false}) async {
+  Future<bool> _stopCompanyTrackingRemote(String execution,bool manual,String? vehicle,[OwnFleetApi? own])=>own!=null?own.trackingShare(execution,false):manual?_service.companyManualTrackingShare(execution,vehicle,false):_service.companyTrackingShare(execution,false);
+  Future<bool> _setCompanyTracking(String execution,bool share,{bool manual=false,OwnFleetApi? own}) async {
     if(!kIsWeb||!_companyOfferScreenOpen||!mounted)throw StateError('Sesión no confirmada');
     if(!share){
       final vehicle=_companyTrackingVehicle;
+      final ownApi=own??_companyTrackingOwnApi;
       if(_companyTrackingExecutionId==execution){
-        _companyTrackingExecutionId=null;_companyTrackingActor=null;_companyTrackingVehicle=null;_companyTrackingManual=false;_companyTrackingLastPosition=null;_companyTrackingSentAt=null;
+        _companyTrackingExecutionId=null;_companyTrackingActor=null;_companyTrackingVehicle=null;_companyTrackingManual=false;_companyTrackingOwnApi=null;_companyTrackingLastPosition=null;_companyTrackingSentAt=null;_companyTrackingShared.value=null;
         _stopOperationalLocationSampling();
       }
-      final result=await _stopCompanyTrackingRemote(execution,manual,vehicle);
+      final result=await _stopCompanyTrackingRemote(execution,manual,vehicle,ownApi);
       if(mounted)_syncOperationalLocationSampling();
       return result;
     }
@@ -1396,12 +1400,12 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     if(actor==null||_operationalActiveJob()!=null||_companyTrackingExecutionId!=null||(manual&&(_vehicleById(vehicle)?.acceptingJobs!=false)))throw StateError('Servicio no confirmado; cambia a Descansando');
     final issue=await _operationalGpsIo.checkAccess(requestPermission:true);
     if(issue!=null||!mounted||widget.store.user?.id!=actor||!_companyOfferScreenOpen)throw StateError('GPS no autorizado');
-    if(manual){await _service.companyManualTrackingShare(execution,vehicle,true);}else{await _service.companyTrackingShare(execution,true);}
+    if(own!=null){await own.trackingShare(execution,true);}else if(manual){await _service.companyManualTrackingShare(execution,vehicle,true);}else{await _service.companyTrackingShare(execution,true);}
     if(!mounted||widget.store.user?.id!=actor||!_companyOfferScreenOpen){
-      if(widget.store.user?.id==actor)unawaited(_stopCompanyTrackingRemote(execution,manual,vehicle).catchError((_)=>false));
+      if(widget.store.user?.id==actor)unawaited(_stopCompanyTrackingRemote(execution,manual,vehicle,own).catchError((_)=>false));
       throw StateError('Sesión cambió');
     }
-    _companyTrackingExecutionId=execution;_companyTrackingActor=actor;_companyTrackingManual=manual;_companyTrackingVehicle=vehicle;
+    _companyTrackingExecutionId=execution;_companyTrackingActor=actor;_companyTrackingManual=manual;_companyTrackingVehicle=vehicle;_companyTrackingOwnApi=own;_companyTrackingShared.value=execution;
     _companyTrackingLastPosition=null;_companyTrackingSentAt=null;
     _stopOperationalLocationSampling();
     _syncOperationalLocationSampling(immediate:true,requestPermission:true);
@@ -1411,6 +1415,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
   Future<void> _sampleCompanyTracking({required bool requestPermission}) async {
     final execution=_companyTrackingExecutionId,vehicle=_companyTrackingVehicle;
     final manual=_companyTrackingManual;
+    final own=_companyTrackingOwnApi;
     if(execution==null||_operationalLocationInFlight||!_canPublishCompanyTracking())return;
     bool current()=>_companyTrackingExecutionId==execution&&_canPublishCompanyTracking();
     _operationalLocationInFlight=true;
@@ -1423,14 +1428,15 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
       final now=DateTime.now().toUtc();
       if(!MarketplaceOperationalLocationPolicy.isFreshStreamFix(capturedAt:fix.timestamp,nowUtc:now,activeService:true))return;
       if(_operationalGpsIo.shouldPublish(position:fix,lastPosition:_companyTrackingLastPosition,lastSentAt:_companyTrackingSentAt,nowUtc:now,activeService:true,motion:motionConfig.snapshot())){
-        final sent=manual?await _service.companyManualTrackingPublish(execution,fix):await _service.companyTrackingPublish(execution,fix);
+        final sent=own!=null?await own.trackingPublish(execution,fix):manual?await _service.companyManualTrackingPublish(execution,fix):await _service.companyTrackingPublish(execution,fix);
         if(current()&&sent){_companyTrackingLastPosition=fix;_companyTrackingSentAt=now;}
       }
     }catch(error){
       if(current()&&error is PostgrestException&&error.code=='42501'){
-        _companyTrackingExecutionId=null;_companyTrackingActor=null;_companyTrackingManual=false;_companyTrackingVehicle=null;_companyTrackingLastPosition=null;_companyTrackingSentAt=null;
+        _companyTrackingExecutionId=null;_companyTrackingActor=null;_companyTrackingManual=false;_companyTrackingVehicle=null;_companyTrackingOwnApi=null;_companyTrackingLastPosition=null;_companyTrackingSentAt=null;_companyTrackingShared.value=null;
         _stopOperationalLocationSampling();
-        unawaited(_stopCompanyTrackingRemote(execution,manual,vehicle).catchError((_)=>false));
+        if(own!=null){_companyOfferScreenOpen=false;}
+        unawaited(_stopCompanyTrackingRemote(execution,manual,vehicle,own).catchError((_)=>false));
       }else{retry=const Duration(seconds:30);}
     }
     finally{
@@ -4338,6 +4344,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
                           if (_openScheduledOffersReady) _openScheduledOffersTile(),
                           if (_companyPrivateOffersVisible) _companyPrivateOffersTile(),
                           if (kIsWeb && _companyManualJournals.isNotEmpty && _companyAccessActor==widget.store.user?.id) _companyManualTrackingTile(),
+                          if (ownFleetDriverBuildEnabled) _ownFleetEntry(visible: widget.isVisible && _workDrawerOpen),
                           _workMenuItem(Icons.history_rounded, 'Historial', 2),
                           _workMenuItem(
                             Icons.star_outline_rounded,
@@ -5508,12 +5515,32 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
   Widget _workNonMapSafeArea(Widget content) =>
       SafeArea(top: false, left: false, right: false, child: content);
 
+  Future<bool> _shareOwnFleetTracking(OwnFleetApi api,String execution,bool share) async {
+    if(share){
+      if(_companyOfferScreenOpen||_companyTrackingExecutionId!=null)throw StateError('Ya hay seguimiento activo');
+      _companyOfferScreenOpen=true;
+      try{return await _setCompanyTracking(execution,true,own:api);}catch(_){_companyOfferScreenOpen=false;rethrow;}
+    }
+    if(_companyTrackingExecutionId!=execution){if(_companyTrackingExecutionId==null){_companyOfferScreenOpen=false;}return false;}
+    try{return await _setCompanyTracking(execution,false,own:api);}finally{_companyOfferScreenOpen=false;}
+  }
+  Widget _ownFleetEntry({required bool visible,Widget? fallback})=>OwnFleetWorkEntry(
+    store:widget.store,visible:visible,fallback:fallback,
+    trackingShare:_shareOwnFleetTracking,trackingCurrent:(id)=>_companyTrackingExecutionId==id,
+    trackingChanges:_companyTrackingShared,
+    trackingPosition:(id)=>_companyTrackingExecutionId==id?_companyTrackingLastPosition:null,
+  );
+
+  Widget _withOwnFleetFallback(Widget fallback) => ownFleetDriverBuildEnabled
+      ? _ownFleetEntry(visible:widget.isVisible,fallback:fallback)
+      : fallback;
+
   @override
   Widget build(BuildContext context) {
     // La pestaña Trabajo mantiene su estado y su muestreo previo de GPS.
     if (!widget.isVisible) return const SizedBox.shrink();
     if (_loading && _onboarding == null) {
-      return const Center(
+      return _withOwnFleetFallback(const Center(
         child: Padding(
           padding: EdgeInsets.all(24),
           child: Column(
@@ -5528,19 +5555,19 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
             ],
           ),
         ),
-      );
+      ));
     }
     final onboarding = _onboarding;
     if (onboarding == null) {
-      return _workNonMapSafeArea(_buildAvailableTab(context));
+      return _withOwnFleetFallback(_workNonMapSafeArea(_buildAvailableTab(context)));
     }
     if (_marketplaceDriverNeedsSetup(onboarding)) {
-      return _workNonMapSafeArea(
+      return _withOwnFleetFallback(_workNonMapSafeArea(
         MarketplaceOnboardingScreen(
           store: widget.store,
           onManagementChanged: _onManagementChanged,
         ),
-      );
+      ));
     }
     if (_workPanelIndex >= 0) {
       return _workNonMapSafeArea(_buildWorkPanel(context));

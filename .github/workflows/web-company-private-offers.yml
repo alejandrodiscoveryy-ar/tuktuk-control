@@ -4,6 +4,11 @@ on:
     branches: [main]
     paths:
       - 'flutter_app/lib/data/company_private_offers.dart'
+      - 'flutter_app/lib/data/company_own_fleet.dart'
+      - 'flutter_app/lib/presentation/company_own_fleet.dart'
+      - 'flutter_app/lib/presentation/screens.dart'
+      - 'flutter_app/test/data/company_own_fleet_test.dart'
+      - 'flutter_app/test/presentation/company_own_fleet_workspace_test.dart'
       - 'flutter_app/lib/presentation/company_private_offers.dart'
       - 'flutter_app/lib/data/marketplace_service.dart'
       - 'flutter_app/lib/presentation/marketplace_jobs.dart'
@@ -35,3 +40,9 @@ jobs:
         env:
           CHROME_EXECUTABLE: /usr/bin/google-chrome
         run: flutter test --platform chrome --dart-define=TUKTUK_COMPANY_PRIVATE_OFFERS_ENABLED=true test/presentation/company_private_offers_test.dart
+      - working-directory: flutter_app
+        run: flutter test test/data/company_own_fleet_test.dart test/presentation/company_own_fleet_workspace_test.dart
+      - working-directory: flutter_app
+        env:
+          CHROME_EXECUTABLE: /usr/bin/google-chrome
+        run: flutter test --platform chrome --dart-define=TUKTUK_OWN_FLEET_DRIVER_ENABLED=true test/data/company_own_fleet_test.dart test/presentation/company_own_fleet_workspace_test.dart
