@@ -352,6 +352,39 @@ void main(){
   expect(companyPrivateOfferResponseKey(id,other,true),companyPrivateOfferResponseKey(id,other,true));
   expect(companyPrivateOfferResponseKey(id,other,true),isNot(companyPrivateOfferResponseKey(id,other,false)));
  });
+
+ testWidgets('manual jornada shares only with explicit consent and unavailable public shift',(tester)async{
+  var allowed=false,shared=false;final writes=<bool>[];
+  Widget page()=>MaterialApp(home:CompanyManualTrackingScreen(
+    journals:const [CompanyManualTrackingJournal(id,'Empresa fixture','2030-01-02')],current:()=>true,
+    canStart:()=>allowed,sharing:(_)=>shared,share:(journal,enabled)async{expect(journal,id);writes.add(enabled);shared=enabled;return enabled;}));
+  await tester.pumpWidget(page());await tester.pumpAndSettle();
+  expect(find.textContaining('desactiva Trabajando'),findsOneWidget);
+  final toggle=find.byType(SwitchListTile);
+  expect(tester.widget<SwitchListTile>(toggle).onChanged,isNull);expect(writes,isEmpty);
+  allowed=true;await tester.pumpWidget(page());await tester.pumpAndSettle();
+  await tester.tap(toggle);await tester.pumpAndSettle();expect(writes,[true]);
+  await tester.tap(toggle);await tester.pumpAndSettle();expect(writes,[true,false]);
+ });
+ testWidgets('GPS sharing is explicit only after private start and can be revoked',(tester)async{
+   tester.view.physicalSize=const Size(412,900);tester.view.devicePixelRatio=1;
+   addTearDown(tester.view.resetPhysicalSize);addTearDown(tester.view.resetDevicePixelRatio);
+   final writes=<bool>[];
+   final offer=CompanyPrivateOffer(id:id,departure:now,expires:now,deliveries:1,netCents:200,
+      supportIncluded:false,state:'in_progress_company',executionId:other);
+   const itinerary=CompanyExecutionItinerary(other,'Almacén fixture',[
+      CompanyDeliveryStop(id:id,ordinal:1,recipient:'Receptor fixture',address:'Dirección fixture',phone:'fixture',alternate:null,reference:'fixture',delivered:false)]);
+   await tester.pumpWidget(MaterialApp(home:CompanyPrivateOffersScreen(
+      current:()=>true,load:()async=>[offer],respond:(a,b,c)async=>'declined',itinerary:(_)async=>itinerary,
+      transition:(a,b,c)async{},shareLocation:(execution,share)async{expect(execution,other);writes.add(share);return share;})));
+   await tester.pumpAndSettle();
+   expect(writes,isEmpty);expect(find.byType(SwitchListTile),findsNothing);
+   await tester.tap(find.text('Ver recorrido'));await tester.pumpAndSettle();
+   final sharing=find.byType(SwitchListTile);await tester.ensureVisible(sharing);expect(tester.widget<SwitchListTile>(sharing).value,isFalse);
+   await tester.tap(sharing);await tester.pumpAndSettle();expect(writes,[true]);
+   await tester.ensureVisible(sharing);await tester.tap(sharing);await tester.pumpAndSettle();expect(writes,[true,false]);
+   expect(tester.widget<SwitchListTile>(sharing).value,isFalse);
+ });
  testWidgets('private ticket shows net only and pending response, not confirmed service',(tester)async{
   var state='pending'; bool current=true;
   await tester.pumpWidget(MaterialApp(home:CompanyPrivateOffersScreen(

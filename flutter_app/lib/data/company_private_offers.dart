@@ -104,3 +104,14 @@ String companyExecutionKey(String actor,String execution,String event) {
   final digest=sha256.convert(utf8.encode(jsonEncode(['company-execution-v3',actor,execution,event]))).toString();
   return '${digest.substring(0,8)}-${digest.substring(8,12)}-8${digest.substring(13,16)}-8${digest.substring(17,20)}-${digest.substring(20,32)}';
 }
+
+// Manual agency tracking is independent of private dispatch, available only in Web.
+class CompanyManualTrackingJournal {
+  const CompanyManualTrackingJournal(this.id,this.companyName,this.day);
+  final String id,companyName,day;
+  static CompanyManualTrackingJournal? fromMap(Map<dynamic,dynamic> row){
+    final id=_marketText(row['journal_id']), name=_marketText(row['company_name']), day=_marketText(row['service_date']);
+    if(id==null||!_openScheduledUuid(id)||name==null||name.isEmpty||name.length>180||day==null||!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(day))return null;
+    return CompanyManualTrackingJournal(id,name,day);
+  }
+}
