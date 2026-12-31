@@ -104,6 +104,7 @@ void main(){
   });
   final bytes=Uint8List.fromList([1,2,3,4]);
   await expectLater(api.confirmDelivery(execution,13,request,'Ficticio',bytes,bytes,confirmed:true),throwsStateError);
+  await expectLater(api.confirmDelivery(execution,13,request,'Ficticio',Uint8List.fromList([5]),bytes,confirmed:true),throwsStateError);
   final saved=await api.confirmDelivery(execution,13,request,'Ficticio',bytes,bytes,confirmed:true);
   expect(saved.delivered,12);expect(ops,['prepare','upload','upload','finalize','finalize']);
  });
