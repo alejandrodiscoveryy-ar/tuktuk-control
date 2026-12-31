@@ -216,6 +216,39 @@ jobs:
           assert not any(v > 0x20000 and r for v, r in versions), 'Bundle still excludes GLES 2 devices'
           PY
 
+      - name: Derive installable APK from the exact signed bundle
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          ks_pass="$(mktemp)"
+          key_pass="$(mktemp)"
+          trap 'rm -f "$ks_pass" "$key_pass"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_PASSWORD" > "$ks_pass"
+          printf '%s' "$ANDROID_KEY_PASSWORD" > "$key_pass"
+          JAR="$RUNNER_TEMP/bundletool-1.18.2.jar"
+          java -jar "$JAR" build-apks --bundle=build/app/outputs/bundle/release/app-release.aab \
+            --output="$RUNNER_TEMP/tuktuk-universal.apks" --mode=universal \
+            --ks=android/upload-keystore.jks --ks-pass="file:$ks_pass" \
+            --ks-key-alias="$ANDROID_KEY_ALIAS" --key-pass="file:$key_pass"
+          mkdir -p build/verified-apk
+          unzip -p "$RUNNER_TEMP/tuktuk-universal.apks" universal.apk > build/verified-apk/tuktuk-conductor.apk
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -x "$apksigner"
+          "$apksigner" verify --verbose build/verified-apk/tuktuk-conductor.apk
+          sha256sum build/verified-apk/tuktuk-conductor.apk
+      - name: Upload installable test APK (upload key; Play-signed installs may differ)
+        uses: actions/upload-artifact@v4
+        with:
+          name: tuktuk-test-apk-${{ steps.metadata.outputs.version_name }}-build-${{ steps.metadata.outputs.version_code }}
+          path: flutter_app/build/verified-apk/tuktuk-conductor.apk
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Upload signed Google Play bundle
         uses: actions/upload-artifact@v4
         with:
