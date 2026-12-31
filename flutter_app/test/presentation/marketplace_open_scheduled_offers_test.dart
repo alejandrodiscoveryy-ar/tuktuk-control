@@ -100,6 +100,8 @@ class _EntryService extends Fake implements MarketplaceService {
   Future<bool> companyPrivateOffersReady() async => false;
   @override
   Future<bool> companyOwnerPreviewReady() async => ownerPreview;
+  @override
+  Future<List<CompanyManualTrackingJournal>> companyManualTrackingList() async => const [];
   int previewStopReads=0;
   @override
   Future<CompanyPreviewStopContact?> companyOwnerPreviewStop(int ordinal) async {previewStopReads++;return CompanyPreviewStopContact.fromMap({'ordinal':ordinal,'recipient':'Receptor sintético','phone':'+5350000000','alternate':'+5370000000','address':'Dirección sintética','note':null,'products':['1 × Producto sintético']},ordinal);}

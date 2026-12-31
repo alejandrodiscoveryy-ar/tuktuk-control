@@ -33,10 +33,10 @@ void main(){
    }
   },media:(unusedHeaders,unusedBody)async=>throw StateError('No media in fixture'));
  }
- Future<void> open(WidgetTester tester,OwnFleetApi api,ValueNotifier<bool> session)async{
+ Future<void> open(WidgetTester tester,OwnFleetApi api,ValueNotifier<bool> session,{Future<bool> Function(String,bool)? trackingShare,bool Function(String)? trackingCurrent,Listenable? trackingChanges})async{
   tester.view.physicalSize=const Size(390,844);tester.view.devicePixelRatio=1;
   addTearDown(tester.view.resetPhysicalSize);addTearDown(tester.view.resetDevicePixelRatio);
-  await tester.pumpWidget(MaterialApp(home:OwnFleetWorkScreen(api:api,current:()=>session.value,sessionChanges:session,
+  await tester.pumpWidget(MaterialApp(home:OwnFleetWorkScreen(api:api,current:()=>session.value,sessionChanges:session,trackingShare:trackingShare,trackingCurrent:trackingCurrent,trackingChanges:trackingChanges,
    mapLoader:()=>Future.error(StateError('MAP_FIXTURE')),graphLoader:()=>Future.error(StateError('GRAPH_FIXTURE')))));
   await tester.pumpAndSettle();
   expect(find.text('Mipyme ficticia'),findsOneWidget);
@@ -57,6 +57,18 @@ void main(){
   expect(find.text('Producto A'),findsOneWidget);expect(find.text('Producto B'),findsOneWidget);expect(find.text('Bultos: sin informar'),findsOneWidget);
   session.value=false;await tester.pumpAndSettle();
   expect(find.text('Acceso no disponible'),findsWidgets);expect(find.text('50000000'),findsNothing);
+ });
+ testWidgets('company location sharing is explicit and revoked on session loss',(tester)async{
+  final session=ValueNotifier(true);addTearDown(session.dispose);final shared=ValueNotifier(false);addTearDown(shared.dispose);
+  final intents=<bool>[];
+  final api=fake(current:()=>session.value,closed:()=>false,close:(){});
+  await open(tester,api,session,trackingShare:(id,enable)async{expect(id,fixture.execution);intents.add(enable);shared.value=enable;return true;},trackingCurrent:(_)=>shared.value,trackingChanges:shared);
+  expect(intents,isEmpty);
+  final toggle=find.byKey(const ValueKey('own-fleet-share-location'));
+  await tester.scrollUntilVisible(toggle,180);await tester.tap(toggle);await tester.pumpAndSettle();
+  expect(intents,[true]);expect(shared.value,true);
+  session.value=false;await tester.pumpAndSettle();
+  expect(intents,[true,false]);expect(shared.value,false);expect(toggle,findsNothing);
  });
  testWidgets('close incomplete requires reason, reads 11/4 and removes active route',(tester)async{
   final session=ValueNotifier(true);addTearDown(session.dispose);var closed=false;

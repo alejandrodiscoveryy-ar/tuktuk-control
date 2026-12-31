@@ -651,12 +651,13 @@ class CompanyOwnerPreviewSession {
 
 class CompanyPrivateOffersScreen extends StatefulWidget {
   const CompanyPrivateOffersScreen({super.key, required this.load, required this.respond,
-    required this.current, required this.itinerary, required this.transition, this.confirmDelivery, this.now, this.isPreview = false});
+    required this.current, required this.itinerary, required this.transition, this.confirmDelivery, this.shareLocation, this.now, this.isPreview = false});
   final bool isPreview;
   final Future<List<CompanyPrivateOffer>> Function() load;
   final Future<String> Function(String,bool,bool) respond;
   final Future<CompanyExecutionItinerary> Function(String) itinerary;
   final Future<void> Function(String,String,bool) transition;
+  final Future<bool> Function(String,bool)? shareLocation;
   final Future<void> Function(String,String,String,String,Uint8List,Uint8List)? confirmDelivery;
   final bool Function() current;
   final DateTime Function()? now;
@@ -670,6 +671,7 @@ class _CompanyPrivateOffersScreenState extends State<CompanyPrivateOffersScreen>
   final Set<String> _startHelpers={};
   CompanyExecutionItinerary? _itinerary;
   String? _openExecution;
+  String? _sharedExecution;
   DateTime get _now => widget.now?.call() ?? DateTime.now();
   @override void initState(){super.initState();unawaited(_refresh());}
   Future<void> _refresh() async {
@@ -680,6 +682,12 @@ class _CompanyPrivateOffersScreenState extends State<CompanyPrivateOffersScreen>
       final list=await widget.load();
       if(!mounted)return;
       if(!widget.current())throw StateError('SESSION');
+      final shared=_sharedExecution;
+      if(shared!=null&&!list.any((o)=>o.executionId==shared&&o.state=='in_progress_company')){
+        try{await widget.shareLocation?.call(shared,false);}catch(_){}
+        _sharedExecution=null;
+      }
+      if(!mounted||!widget.current())return;
       setState((){_offers=list;_loaded=true;_itinerary=null;_openExecution=null;});
     }catch(_){if(mounted)setState((){_offers=const [];_loaded=false;_message='No se pudo comprobar el acceso. Actualiza.';});}
     finally{if(mounted)setState(()=>_busy=false);}
@@ -714,6 +722,19 @@ class _CompanyPrivateOffersScreenState extends State<CompanyPrivateOffersScreen>
     }catch(_){if(mounted)setState((){_message='No se pudo comprobar el recorrido.';_itinerary=null;_openExecution=null;});}
     finally{if(mounted)setState(()=>_busy=false);}
   }
+  Future<void> _toggleCompanySharing(String id,bool share) async {
+    final update=widget.shareLocation;
+    if(update==null||widget.isPreview||_busy||!widget.current())return;
+    setState(()=>_busy=true);
+    try{
+      final result=await update(id,share);
+      if(!mounted||!widget.current())return;
+      if(result!=share)throw StateError('CONSENT');
+      setState((){_sharedExecution=share?id:null;_message=share?'Ubicación compartida durante este reparto, mientras Paquetería esté abierta.':'Ubicación compartida detenida.';});
+    }catch(_){if(mounted)setState((){if(!share)_sharedExecution=null;_message='No se pudo confirmar el cambio de ubicación. No se activará automáticamente.';});}
+    finally{if(mounted)setState(()=>_busy=false);}
+  }
+
   Future<void> _change(CompanyPrivateOffer offer,String event) async {
     final id=offer.executionId, route=_itinerary;
     if(id==null||route==null||route.executionId!=id||_busy||!widget.current())return;
@@ -721,6 +742,7 @@ class _CompanyPrivateOffersScreenState extends State<CompanyPrivateOffersScreen>
     if(event=='finish'&&(offer.state!='in_progress_company'||route.stops.any((s)=>!s.delivered)))return;
     setState(()=>_busy=true);
     try{
+      if(event=='finish'&&_sharedExecution==id){await widget.shareLocation?.call(id,false);_sharedExecution=null;}
       await widget.transition(id,event,_startHelpers.contains(id));
       if(!mounted||!widget.current())return;
       final rows=await widget.load();
@@ -773,6 +795,10 @@ class _CompanyPrivateOffersScreenState extends State<CompanyPrivateOffersScreen>
               onPressed:_busy?null:()=>unawaited(_deliver(o,s)),child:const Text('Registrar entrega')),
           ],
         ])),
+      if(o.state=='in_progress_company'&&widget.shareLocation!=null&&!widget.isPreview)SwitchListTile(
+        contentPadding:EdgeInsets.zero,title:const Text('Compartir ubicación con esta empresa'),
+        subtitle:const Text('Solo durante este reparto. Puedes detenerla en cualquier momento.'),
+        value:_sharedExecution==r.executionId,onChanged:_busy||(_sharedExecution!=null&&_sharedExecution!=r.executionId)?null:(v)=>unawaited(_toggleCompanySharing(r.executionId,v))),
       if(o.state=='in_progress_company')FilledButton(onPressed:_busy||r.stops.any((s)=>!s.delivered)?null:
         ()=>unawaited(_change(o,'finish')),child:const Text('Finalizar recorrido')),
     ]);
@@ -923,4 +949,33 @@ class _CompanyDeliveryReceiptDialogState extends State<CompanyDeliveryReceiptDia
     FilledButton(onPressed:!allowed||_busy?null:_submit,child:const Text('Confirmar entrega')),
    ]));
  }
+}
+
+class CompanyManualTrackingScreen extends StatefulWidget {
+ const CompanyManualTrackingScreen({super.key,required this.journals,required this.current,required this.share,required this.sharing,required this.canStart});
+ final List<CompanyManualTrackingJournal> journals;
+ final bool Function() current,canStart;
+ final bool Function(String) sharing;
+ final Future<bool> Function(String,bool) share;
+ @override State<CompanyManualTrackingScreen> createState()=>_CompanyManualTrackingScreenState();
+}
+class _CompanyManualTrackingScreenState extends State<CompanyManualTrackingScreen>{
+ bool _busy=false;
+ String? _status;
+ Future<void> _toggle(CompanyManualTrackingJournal j,bool enabled) async {
+  if(_busy||!widget.current()||(enabled&&!widget.canStart()))return;
+  setState(()=>_busy=true);
+  try{final state=await widget.share(j.id,enabled);if(!mounted||!widget.current())return;if(state!=enabled)throw StateError('CONSENT');setState(()=>_status=enabled?'Ubicación compartida durante esta jornada.':'Ubicación detenida.');}
+  catch(_){if(mounted)setState(()=>_status='No se pudo confirmar el cambio. Revisa el GPS y que estés en Descansando.');}
+  finally{if(mounted)setState(()=>_busy=false);}
+ }
+ @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('Jornadas asignadas')),body:ListView(padding:const EdgeInsets.all(12),children:[
+  if(!widget.canStart())const Text('Para compartir esta jornada, desactiva Trabajando y finaliza cualquier carrera pública.'),
+  if(_status!=null)Text(_status!),
+  for(final j in widget.journals)Card(child:Column(children:[
+   ListTile(title:Text(j.companyName),subtitle:Text(j.day)),
+   SwitchListTile(title:const Text('Compartir ubicación con esta empresa'),subtitle:const Text('Solo esta jornada. Se detiene al salir.'),value:widget.sharing(j.id),
+    onChanged:!widget.current()||_busy||(!widget.sharing(j.id)&&(!widget.canStart()||widget.journals.any((x)=>widget.sharing(x.id))))?null:(v)=>unawaited(_toggle(j,v))),
+  ])),
+ ]));
 }

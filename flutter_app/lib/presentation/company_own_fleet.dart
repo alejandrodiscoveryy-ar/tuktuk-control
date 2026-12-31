@@ -57,11 +57,74 @@ OwnFleetMapProjection ownFleetMapProjection(OwnFleetItinerary day,int block,List
    done,incidents,missing,active,colors);
 }
 
+// Only for the local-only own-fleet entry, where MarketplaceJobsScreen does not
+// exist. When the marketplace screen exists the injected delegate reuses its
+// existing sampler instead; no two periodic GPS readers are started.
+class OwnFleetStandaloneTracking extends ChangeNotifier {
+ OwnFleetStandaloneTracking({required this.api,required this.current,MarketplaceOperationalGpsIo? io}):
+    io=io??MarketplaceOperationalGpsIo(sender:(_)async{throw StateError('OWN_FLEET_NO_PUBLIC_GPS');});
+ final OwnFleetApi api;final bool Function() current;final MarketplaceOperationalGpsIo io;
+ String? _execution;Position? _last,_latest;DateTime? _sent;Timer? _timer;
+ bool _foreground=true,_inFlight=false,_disposed=false;
+ bool sharing(String id)=>_execution==id;
+ Position? latest(String id)=>sharing(id)?_latest:null;
+ bool _active(String id)=>!_disposed&&current()&&_foreground&&sharing(id);
+ void _changed(){if(!_disposed)notifyListeners();}
+ void foreground(bool value){
+  _foreground=value;_timer?.cancel();_timer=null;
+  final id=_execution;if(value&&id!=null){unawaited(_sample(id));}
+ }
+ Future<bool> share(String id,bool enabled)async{
+  if(!enabled){if(sharing(id)){await stop();}return false;}
+  if(_disposed||!current()||_execution!=null)throw StateError('OWN_TRACKING_SESSION');
+  if(await io.checkAccess(requestPermission:true)!=null||_disposed||!current())throw StateError('OWN_TRACKING_PERMISSION');
+  await api.trackingShare(id,true);
+  if(_disposed||!current()){try{await api.trackingShare(id,false);}catch(_){}throw StateError('OWN_TRACKING_SESSION');}
+  _execution=id;_last=null;_latest=null;_sent=null;_changed();unawaited(_sample(id));return true;
+ }
+ Future<void> stop()async{
+  final id=_execution;_execution=null;_last=null;_latest=null;_sent=null;_timer?.cancel();_timer=null;_changed();
+  if(id!=null){await api.trackingShare(id,false);}
+ }
+ Future<void> _sample(String id)async{
+  if(!_active(id)||_inFlight)return;
+  _inFlight=true;Duration? retry;
+  try{
+   if(await io.checkAccess(requestPermission:false)!=null||!_active(id)){retry=const Duration(seconds:30);return;}
+   final fix=await io.readPosition(activeService:true,isWeb:true,allowCache:false);
+   if(!_active(id)||!io.validCoordinates(fix))return;
+   final now=DateTime.now().toUtc();if(!MarketplaceOperationalLocationPolicy.isFreshStreamFix(capturedAt:fix.timestamp,nowUtc:now,activeService:true))return;
+   _latest=fix;
+   if(io.shouldPublish(position:fix,lastPosition:_last,lastSentAt:_sent,nowUtc:now,activeService:true,motion:motionConfig.snapshot())){
+    final sent=await api.trackingPublish(id,fix);if(_active(id)&&sent){_last=fix;_sent=now;}
+   }
+  }catch(error){
+   if(_active(id)&&error is PostgrestException&&error.code=='42501'){try{await stop();}catch(_){}}
+   else{retry=const Duration(seconds:30);}
+  }finally{
+   _inFlight=false;final currentId=_execution;
+   if(currentId!=null&&_active(currentId)){
+    _timer?.cancel();_timer=Timer(retry??MarketplaceOperationalLocationPolicy.sampleInterval(activeService:true,motion:motionConfig.snapshot()),()=>unawaited(_sample(currentId)));
+   }
+  }
+ }
+ @override void dispose(){
+  final id=_execution;_disposed=true;_execution=null;_timer?.cancel();_timer=null;
+  if(id!=null){unawaited(api.trackingShare(id,false).catchError((_)=>false));}
+  super.dispose();
+ }
+}
+
 class OwnFleetWorkScreen extends StatefulWidget{
- const OwnFleetWorkScreen({super.key,required this.api,required this.current,this.sessionChanges,this.mapLoader,this.graphLoader});
+ const OwnFleetWorkScreen({super.key,required this.api,required this.current,this.sessionChanges,this.mapLoader,this.graphLoader,this.trackingShare,this.trackingCurrent,this.trackingChanges,this.trackingPosition,this.allowStandaloneTracking=false});
  final OwnFleetApi api;
  final bool Function() current;
  final Listenable? sessionChanges;
+ final Future<bool> Function(String,bool)? trackingShare;
+ final bool Function(String)? trackingCurrent;
+ final Listenable? trackingChanges;
+ final Position? Function(String)? trackingPosition;
+ final bool allowStandaloneTracking;
  final Future<CompanyPreviewMapData> Function()? mapLoader;
  final Future<CompanyPreviewRoadGraph> Function()? graphLoader;
  @override State<OwnFleetWorkScreen> createState()=>_OwnFleetWorkScreenState();
@@ -72,19 +135,54 @@ class _OwnFleetWorkScreenState extends State<OwnFleetWorkScreen> with WidgetsBin
  OwnFleetItinerary? _itinerary;
  List<List<List<int>>?> _geometry=const [];
  bool _busy=false,_mapBusy=false,_childOpen=false;
+ OwnFleetStandaloneTracking? _standaloneTracking;
+ String? _sharedExecution;
+ bool _trackingBusy=false;
  String? _error;
  var _revision=0,_block=-1;
  bool get _current=>mounted&&widget.current();
- @override void initState(){super.initState();widget.sessionChanges?.addListener(_sessionChanged);WidgetsBinding.instance.addObserver(this);unawaited(_refresh());}
- @override void dispose(){_revision++;widget.sessionChanges?.removeListener(_sessionChanged);WidgetsBinding.instance.removeObserver(this);super.dispose();}
- @override void didChangeAppLifecycleState(AppLifecycleState state){
-  if(state==AppLifecycleState.resumed&&_current&&!_childOpen)unawaited(_refreshCurrent());
+ @override void initState(){
+  super.initState();widget.sessionChanges?.addListener(_sessionChanged);widget.trackingChanges?.addListener(_trackingChanged);WidgetsBinding.instance.addObserver(this);
+  if(widget.trackingShare==null&&widget.allowStandaloneTracking){_standaloneTracking=OwnFleetStandaloneTracking(api:widget.api,current:()=>_current);_standaloneTracking!.addListener(_trackingChanged);}
+  unawaited(_refresh());
  }
- void _sessionChanged(){if(!_current&&mounted)setState((){_rows=const [];_clearWorking();_busy=false;_error=null;});}
+ @override void dispose(){
+  _revision++;widget.sessionChanges?.removeListener(_sessionChanged);widget.trackingChanges?.removeListener(_trackingChanged);WidgetsBinding.instance.removeObserver(this);
+  _standaloneTracking?.removeListener(_trackingChanged);_standaloneTracking?.dispose();
+  final id=_sharedExecution;if(id!=null&&widget.trackingShare!=null){unawaited(widget.trackingShare!(id,false).catchError((_)=>false));}
+  super.dispose();
+ }
+ void _trackingChanged(){if(mounted)setState((){});}
+ bool _sharing(String id)=>widget.trackingCurrent?.call(id)??_standaloneTracking?.sharing(id)??false;
+ Position? _trackingFix(String id)=>widget.trackingPosition?.call(id)??_standaloneTracking?.latest(id);
+ Future<void> _stopTracking()async{
+  final id=_sharedExecution;_sharedExecution=null;
+  if(id==null)return;
+  try{if(widget.trackingShare!=null){await widget.trackingShare!(id,false);}else{await _standaloneTracking?.stop();}}catch(_){/* server expires the last point; local sharing stopped */}
+ }
+ Future<void> _toggleTracking(String id,bool enabled)async{
+  if(_trackingBusy||!_current)return;
+  setState(()=>_trackingBusy=true);
+  try{
+   if(enabled){
+    final result=widget.trackingShare!=null?await widget.trackingShare!(id,true):await _standaloneTracking!.share(id,true);
+    if(result!=true)throw StateError('OWN_TRACKING_CONSENT');
+    _sharedExecution=id;
+    if(!_current){await _stopTracking();return;}
+   }else{await _stopTracking();}
+  }catch(_){if(_current)setState(()=>_error='No se confirmó compartir ubicación. Revisa el GPS y los permisos.');}
+  finally{if(mounted)setState(()=>_trackingBusy=false);}
+ }
+ @override void didChangeAppLifecycleState(AppLifecycleState state){
+  _standaloneTracking?.foreground(state==AppLifecycleState.resumed);
+  if(state==AppLifecycleState.resumed&&_current&&!_childOpen){unawaited(_refreshCurrent());}
+ }
+ void _sessionChanged(){if(!_current&&mounted){unawaited(_stopTracking());setState((){_rows=const [];_clearWorking();_busy=false;_error=null;});}}
  void _clearWorking(){_revision++;_day=null;_itinerary=null;_geometry=const [];_mapBusy=false;_block=-1;}
  Future<void> _refresh()async{
   if(!_current||_busy)return;
   setState((){_busy=true;_rows=const [];_clearWorking();_error=null;});
+  await _stopTracking();
   try{if(!await widget.api.ready())throw StateError('OWN_FLEET_ACCESS');final x=await widget.api.listDays();if(_current)setState(()=>_rows=x);}
   catch(_){if(_current)setState(()=>_error='No se pudo comprobar el acceso. Actualiza.');}
   finally{if(mounted)setState(()=>_busy=false);}
@@ -109,11 +207,13 @@ class _OwnFleetWorkScreenState extends State<OwnFleetWorkScreen> with WidgetsBin
  }
  Future<void> _open(String id)async{
   if(!_current||_busy)return;
+  if(_sharedExecution!=null&&_sharedExecution!=id){await _stopTracking();}
+  if(!_current)return;
   setState((){_busy=true;_error=null;_clearWorking();});final revision=_revision;
   try{
    final day=await widget.api.readDay(id);
    if(!_current||revision!=_revision)return;
-   if(day.closed){setState(()=>_day=day);return;}
+   if(day.closed){await _stopTracking();if(_current){setState(()=>_day=day);}return;}
    final route=await widget.api.itinerary(id);
    if(!_current||revision!=_revision)return;
    if(route.stops.length!=day.stops.length||route.stops.asMap().entries.any((v)=>v.value.parcelKey!=day.stops[v.key].parcelKey||v.value.status!=day.stops[v.key].status)){
@@ -121,7 +221,7 @@ class _OwnFleetWorkScreenState extends State<OwnFleetWorkScreen> with WidgetsBin
    }
    setState((){_day=day;_itinerary=route;_geometry=List.filled(route.stops.length,null);_mapBusy=true;});
    unawaited(_drawRoads(route,revision));
-  }catch(_){if(_current)setState(()=>_error='No se pudo actualizar la jornada.');}
+  }catch(_){await _stopTracking();if(_current)setState(()=>_error='No se pudo actualizar la jornada.');}
   finally{if(mounted)setState(()=>_busy=false);}
  }
  Future<void> _drawRoads(OwnFleetItinerary route,int revision)async{
@@ -146,7 +246,7 @@ class _OwnFleetWorkScreenState extends State<OwnFleetWorkScreen> with WidgetsBin
   try{await Navigator.of(context).push<void>(MaterialPageRoute(builder:(_)=>OwnFleetStopScreen(
     api:widget.api,current:()=>_current&&_day?.executionId==day.executionId,sessionChanges:widget.sessionChanges,
     execution:day.executionId,stop:route.stops[i],outcome:day.stops[i],nextOrdinal:day.nextOrdinal,stopCount:route.stops.length,
-    origin:i==0?route.pickup.microDegrees:route.stops[i-1].point.microDegrees,geometry:_geometry[i],mapLoader:widget.mapLoader,graphLoader:widget.graphLoader)));}
+    origin:i==0?route.pickup.microDegrees:route.stops[i-1].point.microDegrees,geometry:_geometry[i],mapLoader:widget.mapLoader,graphLoader:widget.graphLoader,trackingActive:()=>_sharing(day.executionId),trackingFix:()=>_trackingFix(day.executionId))));}
   finally{_childOpen=false;}
   if(_current)await _open(day.executionId);
  }
@@ -161,7 +261,7 @@ class _OwnFleetWorkScreenState extends State<OwnFleetWorkScreen> with WidgetsBin
    FilledButton(key:const ValueKey('own-fleet-close-confirm'),onPressed:(){if(form.currentState!.validate())Navigator.pop(ctx,note.trim());},child:const Text('Confirmar')) ]));
   if(answer==null||!_current)return;
   setState(()=>_busy=true);
-  try{final result=await widget.api.close(d.executionId,answer.isEmpty?null:answer,confirmed:true);
+  try{await _stopTracking();if(!_current)return;final result=await widget.api.close(d.executionId,answer.isEmpty?null:answer,confirmed:true);
    if(_current)setState((){_clearWorking();_day=result;_error=null;});}
   catch(_){if(_current)setState(()=>_error='No se confirmó el cierre. Actualiza.');}
   finally{if(mounted)setState(()=>_busy=false);}
@@ -204,6 +304,7 @@ class _OwnFleetWorkScreenState extends State<OwnFleetWorkScreen> with WidgetsBin
   final doneMeters=p.completed.fold<int>(0,(v,i)=>v+p.route.legs[i].meters),doneSeconds=p.completed.fold<int>(0,(v,i)=>v+p.route.legs[i].seconds);
   return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
    _summary(d),
+   if(widget.trackingShare!=null||_standaloneTracking!=null)SwitchListTile(key:const ValueKey('own-fleet-share-location'),contentPadding:EdgeInsets.zero,title:const Text('Compartir ubicación con mi empresa'),subtitle:const Text('Solo esta jornada; puedes detenerla.'),value:_sharing(d.executionId),onChanged:_trackingBusy||_busy?null:(value)=>unawaited(_toggleTracking(d.executionId,value))),
    Text('Recorrido planificado · ${_ownFleetKm(p.route.meters)} · ${_ownFleetMin(p.route.seconds)}',style:Theme.of(context).textTheme.labelLarge),
    Text('Realizadas (estim.): ${_ownFleetKm(doneMeters)} · ${_ownFleetMin(doneSeconds)}\nResto (estim.): ${_ownFleetKm(p.route.meters-doneMeters)} · ${_ownFleetMin(p.route.seconds-doneSeconds)}',style:Theme.of(context).textTheme.bodySmall),
    const SizedBox(height:6),
@@ -248,10 +349,11 @@ class _OwnFleetWorkScreenState extends State<OwnFleetWorkScreen> with WidgetsBin
 class OwnFleetStopScreen extends StatefulWidget{
  const OwnFleetStopScreen({super.key,required this.api,required this.current,this.sessionChanges,required this.execution,
   required this.stop,required this.outcome,required this.nextOrdinal,required this.stopCount,required this.origin,
-  this.geometry,this.mapLoader,this.graphLoader});
+  this.geometry,this.mapLoader,this.graphLoader,this.trackingActive,this.trackingFix});
  final OwnFleetApi api;final bool Function() current;final Listenable? sessionChanges;
  final String execution;final OwnFleetMapStop stop;final OwnFleetOutcome outcome;
  final int? nextOrdinal;final int stopCount;final List<int> origin;final List<List<int>>? geometry;
+ final bool Function()? trackingActive;final Position? Function()? trackingFix;
  final Future<CompanyPreviewMapData> Function()? mapLoader;
  final Future<CompanyPreviewRoadGraph> Function()? graphLoader;
  @override State<OwnFleetStopScreen> createState()=>_OwnFleetStopScreenState();
@@ -293,11 +395,18 @@ class _OwnFleetStopScreenState extends State<OwnFleetStopScreen> with WidgetsBin
   if(!_current||_locating)return;
   setState((){_locating=true;_position=null;_live=null;_gpsMessage=null;});
   try{
-   if(!await Geolocator.isLocationServiceEnabled())throw StateError('GPS');
-   var permission=await Geolocator.checkPermission();
-   if(permission==LocationPermission.denied)permission=await Geolocator.requestPermission();
-   if(permission==LocationPermission.denied||permission==LocationPermission.deniedForever)throw StateError('GPS');
-   final p=await Geolocator.getCurrentPosition(locationSettings:const LocationSettings(accuracy:LocationAccuracy.high,timeLimit:Duration(seconds:12)));
+   final Position p;
+   if(widget.trackingActive?.call()==true){
+    final fix=widget.trackingFix?.call();
+    if(fix==null||!MarketplaceOperationalLocationPolicy.isFreshStreamFix(capturedAt:fix.timestamp,nowUtc:DateTime.now().toUtc(),activeService:true))throw StateError('GPS_PENDING');
+    p=fix;
+   }else{
+    if(!await Geolocator.isLocationServiceEnabled())throw StateError('GPS');
+    var permission=await Geolocator.checkPermission();
+    if(permission==LocationPermission.denied)permission=await Geolocator.requestPermission();
+    if(permission==LocationPermission.denied||permission==LocationPermission.deniedForever)throw StateError('GPS');
+    p=await Geolocator.getCurrentPosition(locationSettings:const LocationSettings(accuracy:LocationAccuracy.high,timeLimit:Duration(seconds:12)));
+   }
    if(!_current)return;
    if(!p.latitude.isFinite||!p.longitude.isFinite||!p.accuracy.isFinite||p.accuracy>120)throw StateError('GPS_ACCURACY');
    final position=[(p.longitude*1000000).round(),(p.latitude*1000000).round()];
@@ -441,8 +550,10 @@ class _OwnFleetProofScreenState extends State<OwnFleetProofScreen>{
 /// conductorAgencyAccessAllowed, native registration, balance or passenger access.
 /// The app-wide suspension gate still wins.
 class OwnFleetWorkEntry extends StatefulWidget{
- const OwnFleetWorkEntry({super.key,required this.store,required this.visible,this.fallback});
+ const OwnFleetWorkEntry({super.key,required this.store,required this.visible,this.fallback,this.trackingShare,this.trackingCurrent,this.trackingChanges,this.trackingPosition});
  final RecordStore store;final bool visible;final Widget? fallback;
+ final Future<bool> Function(OwnFleetApi,String,bool)? trackingShare;
+ final bool Function(String)? trackingCurrent;final Listenable? trackingChanges;final Position? Function(String)? trackingPosition;
  @override State<OwnFleetWorkEntry> createState()=>_OwnFleetWorkEntryState();
 }
 class _OwnFleetWorkEntryState extends State<OwnFleetWorkEntry>{
@@ -480,7 +591,7 @@ class _OwnFleetWorkEntryState extends State<OwnFleetWorkEntry>{
   _open=true;
   try{
    if(!await api.ready()||!current()||!mounted)return;
-   await Navigator.of(context).push<void>(MaterialPageRoute(builder:(_)=>OwnFleetWorkScreen(api:api,current:current,sessionChanges:store)));
+   await Navigator.of(context).push<void>(MaterialPageRoute(builder:(_)=>OwnFleetWorkScreen(api:api,current:current,sessionChanges:store,trackingShare:widget.trackingShare==null?null:(id,enabled)=>widget.trackingShare!(api,id,enabled),trackingCurrent:widget.trackingCurrent,trackingPosition:widget.trackingPosition,trackingChanges:widget.trackingChanges,allowStandaloneTracking:widget.trackingShare==null)));
   }finally{_open=false;}
  }
  @override Widget build(BuildContext context){

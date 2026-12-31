@@ -226,6 +226,19 @@ class OwnFleetApi {
     if(r.status!=200)throw StateError('OWN_FLEET_MEDIA');
     return r;
   }
+  Future<bool> trackingShare(String execution,bool enabled) async {
+    final a=_session(),id=_fleetUuid(execution);
+    final value=await _call(a,'tuktuk_fleet_tracking_share_v2',{'p_execution':id,'p_share':enabled});
+    if(value!=enabled)throw StateError('OWN_FLEET_TRACKING_CONSENT');
+    return enabled;
+  }
+  Future<bool> trackingPublish(String execution,Position fix) async {
+    final a=_session(),id=_fleetUuid(execution);
+    if(!fix.latitude.isFinite||!fix.longitude.isFinite||!fix.accuracy.isFinite||fix.accuracy<0||fix.accuracy>300)throw StateError('OWN_FLEET_GPS');
+    final value=await _call(a,'tuktuk_fleet_tracking_publish_v2',{'p_execution':id,'p_lat':fix.latitude,'p_lon':fix.longitude,'p_accuracy':fix.accuracy,'p_captured':fix.timestamp.toUtc().toIso8601String()});
+    if(value is! bool)throw StateError('OWN_FLEET_TRACKING_GPS');
+    return value;
+  }
   Future<bool> ready() async {
     try{final a=_session();return await _call(a,'tuktuk_fleet_driver_ready_v1',{})==true;}catch(_){return false;}
   }
