@@ -192,12 +192,12 @@ class _OwnFleetWorkScreenState extends State<OwnFleetWorkScreen> with WidgetsBin
  ]);
  Widget _work(OwnFleetDayStatus d){
   final route=_itinerary;
-  if(d.closed)return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+  if(d.closed){return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
    Text(d.state=='closed_complete'?'Jornada completada':'Jornada cerrada',style:Theme.of(context).textTheme.titleLarge),_summary(d),
    ...d.stops.map((s)=>ListTile(dense:true,leading:Icon(Icons.circle,color:_ownFleetStatusColor(s.status),size:13),
     title:Text('Entrega ${s.ordinal}'),subtitle:Text(_ownFleetStatusLabel(s.status)),
     trailing:s.status=='delivered'?IconButton(tooltip:'Ver comprobante',onPressed:()=>_proof(s.ordinal),icon:const Icon(Icons.receipt_long_outlined)):null)),
-  ]);
+  ]);}
   if(route==null)return const SizedBox.shrink();
   final p=ownFleetMapProjection(route,_block,_geometry,d.nextOrdinal),
    start=_block<0?0:route.blockLengths.take(_block).fold<int>(0,(a,b)=>a+b),length=_block<0?route.stops.length:route.blockLengths[_block];
@@ -275,14 +275,14 @@ class _OwnFleetStopScreenState extends State<OwnFleetStopScreen> with WidgetsBin
   if(!_current||_card==null)return;
   try{if(await launchUrl(Uri(scheme:'tel',path:number),mode:LaunchMode.externalApplication))return;}catch(_){/* no dialer */}
   if(!_current)return;await Clipboard.setData(ClipboardData(text:number));
-  if(_current)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Teléfono copiado.')));
+  if(mounted&&_current)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Teléfono copiado.')));
  }
  Future<void> _navigate()async{
   if(!_current||_card==null)return;
   final p=widget.stop.point,lat=p.latitude,lon=p.longitude;
   try{if(await launchUrl(Uri.parse('geo:$lat,$lon?q=$lat,$lon'),mode:LaunchMode.externalApplication))return;}catch(_){/* no geo handler */}
   if(!_current)return;await Clipboard.setData(ClipboardData(text:'$lat, $lon'));
-  if(_current)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Coordenadas copiadas.')));
+  if(mounted&&_current)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Coordenadas copiadas.')));
  }
  Future<void> _locate()async{
   if(!_current||_locating)return;
@@ -315,7 +315,7 @@ class _OwnFleetStopScreenState extends State<OwnFleetStopScreen> with WidgetsBin
     await widget.api.confirmDelivery(widget.execution,widget.stop.ordinal,key,name,signature,photo,confirmed:true);
    }));}
   finally{_dialogOpen=false;}
-  if(result==true&&_current)Navigator.of(context).pop();
+  if(mounted&&result==true&&_current)Navigator.of(context).pop();
  }
  Future<void> _report(bool missing)async{
   if(!_canDeliver&&!_canCorrect)return;
@@ -340,7 +340,7 @@ class _OwnFleetStopScreenState extends State<OwnFleetStopScreen> with WidgetsBin
   finally{_dialogOpen=false;}
   if(answer==null||!_current)return;setState(()=>_busy=true);
   try{await widget.api.report(widget.execution,widget.stop.ordinal,disposition:missing?'not_performed':'incident',reason:reason,note:answer,
-   corrects:correcting?widget.outcome.eventId:null,confirmed:true);if(_current)Navigator.of(context).pop();}
+   corrects:correcting?widget.outcome.eventId:null,confirmed:true);if(mounted&&_current)Navigator.of(context).pop();}
   catch(_){if(_current)setState(()=>_error='No se confirmó el cambio. Actualiza la jornada.');}
   finally{if(mounted)setState(()=>_busy=false);}
  }
@@ -441,18 +441,18 @@ class OwnFleetWorkEntry extends StatefulWidget{
  @override State<OwnFleetWorkEntry> createState()=>_OwnFleetWorkEntryState();
 }
 class _OwnFleetWorkEntryState extends State<OwnFleetWorkEntry>{
- String? _actor;bool _ready=false,_open=false,_lastVisible=false,_showOther=false;int _revision=0;OwnFleetApi? _api;
+ String? _ownFleetActorId;bool _ready=false,_open=false,_lastVisible=false,_showOther=false;int _revision=0;OwnFleetApi? _api;
  bool get _eligible=>ownFleetDriverBuildEnabled&&widget.visible&&!widget.store.conductorAppAccessGateVisible&&widget.store.user!=null;
  @override void initState(){super.initState();widget.store.addListener(_check);_check();}
  @override void didUpdateWidget(covariant OwnFleetWorkEntry old){super.didUpdateWidget(old);if(old.store!=widget.store){old.store.removeListener(_check);widget.store.addListener(_check);}_check();}
  @override void dispose(){widget.store.removeListener(_check);_revision++;super.dispose();}
  void _check(){
   final actor=_eligible?widget.store.user?.id:null;
-  if(actor==_actor&&widget.visible==_lastVisible)return;
+  if(actor==_ownFleetActorId&&widget.visible==_lastVisible)return;
   final rev=++_revision;
   // All UI refreshes are post-frame, so a store change during an ancestor
   // AnimatedBuilder does not cause setState while building.
-  _actor=actor;_lastVisible=widget.visible;_ready=false;_api=null;_showOther=false;
+  _ownFleetActorId=actor;_lastVisible=widget.visible;_ready=false;_api=null;_showOther=false;
   WidgetsBinding.instance.addPostFrameCallback((_)async{
    if(!mounted||rev!=_revision)return;
    setState((){});
@@ -468,7 +468,7 @@ class _OwnFleetWorkEntryState extends State<OwnFleetWorkEntry>{
   });
  }
  Future<void> _show()async{
-  final a=_actor,api=_api,store=widget.store;
+  final a=_ownFleetActorId,api=_api,store=widget.store;
   if(!_eligible||!_ready||_open||a==null||api==null)return;
   final client=Supabase.instance.client;
   bool current()=>ownFleetDriverBuildEnabled&&!store.conductorAppAccessGateVisible&&store.user?.id==a&&client.auth.currentUser?.id==a;
