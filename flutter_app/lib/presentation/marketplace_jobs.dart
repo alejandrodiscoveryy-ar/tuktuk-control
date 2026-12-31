@@ -214,7 +214,7 @@ String _marketplaceJobStatusMessage(String status) {
   return switch (status) {
     'accepted' => 'Servicio aceptado · prepárate para salir',
     'en_route' => 'Vas camino al punto de recogida',
-    'pickup' => 'Aviso enviado al cliente · continúa al destino',
+    'pickup' => 'Aviso enviado al cliente · confirma la recogida para iniciar',
     'in_progress' => 'Servicio en curso hacia el destino',
     'completed' => 'Servicio finalizado · pendiente de liquidación',
     'settled' => 'Servicio completado y liquidado',
@@ -264,8 +264,28 @@ String? _marketplaceJobActionLabel(String? action) {
 }
 
 bool _marketplaceJobCanFinish(MarketplaceJob job) =>
-    job.status == 'pickup' ||
     job.status == 'in_progress';
+
+bool _marketplaceJobCanStartService(MarketplaceJob job) =>
+    job.status == 'pickup';
+
+String? _marketplaceJobPrimaryAction(MarketplaceJob job) {
+  if (_marketplaceJobCanFinish(job)) return 'finish_service';
+  if (_marketplaceJobCanStartService(job)) return 'start_service';
+  if ((job.status == 'accepted' && job.nextAction == 'start_en_route') ||
+      (job.status == 'en_route' && job.nextAction == 'mark_pickup')) {
+    return 'mark_pickup';
+  }
+  return null;
+}
+
+String? _marketplaceJobPrimaryLabel(MarketplaceJob job) =>
+    switch (_marketplaceJobPrimaryAction(job)) {
+      'finish_service' => 'Finalizar carrera',
+      'start_service' => 'Iniciar servicio',
+      'mark_pickup' => 'Tocar claxon',
+      _ => null,
+    };
 
 bool _marketplaceJobCanDriverCancel(MarketplaceJob job) {
   return job.status == 'accepted' ||
@@ -2898,15 +2918,23 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     }
   }
 
-  Future<void> _advanceJob(MarketplaceJob job) async {
-    final finishing = _marketplaceJobCanFinish(job);
-    final canNotify = (job.status == 'accepted' &&
-            job.nextAction == 'start_en_route') ||
-        (job.status == 'en_route' && job.nextAction == 'mark_pickup');
-    final action = finishing ? 'finish_service' : 'mark_pickup';
+  // A background scope request may have started before a mutation. Wait for
+  // it, then issue a fresh read so a late pickup response cannot be mistaken
+  // for a failed (or a new) start.
+  Future<void> _refreshStartedService(String userId) async {
+    final pending = _scopeRequests['active'];
+    if (pending != null) await pending;
+    if (!mounted || widget.store.user?.id != userId) return;
+    await _loadScope('active');
+  }
 
-    if (_busyJobId != null || _autoEnRouteInFlight.contains(job.id) ||
-        (!finishing && !canNotify)) {
+  Future<void> _advanceJob(MarketplaceJob job) async {
+    final action = _marketplaceJobPrimaryAction(job);
+    final finishing = action == 'finish_service';
+    final starting = action == 'start_service';
+    final requestUserId = widget.store.user?.id;
+    if (requestUserId == null || action == null || _busyJobId != null ||
+        _autoEnRouteInFlight.contains(job.id)) {
       return;
     }
 
@@ -2914,9 +2942,42 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
 
     final keyName = '${job.id}:$action';
     final key = _operationKey(job.id, action);
-    final requestUserId = widget.store.user?.id;
-
     try {
+      if (starting) {
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('¿Iniciar servicio?'),
+            content: Text(job.serviceCode == 'passenger'
+                ? 'Confirma que el cliente ya está a bordo. El recorrido hacia el destino comenzará ahora.'
+                : 'Confirma que la recogida ya está completada para iniciar el recorrido hacia el destino.'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('Cancelar'),
+              ),
+              FilledButton(
+                key: const ValueKey('confirm-start-service'),
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('Confirmar inicio'),
+              ),
+            ],
+          ),
+        );
+        if (confirmed != true || !mounted ||
+            widget.store.user?.id != requestUserId) return;
+        // The driver may have reopened/refreshed this ride on another device
+        // while deciding. Never start another ride or a terminal state.
+        final pending = _scopeRequests['active'];
+        if (pending != null) await pending;
+        if (!mounted || widget.store.user?.id != requestUserId) return;
+        final stillPickup = _active.any((latest) =>
+            latest.id == job.id && _marketplaceJobCanStartService(latest));
+        if (!stillPickup) {
+          toast(context, 'El estado de la carrera cambió. Revisa el servicio.');
+          return;
+        }
+      }
       if (finishing) {
         await _showCustomerRatingSurvey(job.id, forFinishing: true);
         _ratingsLoaded = false;
@@ -2937,17 +2998,56 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
             _operationKey(job.id, 'start_en_route'));
         _operationKeys.remove(startKeyName);
       }
-      await _service.advance(job.id, action, key);
-      if (widget.store.user?.id != requestUserId) return;
+      final advance = _service.advance(job.id, action, key);
+      final advanced = await (starting
+          ? advance.timeout(const Duration(seconds: 15))
+          : advance);
+      if (!mounted || widget.store.user?.id != requestUserId) return;
+      if (starting) {
+        if (advanced.id != job.id || advanced.status != 'in_progress') {
+          throw StateError('START_SERVICE_NOT_CONFIRMED');
+        }
+        await _refreshStartedService(requestUserId);
+        if (!mounted || widget.store.user?.id != requestUserId) return;
+        // If the fresh read failed or still returned the old pickup state,
+        // the successful server mutation itself is authoritative for this
+        // same active ride. Never resurrect a ride no longer in the list.
+        if (_active.any((latest) =>
+            latest.id == job.id && latest.status == 'pickup')) {
+          setState(() => _active = _active.map((latest) =>
+              latest.id == job.id
+                  ? latest.withConfirmedServiceStart(advanced)
+                  : latest).toList());
+        }
+        _operationKeys.remove(keyName);
+        if (_active.any((latest) =>
+            latest.id == job.id && latest.status == 'in_progress')) {
+          toast(context, 'Servicio iniciado. Continúa hacia el destino.');
+        }
+        return;
+      }
       _operationKeys.remove(keyName);
-      if (!mounted) return;
       await _refreshAfterJobMutation();
       if (mounted && action == 'mark_pickup') {
         toast(context, 'Llegada confirmada: el cliente recibirá el aviso.');
       }
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || widget.store.user?.id != requestUserId) return;
 
+      if (starting) {
+        // A timeout can occur after the server commits. Do not send a new
+        // key, start automatically, or open rating from an uncertain state.
+        await _refreshStartedService(requestUserId);
+        if (!mounted || widget.store.user?.id != requestUserId) return;
+        if (_active.any((latest) =>
+            latest.id == job.id && latest.status == 'in_progress')) {
+          _operationKeys.remove(keyName);
+          toast(context, 'El inicio del servicio está confirmado.');
+        } else {
+          toast(context, 'No pudimos confirmar el inicio. Actualiza y vuelve a intentarlo.');
+        }
+        return;
+      }
       if (finishing) {
         toast(
           context,
@@ -4943,12 +5043,10 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     final available = vehicle?.acceptingJobs == true;
     final active = _active.isNotEmpty ? _active.first : null;
     final onRide = active != null;
-    final canFinish = active != null && _marketplaceJobCanFinish(active);
-    final canNotify = active != null &&
-        ((active.status == 'accepted' &&
-                active.nextAction == 'start_en_route') ||
-            (active.status == 'en_route' &&
-                active.nextAction == 'mark_pickup'));
+    final primaryAction = active == null ? null : _marketplaceJobPrimaryAction(active);
+    final canFinish = primaryAction == 'finish_service';
+    final canNotify = primaryAction == 'mark_pickup';
+    final canStartService = primaryAction == 'start_service';
     final manualFinishAction = _manualFinishAction(active);
     final canCancel = active != null && _marketplaceJobCanDriverCancel(active);
     final busy = active != null &&
@@ -5296,7 +5394,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
                                   ),
                                 ),
                               ),
-                              if (canFinish || canNotify) ...[
+                              if (canFinish || canNotify || canStartService) ...[
                                 SizedBox(
                                   width: double.infinity,
                                   height: 48,
@@ -5316,12 +5414,12 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
                                         : Icon(
                                             canFinish
                                                 ? Icons.check_circle_outline_rounded
-                                                : Icons.volume_up_rounded,
+                                                : canStartService
+                                                    ? Icons.route_rounded
+                                                    : Icons.volume_up_rounded,
                                           ),
                                     label: Text(
-                                      canFinish
-                                          ? 'Finalizar carrera'
-                                          : 'Tocar claxon',
+                                      _marketplaceJobPrimaryLabel(active)!,
                                     ),
                                   ),
                                 ),
@@ -5354,7 +5452,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
                                   ),
                                 ),
                               ),
-                              if (!canFinish && !canNotify && !canCancel)
+                              if (!canFinish && !canNotify && !canStartService && !canCancel)
                                 TextButton(
                                   onPressed: () => _openWorkPanel(0),
                                   child: const Text(
@@ -6462,11 +6560,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
                     onContact:
                         scope == 'history' ? null : () => _contactJob(job),
                     onAdvance: scope == 'active' &&
-                            (_marketplaceJobCanFinish(job) ||
-                                (job.status == 'en_route' &&
-                                    job.nextAction == 'mark_pickup') ||
-                                (job.status == 'accepted' &&
-                                    job.nextAction == 'start_en_route'))
+                            _marketplaceJobPrimaryAction(job) != null
                         ? () => _advanceJob(job)
                         : null,
                     onCancel: scope != 'history' &&
