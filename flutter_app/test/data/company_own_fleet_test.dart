@@ -20,7 +20,7 @@ Map<String,dynamic> itinerary()=> {
   'execution_id':execution,'route_source':'reviewed_road_estimate','actual_distance_m':null,'actual_duration_s':null,
   'pickup':{'label':'Almacén ficticio','point':{'lat':23.1,'lon':-82.4}},
   'planned_distance_m':15000,'planned_duration_s':1800,
-  'blocks':[for(var i=0;i<4;i++){'ordinal':i+1,'offset':i*4,'parcel_keys':[for(var j=1;j<=(i==3?3:4);j++)'J'+(i*4+j).toString()]}],
+  'blocks':[for(var i=0;i<4;i++){'ordinal':i+1,'offset':i*4,'parcel_keys':[for(var j=1;j<=(i==3?3:4);j++)'J${i*4+j}']}],
   'stops':[for(var i=1;i<=15;i++){'ordinal':i,'parcel_key':'J$i','point':{'lat':23.1,'lon':-82.4},'status':status(i),'distance_m':1000,'duration_seconds':120}],
 };
 Map<String,dynamic> card()=> {
@@ -57,12 +57,12 @@ void main(){
  });
  test('default-disabled and switched session do not return or dispatch private data',()async{
   var calls=0;
-  final blocked=OwnFleetApi.forTesting(enabled:false,actor:()=>actor,rpc:(_,_)async{calls++;return true;},media:(_,_)async{calls++;throw StateError('network');});
+  final blocked=OwnFleetApi.forTesting(enabled:false,actor:()=>actor,rpc:(unusedName,unusedParams)async{calls++;return true;},media:(unusedName,unusedParams)async{calls++;throw StateError('network');});
   expect(await blocked.ready(),false);expect(calls,0);
   await expectLater(()=>blocked.listDays(),throwsStateError);expect(calls,0);
   var current=actor;
   final wait=Completer<Object?>();
-  final api=OwnFleetApi.forTesting(enabled:true,actor:()=>current,rpc:(_,_)=>wait.future,media:(_,_)async=>throw StateError('network'));
+  final api=OwnFleetApi.forTesting(enabled:true,actor:()=>current,rpc:(unusedName,unusedParams)=>wait.future,media:(unusedName,unusedParams)async=>throw StateError('network'));
   final result=api.stopCard(execution,13);
   current=pre;wait.complete(card());
   await expectLater(result,throwsStateError);
@@ -79,7 +79,7 @@ void main(){
        expect(params['p_key'],ownFleetRequestKey(actor,'start',[pre,1]));started=true;return execution;
       default:throw StateError('unexpected RPC');
     }
-  },media:(_,_)async=>throw StateError('unexpected media'));
+  },media:(unusedName,unusedParams)async=>throw StateError('unexpected media'));
   expect(await api.ready(),true);
   final selected=(await api.listDays()).single;
   await expectLater(api.start(selected,confirmed:false),throwsStateError);
@@ -111,7 +111,7 @@ void main(){
   final api=OwnFleetApi.forTesting(enabled:true,actor:()=>actor,rpc:(name,params)async{
     if(name=='tuktuk_fleet_close_day_v1'){expect(params['p_reason'],'Fin de jornada');return receipt;}
     expect(name,'tuktuk_fleet_driver_day_read_v1');return day(closed:true);
-  },media:(_,_)async=>throw StateError('no media'));
+  },media:(unusedName,unusedParams)async=>throw StateError('no media'));
   final state=await api.close(execution,'Fin de jornada',confirmed:true);
   expect(state.closed,true);expect(state.delivered,11);expect(state.notPerformed,4);
  });
