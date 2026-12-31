@@ -21,17 +21,17 @@ void main(){
   expect(List.generate(all.stops.length,all.markerLabel).whereType<String>().toList(),['A','B1','B2','B3','B4','F']);
   for(var i=0,offset=0;i<4;i++){final route=companyDayMapRoutes[i];expect(all.stops[offset],route.stops.first);offset+=route.legs.length;expect(all.stops[offset],route.stops.last);}
   final session=CompanyOwnFleetDaySession(resumeExample:true);
-  expect(session.accepted,isTrue);expect(session.activeRoute,3);expect(session.started,isFalse);expect(session.completedDeliveries,12);
-  expect(List.generate(4,session.deliveredOn),[4,4,4,0]);session.startRoute(3);expect(session.nextStop,CompanyOwnFleetDaySession.routes[3].first);
+  expect(session.accepted,isTrue);expect(session.activeRoute,3);expect(session.started,isFalse);expect(session.completedDeliveries,11);expect(session.notPerformedDeliveries,1);expect(session.state(2,3),CompanyDayStopState.notPerformed);
+  expect(List.generate(4,session.deliveredOn),[4,4,3,0]);session.startRoute(3);expect(session.nextStop,CompanyOwnFleetDaySession.routes[3].first);
  });
- testWidgets('owner rehearsal starts with three completed blocks and shows estimated accumulated/remaining totals',(tester)async{
+ testWidgets('owner rehearsal starts with Los Pinos not performed and shows estimated accumulated/remaining totals',(tester)async{
   tester.view.physicalSize=const Size(390,844);tester.view.devicePixelRatio=1;
   addTearDown(tester.view.resetPhysicalSize);addTearDown(tester.view.resetDevicePixelRatio);
   await tester.pumpWidget(MaterialApp(home:CompanyOwnFleetDayPreviewScreen(current:()=>true,mapLoader:()=>Future.error(StateError('FIXTURE_MAP_OFFLINE')))));
   await tester.pumpAndSettle();
-  expect(find.text('12/15'),findsOneWidget);
-  expect(find.text('Completado (estim.): 27,7 km · 71 min'),findsOneWidget);
-  expect(find.text('Pendiente (estim.): 6,8 km · 19 min'),findsOneWidget);
+  expect(find.text('11/15'),findsOneWidget);
+  expect(find.text('Completado (estim.): 24,9 km · 63 min'),findsOneWidget);
+  expect(find.text('No completado (estim.): 9,7 km · 26 min'),findsOneWidget);
   expect(find.text('Jornada aceptada · Ruta 4 de 4'),findsOneWidget);
   expect(find.byKey(const ValueKey('own-fleet-preview-start')),findsOneWidget);
   expect(find.byKey(const ValueKey('own-fleet-preview-accept')),findsNothing);
@@ -177,7 +177,8 @@ void main(){
     expect(find.byKey(const ValueKey('own-fleet-locate')),findsOneWidget);
     final proof=find.byKey(const ValueKey('own-fleet-preview-proof'));
     if(proof.evaluate().isEmpty)await tester.scrollUntilVisible(proof,220);
-    await Scrollable.ensureVisible(tester.element(proof),alignment:.5);
+    await Scrollable.ensureVisible(tester.element(proof),alignment:.5,duration:Duration.zero);
+    await tester.pumpAndSettle();expect(proof.hitTestable(),findsOneWidget);
     await tester.tap(proof);await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last,'Receptor de prueba');
     await tester.testTextInput.receiveAction(TextInputAction.done);
@@ -210,6 +211,79 @@ void main(){
   await tester.pumpWidget(MaterialApp(home:CompanyOwnFleetDayPreviewScreen(current:()=>allowed,resumeExample:false,mapLoader:()=>Future.error(StateError('FIXTURE_MAP_OFFLINE')))));
   await tester.pumpAndSettle();
   expect(find.text('El acceso ya no está disponible.'),findsOneWidget);
+ });
+
+ test('closing historical day preserves 11 performed and 4 not performed without proof',(){
+  final day=CompanyOwnFleetDaySession(resumeExample:true);
+  expect(day.completedDeliveries,11);
+  expect(day.pendingDeliveries,3);
+  expect(day.notPerformedDeliveries,1);
+  expect(()=>day.closeDay(''),throwsStateError);
+  day.closeDay('Fin de jornada');
+  expect(day.dayClosed,isTrue);expect(day.closedAt,isNotNull);
+  expect(day.completedDeliveries,11);expect(day.notPerformedDeliveries,4);expect(day.incidentDeliveries,0);expect(day.pendingDeliveries,0);
+  expect(day.closedRoutes,4);
+  expect(day.issue(2,3)?.reason,CompanyDayIssueReason.notPerformed);
+  expect(day.issue(3,0)?.note,'Fin de jornada');
+  expect(day.legs(CompanyDayStopState.delivered),{for(var i=0;i<11;i++)i});
+  expect(day.legs(CompanyDayStopState.notPerformed),{11,12,13,14});
+  expect(()=>day.startRoute(3),throwsStateError);
+  expect(()=>day.reportIssue(0,0,const CompanyDayIssue(CompanyDayIssueReason.absent,'')),throwsStateError);
+ });
+ test('incident does not count as delivered; next stop advances and route stays incomplete',(){
+  final day=CompanyOwnFleetDaySession();day.accept();day.startRoute(0);
+  day.reportIssue(0,0,const CompanyDayIssue(CompanyDayIssueReason.absent,''));
+  expect(day.completedDeliveries,0);expect(day.nextIndex,1);expect(day.incidentDeliveries,1);
+  for(var i=1;i<4;i++){day.simulateDelivery(0,i);}
+  day.closeRoute(0);expect(day.routeClosed(0),isTrue);expect(day.routeDelivered(0),isFalse);expect(day.activeRoute,1);
+  day.reportIssue(0,1,const CompanyDayIssue(CompanyDayIssueReason.notPerformed,'Corrección del conductor'));
+  expect(day.completedDeliveries,2);expect(day.notPerformedDeliveries,1);
+  expect(day.legs(CompanyDayStopState.delivered),{2,3});
+  day.closeRouteIncomplete(1,const CompanyDayIssue(CompanyDayIssueReason.notPerformed,'Fin de jornada'));
+  expect(day.notPerformedDeliveries,5);expect(day.activeRoute,2);
+ });
+ testWidgets('owner closes day with remaining stops preserved instead of claiming delivery',(tester)async{
+  tester.view.physicalSize=const Size(390,844);tester.view.devicePixelRatio=1;
+  addTearDown(tester.view.resetPhysicalSize);addTearDown(tester.view.resetDevicePixelRatio);
+  await tester.pumpWidget(MaterialApp(home:CompanyOwnFleetDayPreviewScreen(current:()=>true,mapLoader:()=>Future.error(StateError('FIXTURE_MAP_OFFLINE')))));
+  await tester.pumpAndSettle();
+  final close=find.byKey(const ValueKey('own-fleet-close-day'));
+  await tester.ensureVisible(close);await tester.tap(close);await tester.pumpAndSettle();
+  expect(find.text('3 entrega(s) sin realizar. No se marcarán como entregadas.'),findsOneWidget);
+  expect(tester.widget<FilledButton>(find.byKey(const ValueKey('own-fleet-issue-confirm'))).onPressed,isNull);
+  await tester.tap(find.text('Fin de jornada'));await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const ValueKey('own-fleet-issue-confirm')));await tester.pumpAndSettle();
+  expect(find.text('Jornada cerrada · incompleta'),findsOneWidget);
+  expect(find.text('11/15'),findsOneWidget);expect(find.text('4 no realizadas'),findsOneWidget);
+  expect(find.byKey(const ValueKey('own-fleet-preview-start')),findsNothing);expect(find.byKey(const ValueKey('own-fleet-close-day')),findsNothing);
+  final route=find.byKey(const ValueKey('own-fleet-preview-route-4'));
+  await tester.scrollUntilVisible(route,200);await tester.ensureVisible(route);await tester.tap(route);await tester.pumpAndSettle();
+  final stop=find.byKey(const ValueKey('own-fleet-stop-3-0'));await tester.scrollUntilVisible(stop,150);await tester.ensureVisible(stop);await tester.tap(stop);await tester.pumpAndSettle();
+  expect(find.text('Ruta 4 · No realizada'),findsOneWidget);expect(find.byKey(const ValueKey('own-fleet-report-incident')),findsNothing);
+  expect(tester.takeException(),isNull);
+ });
+
+ testWidgets('report absent customer and continue to next pending stop without incrementing delivered',(tester)async{
+  tester.view.physicalSize=const Size(390,844);tester.view.devicePixelRatio=1;
+  addTearDown(tester.view.resetPhysicalSize);addTearDown(tester.view.resetDevicePixelRatio);
+  await tester.pumpWidget(MaterialApp(home:CompanyOwnFleetDayPreviewScreen(current:()=>true,mapLoader:()=>Future.error(StateError('FIXTURE_MAP_OFFLINE')))));
+  await tester.pumpAndSettle();
+  Future<void> tapKey(String key)async{
+   final f=find.byKey(ValueKey(key));if(f.evaluate().isEmpty)await tester.scrollUntilVisible(f,200);
+   await Scrollable.ensureVisible(tester.element(f),alignment:.5);await tester.pumpAndSettle();await tester.tap(f);await tester.pumpAndSettle();
+  }
+  await tapKey('own-fleet-preview-start');await tapKey('own-fleet-preview-deliver');
+  expect(find.text('Entrega 13 de 15'),findsOneWidget);
+  await tapKey('own-fleet-report-incident');
+  expect(find.text('Cliente ausente'),findsOneWidget);
+  await tester.tap(find.byKey(const ValueKey('own-fleet-issue-confirm')));await tester.pumpAndSettle();
+  expect(find.text('Jornada aceptada · Ruta 4 de 4'),findsOneWidget);
+  expect(find.text('11/15'),findsOneWidget);
+  final next=find.text('Entrega 14 de 15');if(next.evaluate().isEmpty)await tester.scrollUntilVisible(next,150);
+  expect(next,findsOneWidget);
+  final map=find.byType(CompanyPreviewStreetMap);if(map.evaluate().isEmpty)await tester.scrollUntilVisible(map,150);
+  expect(tester.widget<CompanyPreviewStreetMap>(map).incidentLegs,{0});
+  expect(tester.takeException(),isNull);
  });
  test('owner preview rehearses an entire local route without any service client', () async {
   final session=CompanyOwnerPreviewSession(now: now);

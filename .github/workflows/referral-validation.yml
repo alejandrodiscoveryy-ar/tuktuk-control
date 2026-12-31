@@ -93,8 +93,9 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        # Same official PostgreSQL 17 image, without the Docker Hub pull quota.
-        image: public.ecr.aws/docker/library/postgres:17
+        # Official PostgreSQL 17 image; the ECR public mirror returned a data-limit error.
+        # Disposable CI only; no production database or credentials are used.
+        image: docker.io/library/postgres:17
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
