@@ -88,9 +88,11 @@ typedef ExternalUrlLauncher = Future<bool> Function(Uri uri);
 final marketplaceJobRefreshRequests = ValueNotifier<int>(0);
 final marketplaceJobPushPending = ValueNotifier<bool>(false);
 
-// Independent preview switch. The native app cannot opt in with a dart define.
-const marketplaceOpenScheduledOffersBuildEnabled = kIsWeb &&
-    bool.fromEnvironment('TUKTUK_OPEN_SCHEDULED_OFFERS_ENABLED', defaultValue: false);
+// Build capability only. The separate server-controlled Android policy must
+// also authorize the signed-in driver before listing or claiming an offer.
+const marketplaceOpenScheduledOffersBuildEnabled =
+    bool.fromEnvironment('TUKTUK_OPEN_SCHEDULED_OFFERS_ENABLED', defaultValue: false) &&
+    (kIsWeb || bool.fromEnvironment('TUKTUK_OPEN_SCHEDULED_ANDROID_CAPABLE', defaultValue: false));
 final marketplaceOpenScheduledRefreshRequests = ValueNotifier<int>(0);
 
 bool isOpenScheduledOfferPushKind(Object? kind) =>
@@ -530,7 +532,7 @@ class PushNotificationService {
     handleForegroundPushData(message.data);
     if (isOpenScheduledOfferPushKind(message.data['kind'])) {
       final offerId = openScheduledOfferIdFromPush(message.data);
-      if (marketplaceOpenScheduledOffersBuildEnabled && offerId != null) {
+      if (kIsWeb && marketplaceOpenScheduledOffersBuildEnabled && offerId != null) {
         showWebForegroundNotification(
           title: 'Reserva programada disponible',
           body: 'Abre Reservas disponibles en Trabajos.',
