@@ -10,7 +10,7 @@ import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 import 'package:app_links/app_links.dart';
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform, kIsWeb;
+    show TargetPlatform, compute, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:intl/intl.dart';
@@ -43,6 +43,7 @@ import 'services/referral_share.dart';
 import 'services/project_identity_runtime.dart';
 import 'services/marketplace_guided_capture.dart' as guided_capture;
 import 'services/marketplace_identity_capture.dart' as identity_capture;
+import 'services/marketplace_image_decode.dart';
 import 'services/marketplace_operational_gps_policy.dart';
 import 'services/marketplace_operational_gps_io.dart';
 import 'domain/marketplace_vehicle_capacity_policy.dart';

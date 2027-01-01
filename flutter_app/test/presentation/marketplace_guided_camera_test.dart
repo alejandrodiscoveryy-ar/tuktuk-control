@@ -10,7 +10,9 @@ void main() {
     expect(ui, contains("'vehicle_photo' => 'vehicle'"));
     expect(ui, contains("'identity_document' =>"));
     expect(ui, contains('captureGuidedMarketplacePhoto'));
-    expect(ui, contains('normalizeMarketplaceImage('));
+    expect(ui, contains('await normalizeMarketplaceImageAsync('));
+    expect('await normalizeMarketplaceImageAsync('.allMatches(ui).length, 2);
+    expect(ui, isNot(contains('normalizeMarketplaceImage(')));
     expect(ui, contains('_choosePhotoSource()'));
   });
 
