@@ -72,9 +72,9 @@ class CompanyDeliveryStop {
   const CompanyDeliveryStop({required this.id, required this.ordinal,
     required this.recipient, required this.address, required this.phone,
     required this.alternate, required this.reference, required this.delivered,
-    this.orderRef, this.packageCount, this.products, this.observations});
+    this.orderRef, this.packageCount, this.products, this.observations, this.supplier});
   final String id, recipient, address, phone, reference;
-  final String? alternate, orderRef, observations;
+  final String? alternate, orderRef, observations, supplier;
   final int? packageCount;
   // Null reports no recorded contents, not an empty manifest or zero packages.
   final List<OwnFleetProduct>? products;
@@ -89,13 +89,17 @@ class CompanyDeliveryStop {
       reference==null||ordinal==null||ordinal<1||ordinal>500||x['delivered'] is! bool) { return null; }
     try {
       final orderRef=_fleetOptionalText(x['order_ref'],100);
+      final supplier=_fleetOptionalText(x['supplier'],120);
+      if(supplier!=null&&RegExp(r'[\x00-\x1F\x7F]|^[=@]').hasMatch(supplier)) {
+        return null;
+      }
       final observations=_fleetOptionalText(x['observations'],500);
       final packageCount=x['package_count']==null?null:_fleetInt(x['package_count'],1,500);
       final products=x['products']==null?null:List<OwnFleetProduct>.unmodifiable(
         _fleetList(x['products'],100).map(OwnFleetProduct.parse));
       return CompanyDeliveryStop(id:id,ordinal:ordinal,recipient:name,address:address,
         phone:phone,alternate:alternate,reference:reference,delivered:x['delivered']==true,
-        orderRef:orderRef,packageCount:packageCount,products:products,observations:observations);
+        orderRef:orderRef,packageCount:packageCount,products:products,observations:observations,supplier:supplier);
     } on FormatException {
       // Invalid recorded data must not be displayed as a confirmed package.
       return null;
