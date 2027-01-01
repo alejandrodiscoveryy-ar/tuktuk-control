@@ -32,8 +32,8 @@ jobs:
       - run: flutter pub get
       - name: Analyze photo/registration source
         run: flutter analyze
-      - name: Native VM worker, guided camera, and onboarding contracts
-        run: flutter test test/domain/marketplace_image_test.dart test/presentation/marketplace_identity_camera_test.dart test/presentation/marketplace_guided_camera_test.dart
+      - name: Native VM worker, guided camera, onboarding and Android edge-to-edge contracts
+        run: flutter test test/domain/marketplace_image_test.dart test/presentation/marketplace_identity_camera_test.dart test/presentation/marketplace_guided_camera_test.dart test/presentation/android_edge_to_edge_insets_test.dart
       - name: Browser image compatibility
         env:
           CHROME_EXECUTABLE: /usr/bin/google-chrome

@@ -2650,6 +2650,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
       await showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
+        useSafeArea: true,
         backgroundColor: Colors.transparent,
         barrierColor: Colors.black.withValues(alpha: .48),
         builder: (sheetContext) {
@@ -3047,6 +3048,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     final reason = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
       barrierColor: Colors.black.withValues(alpha: .48),
       builder: (sheetContext) {
@@ -3274,6 +3276,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
       barrierColor: Colors.black.withValues(alpha: .48),
       builder: (sheetContext) {
@@ -3284,7 +3287,8 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
           child: _WorkMapGlassPanel(
             margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
-            child: Column(
+            child: SingleChildScrollView(
+              child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
@@ -3458,6 +3462,7 @@ class _MarketplaceJobsScreenState extends State<MarketplaceJobsScreen>
                   ),
                 ),
               ],
+              ),
             ),
           ),
         );
