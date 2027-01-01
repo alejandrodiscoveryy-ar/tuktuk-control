@@ -353,6 +353,73 @@ void main(){
   expect(companyPrivateOfferResponseKey(id,other,true),isNot(companyPrivateOfferResponseKey(id,other,false)));
  });
 
+ Map<String,dynamic> stop(int ordinal,String stopId)=> {
+   'parcel_id':stopId,'ordinal':ordinal,'recipient_name':'Receptor fixture $ordinal',
+   'address':'Dirección fixture','phone':'55550000','reference':'Esquina fixture',
+   'delivered':false,
+ };
+ test('contents RPC is opt-in and legacy does not probe v4',(){
+   expect(companyPrivateItineraryRpc(contentsV4:false),'driver_get_tuktuk_company_itinerary_v3');
+   expect(companyPrivateItineraryRpc(contentsV4:true),'driver_get_tuktuk_company_itinerary_v4');
+   expect(companyPrivateItineraryRpc(),companyItineraryContentsV4BuildEnabled?
+     'driver_get_tuktuk_company_itinerary_v4':'driver_get_tuktuk_company_itinerary_v3');
+ });
+ test('private stop contents preserve optional legacy fields and validate exact typed manifest',(){
+   final legacy=CompanyDeliveryStop.fromMap(stop(1,id))!;
+   expect(legacy.orderRef,isNull);expect(legacy.packageCount,isNull);expect(legacy.products,isNull);expect(legacy.observations,isNull);
+   final rowWithContents={...stop(1,id),'order_ref':'PED-FIXTURE','package_count':2,'observations':'Avisar al llegar (fixture)','products':[
+     {'name':'Huevos fixture','quantity':'2','unit':'cartones'},
+     {'name':'Queso fixture','quantity':'1.25','unit':'kg','private_cost':999},
+     {'name':'Bolsa fixture','quantity':null,'unit':null},
+   ]};
+   final parsed=CompanyDeliveryStop.fromMap(rowWithContents)!;
+   expect(parsed.orderRef,'PED-FIXTURE');expect(parsed.packageCount,2);expect(parsed.observations,'Avisar al llegar (fixture)');
+   expect(parsed.products!.map((p)=>p.name),['Huevos fixture','Queso fixture','Bolsa fixture']);
+   expect(parsed.products![1].quantity,'1.25');expect(parsed.products![1].unit,'kg');
+   expect(parsed.products![2].quantity,isNull);
+   expect(()=>parsed.products!.clear(),throwsUnsupportedError);
+   expect(CompanyDeliveryStop.fromMap({...stop(1,id),'products':[]})!.products,isEmpty);
+   expect(CompanyDeliveryStop.fromMap({...rowWithContents,'package_count':0}),isNull);
+   expect(CompanyDeliveryStop.fromMap({...rowWithContents,'package_count':'2'}),isNull);
+   expect(CompanyDeliveryStop.fromMap({...rowWithContents,'products':[{'name':'Fixture','quantity':'-1'}]}),isNull);
+   expect(CompanyDeliveryStop.fromMap({...rowWithContents,'products':[{'name':'Fixture','quantity':2}]}),isNull);
+   expect(CompanyDeliveryStop.fromMap({...rowWithContents,'products':{}}),isNull);
+   expect(CompanyDeliveryStop.fromMap({...rowWithContents,'order_ref':123}),isNull);
+   expect(CompanyDeliveryStop.fromMap({...rowWithContents,'observations':123}),isNull);
+   expect(CompanyExecutionItinerary.fromMap({'execution_id':other,'pickup':{'address':'Almacén fixture'},'stops':[rowWithContents]},id),isNull);
+ });
+ testWidgets('private stop displays every recorded product only on authorized itinerary',(tester)async{
+   tester.view.physicalSize=const Size(412,1100);tester.view.devicePixelRatio=1;
+   addTearDown(tester.view.resetPhysicalSize);addTearDown(tester.view.resetDevicePixelRatio);
+   var authorized=true; final offer=CompanyPrivateOffer(id:id,departure:now,expires:now,
+     deliveries:2,netCents:200,supportIncluded:false,state:'assigned_company',executionId:other);
+   final itinerary=CompanyExecutionItinerary.fromMap({
+     'execution_id':other,'pickup':{'address':'Almacén fixture'},'stops':[
+       {...stop(1,id),'order_ref':'PED-FIXTURE','package_count':2,'observations':'Avisar al llegar (fixture)','products':[
+          {'name':'Huevos fixture','quantity':'2','unit':'cartones'},
+          {'name':'Queso fixture','quantity':'1.25','unit':'kg'},
+       ]},stop(2,other),
+     ],
+   },other)!;
+   Widget screen()=>MaterialApp(home:CompanyPrivateOffersScreen(
+      current:()=>authorized,load:()async=>[offer],respond:(_,__,___)async=>'declined',
+      itinerary:(execution)async{expect(execution,other);return itinerary;},
+      transition:(_,__,___)async{}));
+   await tester.pumpWidget(screen());await tester.pumpAndSettle();
+   expect(find.text('PED-FIXTURE'),findsNothing);
+   expect(find.textContaining('Huevos fixture'),findsNothing);
+   await tester.tap(find.text('Ver recorrido'));await tester.pumpAndSettle();
+   expect(find.text('Pedido: PED-FIXTURE'),findsOneWidget);
+   expect(find.text('Bultos: 2'),findsOneWidget);
+   expect(find.text('Observaciones: Avisar al llegar (fixture)'),findsOneWidget);
+   expect(find.text('Huevos fixture · 2 · cartones'),findsOneWidget);
+   expect(find.text('Queso fixture · 1.25 · kg'),findsOneWidget);
+   expect(find.text('Productos: sin informar'),findsOneWidget);
+   authorized=false;await tester.pumpWidget(screen());await tester.pumpAndSettle();
+   expect(find.textContaining('Huevos fixture'),findsNothing);
+   expect(find.text('Pedido: PED-FIXTURE'),findsNothing);
+   expect(tester.takeException(),isNull);
+ });
  testWidgets('manual jornada shares only with explicit consent and unavailable public shift',(tester)async{
   var allowed=false,shared=false;final writes=<bool>[];
   Widget page()=>MaterialApp(home:CompanyManualTrackingScreen(

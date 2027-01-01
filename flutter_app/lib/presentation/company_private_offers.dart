@@ -789,6 +789,17 @@ class _CompanyPrivateOffersScreenState extends State<CompanyPrivateOffersScreen>
           Text(s.address),Text('Teléfono: ${s.phone}'),
           if(s.alternate!=null)Text('Alternativo: ${s.alternate}'),
           Text('Referencia: ${s.reference}'),
+          if(s.observations!=null)Text('Observaciones: ${s.observations}'),
+          if(s.orderRef!=null)Text('Pedido: ${s.orderRef}'),
+          if(s.packageCount!=null)Text('Bultos: ${s.packageCount}'),
+          if(s.products!=null&&s.products!.isNotEmpty)...[
+            const Text('Productos',style:TextStyle(fontWeight:FontWeight.w600)),
+            for(final product in s.products!)Text([
+              product.name,
+              if(product.quantity!=null)product.quantity!,
+              if(product.unit!=null)product.unit!,
+            ].join(' · ')),
+          ] else Text(s.products==null?'Productos: sin informar':'Sin productos registrados'),
           if(s.delivered)const Text('Entrega confirmada') else ...[
             const Text('Pendiente de entrega'),
             if(o.state=='in_progress_company'&&widget.confirmDelivery!=null)OutlinedButton(

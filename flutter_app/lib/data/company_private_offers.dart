@@ -5,6 +5,13 @@ part of '../main.dart';
 const companyPrivateOffersBuildEnabled = kIsWeb &&
     bool.fromEnvironment('TUKTUK_COMPANY_PRIVATE_OFFERS_ENABLED');
 
+// The contents projection needs a verified server RPC and grant. Until then the
+// private itinerary uses v3 without probing an unavailable endpoint.
+const companyItineraryContentsV4BuildEnabled = kIsWeb &&
+    bool.fromEnvironment('TUKTUK_COMPANY_ITINERARY_CONTENTS_V4', defaultValue:false);
+String companyPrivateItineraryRpc({bool contentsV4=companyItineraryContentsV4BuildEnabled}) =>
+    contentsV4?'driver_get_tuktuk_company_itinerary_v4':'driver_get_tuktuk_company_itinerary_v3';
+
 class CompanyPrivateOffer {
   const CompanyPrivateOffer({required this.id, required this.departure,
     required this.expires, required this.deliveries, required this.netCents,
@@ -64,9 +71,13 @@ String companyPrivateOfferResponseKey(String actor,String offer,bool accept) {
 class CompanyDeliveryStop {
   const CompanyDeliveryStop({required this.id, required this.ordinal,
     required this.recipient, required this.address, required this.phone,
-    required this.alternate, required this.reference, required this.delivered});
+    required this.alternate, required this.reference, required this.delivered,
+    this.orderRef, this.packageCount, this.products, this.observations});
   final String id, recipient, address, phone, reference;
-  final String? alternate;
+  final String? alternate, orderRef, observations;
+  final int? packageCount;
+  // Null reports no recorded contents, not an empty manifest or zero packages.
+  final List<OwnFleetProduct>? products;
   final int ordinal;
   final bool delivered;
   static CompanyDeliveryStop? fromMap(Map<dynamic,dynamic> x) {
@@ -76,8 +87,19 @@ class CompanyDeliveryStop {
     final ordinal=_openScheduledInteger(x['ordinal']);
     if(id==null||!_openScheduledUuid(id)||name==null||address==null||phone==null||
       reference==null||ordinal==null||ordinal<1||ordinal>500||x['delivered'] is! bool) { return null; }
-    return CompanyDeliveryStop(id:id,ordinal:ordinal,recipient:name,address:address,
-      phone:phone,alternate:alternate,reference:reference,delivered:x['delivered']==true);
+    try {
+      final orderRef=_fleetOptionalText(x['order_ref'],100);
+      final observations=_fleetOptionalText(x['observations'],500);
+      final packageCount=x['package_count']==null?null:_fleetInt(x['package_count'],1,500);
+      final products=x['products']==null?null:List<OwnFleetProduct>.unmodifiable(
+        _fleetList(x['products'],100).map(OwnFleetProduct.parse));
+      return CompanyDeliveryStop(id:id,ordinal:ordinal,recipient:name,address:address,
+        phone:phone,alternate:alternate,reference:reference,delivered:x['delivered']==true,
+        orderRef:orderRef,packageCount:packageCount,products:products,observations:observations);
+    } on FormatException {
+      // Invalid recorded data must not be displayed as a confirmed package.
+      return null;
+    }
   }
 }
 class CompanyExecutionItinerary {
