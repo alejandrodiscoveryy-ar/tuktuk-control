@@ -37,6 +37,31 @@ class MarketplaceNormalizedImage {
   String get extension => 'jpg';
 }
 
+/// Keep the existing Web codec; on native, all decode/orientation/resize/JPEG
+/// work executes in a short-lived isolate. Only image bytes and asset kind are
+/// sent, never the account, storage client, UI, or private record metadata.
+Future<MarketplaceNormalizedImage> normalizeMarketplaceImageAsync({
+  required Uint8List sourceBytes,
+  required String assetKind,
+}) async {
+  if (kIsWeb) {
+    return normalizeMarketplaceImage(sourceBytes: sourceBytes, assetKind: assetKind);
+  }
+  requireMarketplaceNativeImageBytes(sourceBytes);
+  return compute(
+    _normalizeMarketplaceImageWorker,
+    (sourceBytes: sourceBytes, assetKind: assetKind),
+    debugLabel: 'marketplace-image-normalization',
+  );
+}
+
+MarketplaceNormalizedImage _normalizeMarketplaceImageWorker(
+  ({Uint8List sourceBytes, String assetKind}) request,
+) => normalizeMarketplaceImage(
+  sourceBytes: request.sourceBytes,
+  assetKind: request.assetKind,
+);
+
 MarketplaceNormalizedImage normalizeMarketplaceImage({
   required Uint8List sourceBytes,
   required String assetKind,
@@ -44,7 +69,11 @@ MarketplaceNormalizedImage normalizeMarketplaceImage({
   img.Image? decoded;
 
   try {
-    decoded = img.decodeImage(sourceBytes);
+    decoded = kIsWeb
+        ? img.decodeImage(sourceBytes)
+        : decodeMarketplaceNativeImage(sourceBytes);
+  } on FormatException {
+    rethrow;
   } catch (_) {
     throw const FormatException('La imagen seleccionada no es válida.');
   }

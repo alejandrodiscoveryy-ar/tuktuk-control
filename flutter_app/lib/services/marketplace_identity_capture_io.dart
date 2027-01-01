@@ -2,10 +2,42 @@ import 'dart:io';
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
 
 import 'marketplace_identity_geometry.dart';
+import 'marketplace_image_decode.dart';
+
+/// Native guided photo preparation, using the exact visible frame geometry.
+/// Raw/cropped bytes remain in memory and no camera or storage handle crosses
+/// the isolate boundary.
+Future<Uint8List> cropMarketplaceCameraImageAsync({
+  required Uint8List raw,
+  required Size viewport,
+  required String side,
+}) async {
+  requireMarketplaceNativeImageBytes(raw);
+  return compute(
+    _cropMarketplaceCameraImageWorker,
+    (raw: raw, width: viewport.width, height: viewport.height, side: side),
+    debugLabel: 'marketplace-guided-photo',
+  );
+}
+
+Uint8List _cropMarketplaceCameraImageWorker(
+  ({Uint8List raw, double width, double height, String side}) request,
+) {
+  final decoded = decodeMarketplaceNativeImage(request.raw);
+  final oriented = img.bakeOrientation(decoded);
+  final viewport = Size(request.width, request.height);
+  final crop = cropMarketplaceIdentityToFrame(
+    orientedPhoto: oriented,
+    viewport: viewport,
+    frame: marketplaceCaptureFrame(viewport, request.side),
+  );
+  return Uint8List.fromList(img.encodeJpg(crop, quality: 94));
+}
 
 /// Visor guiado de inscripción para rostro, vehículo y documentos en Android. La foto no se envía ni guarda
 /// de forma permanente aquí; vuelve al flujo de subida existente únicamente
@@ -122,6 +154,7 @@ class _IdentityCameraScreenState extends State<_IdentityCameraScreen>
   Future<void> _takePhoto() async {
     final controller = _controller;
     final viewport = _lastViewport;
+    final generation = _generation;
     if (_busy ||
         controller == null ||
         !controller.value.isInitialized ||
@@ -133,6 +166,9 @@ class _IdentityCameraScreenState extends State<_IdentityCameraScreen>
       final photo = await controller.takePicture();
       late final Uint8List raw;
       try {
+        if (await photo.length() > marketplaceNativeImageMaxBytes) {
+          throw const FormatException('La fotografía es demasiado grande.');
+        }
         raw = await photo.readAsBytes();
       } finally {
         // camera almacena temporalmente el JPEG: se borra tras leerlo.
@@ -142,16 +178,13 @@ class _IdentityCameraScreenState extends State<_IdentityCameraScreen>
           // En algunos dispositivos la ruta temporal ya se ha eliminado.
         }
       }
-      final decoded = img.decodeImage(raw);
-      if (decoded == null) throw const FormatException('Imagen ilegible');
-      final oriented = img.bakeOrientation(decoded);
-      final crop = cropMarketplaceIdentityToFrame(
-        orientedPhoto: oriented,
+      if (!mounted || generation != _generation) return;
+      final result = await cropMarketplaceCameraImageAsync(
+        raw: raw,
         viewport: viewport,
-        frame: marketplaceCaptureFrame(viewport, widget.side),
+        side: widget.side,
       );
-      final result = Uint8List.fromList(img.encodeJpg(crop, quality: 94));
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
       setState(() {
         _captured = result;
         _error = null;

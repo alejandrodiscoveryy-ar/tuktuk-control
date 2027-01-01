@@ -1591,14 +1591,21 @@ class _MarketplaceOnboardingScreenState
       maxHeight: assetKind == 'identity_document' ? 2400 : 2048,
       imageQuality: assetKind == 'identity_document' ? 95 : 92,
     );
-    return picked?.readAsBytes();
+    if (picked == null) return null;
+    if (!kIsWeb && await picked.length() > marketplaceNativeImageMaxBytes) {
+      throw const FormatException('La fotografía es demasiado grande. Elige otra imagen.');
+    }
+    return picked.readAsBytes();
   }
 
   Future<void> _pickPhoto(String assetKind) async {
     if (!_canEdit) return;
+    final actorId = widget.store.user?.id;
+    final vehicleIdAtSelection = _selectedVehicleId;
 
     final source = await _choosePhotoSource();
-    if (source == null || !mounted || !_canEdit) return;
+    if (source == null || !mounted || !_canEdit ||
+        widget.store.user?.id != actorId) return;
 
     setState(() => _processingPhoto = true);
 
@@ -1624,12 +1631,17 @@ class _MarketplaceOnboardingScreenState
     }
 
     try {
-      final normalized = normalizeMarketplaceImage(
+      if (!mounted || widget.store.user?.id != actorId) return;
+      final normalized = await normalizeMarketplaceImageAsync(
         sourceBytes: sourceBytes,
         assetKind: assetKind,
       );
 
-      if (!mounted) return;
+      // The isolate may finish after navigation/account or vehicle change.
+      if (!mounted || widget.store.user?.id != actorId ||
+          (assetKind == 'vehicle_photo' && _selectedVehicleId != vehicleIdAtSelection)) {
+        return;
+      }
 
       final sizeKb = (normalized.bytes.length / 1024).ceil();
       final label = '${normalized.width} × ${normalized.height} · $sizeKb KB';
@@ -1933,8 +1945,10 @@ class _MarketplaceOnboardingScreenState
 
   Future<void> _pickIdentityDocument(String side) async {
     if (!_canEdit || _registrationSubmitting) return;
+    final actorId = widget.store.user?.id;
     final source = await _choosePhotoSource();
-    if (source == null || !mounted) return;
+    if (source == null || !mounted || !_canEdit || _registrationSubmitting ||
+        widget.store.user?.id != actorId) return;
     setState(() => _processingPhoto = true);
     try {
       final bytes = await _readMarketplacePhotoBytes(
@@ -1942,12 +1956,12 @@ class _MarketplaceOnboardingScreenState
         assetKind: 'identity_document',
         identitySide: side,
       );
-      if (bytes == null || !mounted) return;
-      final normalized = normalizeMarketplaceImage(
+      if (bytes == null || !mounted || widget.store.user?.id != actorId) return;
+      final normalized = await normalizeMarketplaceImageAsync(
         sourceBytes: bytes,
         assetKind: 'identity_document',
       );
-      if (!mounted) return;
+      if (!mounted || widget.store.user?.id != actorId) return;
       setState(() {
         _identityPending[side] = normalized.bytes;
         _identityUploadKeys[side] = _marketplaceUuidV4();

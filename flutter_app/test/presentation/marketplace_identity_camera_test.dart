@@ -1,11 +1,32 @@
+import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:control_tuk_tuk/services/marketplace_identity_geometry.dart';
+import 'package:control_tuk_tuk/services/marketplace_identity_capture_io.dart';
 
 void main() {
+  test('camera processing runs outside caller and preserves visible frame', () async {
+    final raw = Uint8List.fromList(img.encodeJpg(img.Image(width: 1080, height: 1920), quality: 95));
+    const viewport = Size(360, 600);
+    var yielded = false;
+    Timer.run(() { yielded = true; });
+    final cropped = await cropMarketplaceCameraImageAsync(
+      raw: raw, viewport: viewport, side: 'identity-front',
+    );
+    expect(yielded, isTrue);
+    final decoded = img.decodeImage(cropped)!;
+    expect(decoded.width / decoded.height, closeTo(1.59, 0.01));
+    expect(decoded.width, lessThan(1080));
+    expect(decoded.height, lessThan(1920));
+    await expectLater(cropMarketplaceCameraImageAsync(
+      raw: Uint8List.fromList([1, 2]), viewport: viewport, side: 'identity-back',
+    ), throwsA(isA<FormatException>()));
+  });
+
   test('marco de carné es horizontal, centrado y mantiene márgenes', () {
     for (final viewport in [const Size(360, 600), const Size(320, 430)]) {
       final frame = marketplaceIdentityFrame(viewport);

@@ -1,7 +1,10 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:control_tuk_tuk/main.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:control_tuk_tuk/services/marketplace_image_decode.dart';
 import 'package:image/image.dart' as img;
 
 Uint8List _jpeg(int width, int height) {
@@ -11,6 +14,58 @@ Uint8List _jpeg(int width, int height) {
 
 void main() {
   group('Marketplace image normalization', () {
+    test('async photo worker preserves pixels, dimensions, size and JPEG settings', () async {
+      final bytes = _jpeg(2400, 1600);
+      for (final kind in ['driver_photo', 'vehicle_photo', 'identity_document']) {
+        final expected = normalizeMarketplaceImage(sourceBytes: bytes, assetKind: kind);
+        final actual = await normalizeMarketplaceImageAsync(sourceBytes: bytes, assetKind: kind);
+        expect(actual.width, expected.width);
+        expect(actual.height, expected.height);
+        expect(actual.bytes, orderedEquals(expected.bytes));
+        expect(actual.bytes.length, lessThan(5000000));
+      }
+    });
+
+    test('native document normalization leaves the caller event loop responsive', () async {
+      final bytes = _jpeg(2400, 1800);
+      var yielded = false;
+      Timer.run(() { yielded = true; });
+      final result = await normalizeMarketplaceImageAsync(
+        sourceBytes: bytes, assetKind: 'identity_document',
+      );
+      expect(yielded, isTrue);
+      expect(result.width, 1800);
+      expect(result.height, 1350);
+    }, skip: kIsWeb);
+
+    test('expired/invalid image cannot produce upload bytes', () async {
+      await expectLater(normalizeMarketplaceImageAsync(
+        sourceBytes: Uint8List.fromList([1, 2, 3, 4]),
+        assetKind: 'identity_document',
+      ), throwsA(isA<FormatException>()));
+    });
+
+    test('native photo bounds cap both compressed bytes and decoded pixel area', () async {
+      expect(marketplaceNativeImageDimensionsAllowed(2400, 2400), isTrue);
+      expect(marketplaceNativeImageDimensionsAllowed(100000, 100000), isFalse);
+      expect(marketplaceNativeImageDimensionsAllowed(0, 2400), isFalse);
+      await expectLater(normalizeMarketplaceImageAsync(
+        sourceBytes: Uint8List(marketplaceNativeImageMaxBytes + 1),
+        assetKind: 'identity_document',
+      ), throwsA(isA<FormatException>()));
+    }, skip: kIsWeb);
+
+    test('EXIF rotation preserves all sides of a rectangular document', () async {
+      final original = img.Image(width: 800, height: 1200);
+      original.exif.imageIfd.orientation = 6;
+      final bytes = Uint8List.fromList(img.encodeJpg(original, quality: 95));
+      final result = await normalizeMarketplaceImageAsync(
+        sourceBytes: bytes, assetKind: 'identity_document',
+      );
+      expect(result.width, 1200);
+      expect(result.height, 800);
+    });
+
     test('driver photo is always normalized to 720 x 720 JPEG', () {
       final result = normalizeMarketplaceImage(
         sourceBytes: _jpeg(3000, 2000),
