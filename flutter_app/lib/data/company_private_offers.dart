@@ -5,6 +5,13 @@ part of '../main.dart';
 const companyPrivateOffersBuildEnabled = kIsWeb &&
     bool.fromEnvironment('TUKTUK_COMPANY_PRIVATE_OFFERS_ENABLED');
 
+// The contents projection needs a verified server RPC and grant. Until then the
+// private itinerary uses v3 without probing an unavailable endpoint.
+const companyItineraryContentsV4BuildEnabled = kIsWeb &&
+    bool.fromEnvironment('TUKTUK_COMPANY_ITINERARY_CONTENTS_V4', defaultValue:false);
+String companyPrivateItineraryRpc({bool contentsV4=companyItineraryContentsV4BuildEnabled}) =>
+    contentsV4?'driver_get_tuktuk_company_itinerary_v4':'driver_get_tuktuk_company_itinerary_v3';
+
 class CompanyPrivateOffer {
   const CompanyPrivateOffer({required this.id, required this.departure,
     required this.expires, required this.deliveries, required this.netCents,

@@ -1278,14 +1278,15 @@ class MarketplaceService {
   Future<CompanyExecutionItinerary> companyExecutionItinerary(String id) async {
     final actor=_client.auth.currentUser?.id;
     if(actor==null||!companyPrivateOffersBuildEnabled||!_openScheduledUuid(id))throw StateError('Acceso no confirmado');
+    final rpc=companyPrivateItineraryRpc();
     Object? x;
     try {
-      x=await _client.rpc('driver_get_tuktuk_company_itinerary_v4',params:{'p_execution':id})
+      x=await _client.rpc(rpc,params:{'p_execution':id})
         .timeout(const Duration(seconds:12));
     } on PostgrestException catch(error) {
       // The old schema may not have this read-only RPC yet. Never retry a
       // permission denial, expired session or backend error via another RPC.
-      if(error.code!='PGRST202'||!error.message.contains('public.driver_get_tuktuk_company_itinerary_v4(')||
+      if(!companyItineraryContentsV4BuildEnabled||error.code!='PGRST202'||!error.message.contains('public.driver_get_tuktuk_company_itinerary_v4(')||
         actor!=_client.auth.currentUser?.id) {
         rethrow;
       }

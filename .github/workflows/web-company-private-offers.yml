@@ -41,6 +41,10 @@ jobs:
           CHROME_EXECUTABLE: /usr/bin/google-chrome
         run: flutter test --platform chrome --dart-define=TUKTUK_COMPANY_PRIVATE_OFFERS_ENABLED=true test/presentation/company_private_offers_test.dart
       - working-directory: flutter_app
+        env:
+          CHROME_EXECUTABLE: /usr/bin/google-chrome
+        run: flutter test --platform chrome --dart-define=TUKTUK_COMPANY_PRIVATE_OFFERS_ENABLED=true --dart-define=TUKTUK_COMPANY_ITINERARY_CONTENTS_V4=true test/presentation/company_private_offers_test.dart
+      - working-directory: flutter_app
         run: flutter test test/data/company_own_fleet_test.dart test/presentation/company_own_fleet_workspace_test.dart
       - working-directory: flutter_app
         env:

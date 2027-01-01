@@ -358,6 +358,12 @@ void main(){
    'address':'Dirección fixture','phone':'55550000','reference':'Esquina fixture',
    'delivered':false,
  };
+ test('contents RPC is opt-in and legacy does not probe v4',(){
+   expect(companyPrivateItineraryRpc(contentsV4:false),'driver_get_tuktuk_company_itinerary_v3');
+   expect(companyPrivateItineraryRpc(contentsV4:true),'driver_get_tuktuk_company_itinerary_v4');
+   expect(companyPrivateItineraryRpc(),companyItineraryContentsV4BuildEnabled?
+     'driver_get_tuktuk_company_itinerary_v4':'driver_get_tuktuk_company_itinerary_v3');
+ });
  test('private stop contents preserve optional legacy fields and validate exact typed manifest',(){
    final legacy=CompanyDeliveryStop.fromMap(stop(1,id))!;
    expect(legacy.orderRef,isNull);expect(legacy.packageCount,isNull);expect(legacy.products,isNull);expect(legacy.observations,isNull);
