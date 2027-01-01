@@ -1605,7 +1605,9 @@ class _MarketplaceOnboardingScreenState
 
     final source = await _choosePhotoSource();
     if (source == null || !mounted || !_canEdit ||
-        widget.store.user?.id != actorId) return;
+        widget.store.user?.id != actorId) {
+      return;
+    }
 
     setState(() => _processingPhoto = true);
 
@@ -1615,6 +1617,12 @@ class _MarketplaceOnboardingScreenState
         source: source,
         assetKind: assetKind,
       );
+    } on FormatException catch (error) {
+      if (mounted) {
+        toast(context, error.message.toString());
+        setState(() => _processingPhoto = false);
+      }
+      return;
     } catch (_) {
       if (mounted) {
         final origin =
@@ -1948,7 +1956,9 @@ class _MarketplaceOnboardingScreenState
     final actorId = widget.store.user?.id;
     final source = await _choosePhotoSource();
     if (source == null || !mounted || !_canEdit || _registrationSubmitting ||
-        widget.store.user?.id != actorId) return;
+        widget.store.user?.id != actorId) {
+      return;
+    }
     setState(() => _processingPhoto = true);
     try {
       final bytes = await _readMarketplacePhotoBytes(
@@ -1989,6 +1999,8 @@ class _MarketplaceOnboardingScreenState
           toast(context, 'Foto pendiente de guardar. Reintenta antes de salir.');
         }
       }
+    } on FormatException catch (error) {
+      if (mounted) toast(context, error.message.toString());
     } catch (_) {
       if (mounted) {
         toast(context, 'No se pudo procesar la fotografía del documento.');
