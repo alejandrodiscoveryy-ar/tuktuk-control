@@ -790,6 +790,7 @@ class _CompanyPrivateOffersScreenState extends State<CompanyPrivateOffersScreen>
           if(s.alternate!=null)Text('Alternativo: ${s.alternate}'),
           Text('Referencia: ${s.reference}'),
           if(s.observations!=null)Text('Observaciones: ${s.observations}'),
+          if(s.supplier!=null)Text('Proveedor: ${s.supplier}'),
           if(s.orderRef!=null)Text('Pedido: ${s.orderRef}'),
           if(s.packageCount!=null)Text('Bultos: ${s.packageCount}'),
           if(s.products!=null&&s.products!.isNotEmpty)...[

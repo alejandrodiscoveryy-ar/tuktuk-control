@@ -366,14 +366,14 @@ void main(){
  });
  test('private stop contents preserve optional legacy fields and validate exact typed manifest',(){
    final legacy=CompanyDeliveryStop.fromMap(stop(1,id))!;
-   expect(legacy.orderRef,isNull);expect(legacy.packageCount,isNull);expect(legacy.products,isNull);expect(legacy.observations,isNull);
-   final rowWithContents={...stop(1,id),'order_ref':'PED-FIXTURE','package_count':2,'observations':'Avisar al llegar (fixture)','products':[
+   expect(legacy.orderRef,isNull);expect(legacy.packageCount,isNull);expect(legacy.products,isNull);expect(legacy.observations,isNull);expect(legacy.supplier,isNull);
+   final rowWithContents={...stop(1,id),'order_ref':'PED-FIXTURE','supplier':'Proveedor ABC fixture','package_count':2,'observations':'Avisar al llegar (fixture)','products':[
      {'name':'Huevos fixture','quantity':'2','unit':'cartones'},
      {'name':'Queso fixture','quantity':'1.25','unit':'kg','private_cost':999},
      {'name':'Bolsa fixture','quantity':null,'unit':null},
    ]};
    final parsed=CompanyDeliveryStop.fromMap(rowWithContents)!;
-   expect(parsed.orderRef,'PED-FIXTURE');expect(parsed.packageCount,2);expect(parsed.observations,'Avisar al llegar (fixture)');
+   expect(parsed.orderRef,'PED-FIXTURE');expect(parsed.supplier,'Proveedor ABC fixture');expect(parsed.packageCount,2);expect(parsed.observations,'Avisar al llegar (fixture)');
    expect(parsed.products!.map((p)=>p.name),['Huevos fixture','Queso fixture','Bolsa fixture']);
    expect(parsed.products![1].quantity,'1.25');expect(parsed.products![1].unit,'kg');
    expect(parsed.products![2].quantity,isNull);
@@ -386,6 +386,11 @@ void main(){
    expect(CompanyDeliveryStop.fromMap({...rowWithContents,'products':{}}),isNull);
    expect(CompanyDeliveryStop.fromMap({...rowWithContents,'order_ref':123}),isNull);
    expect(CompanyDeliveryStop.fromMap({...rowWithContents,'observations':123}),isNull);
+   expect(CompanyDeliveryStop.fromMap({...rowWithContents,'supplier':123}),isNull);
+   expect(CompanyDeliveryStop.fromMap({...rowWithContents,'supplier':'=formula'}),isNull);
+   expect(CompanyDeliveryStop.fromMap({...rowWithContents,'supplier':List.filled(121,'X').join()}),isNull);
+   expect(CompanyDeliveryStop.fromMap({...rowWithContents,'supplier':null})!.supplier,isNull);
+   expect(CompanyDeliveryStop.fromMap({...rowWithContents,'supplier':'  aBc  '})!.supplier,'aBc');
    expect(CompanyExecutionItinerary.fromMap({'execution_id':other,'pickup':{'address':'Almacén fixture'},'stops':[rowWithContents]},id),isNull);
  });
  testWidgets('private stop displays every recorded product only on authorized itinerary',(tester)async{
@@ -395,7 +400,7 @@ void main(){
      deliveries:2,netCents:200,supportIncluded:false,state:'assigned_company',executionId:other);
    final itinerary=CompanyExecutionItinerary.fromMap({
      'execution_id':other,'pickup':{'address':'Almacén fixture'},'stops':[
-       {...stop(1,id),'order_ref':'PED-FIXTURE','package_count':2,'observations':'Avisar al llegar (fixture)','products':[
+       {...stop(1,id),'order_ref':'PED-FIXTURE','supplier':'Proveedor ABC fixture','package_count':2,'observations':'Avisar al llegar (fixture)','products':[
           {'name':'Huevos fixture','quantity':'2','unit':'cartones'},
           {'name':'Queso fixture','quantity':'1.25','unit':'kg'},
        ]},stop(2,other),
@@ -410,6 +415,8 @@ void main(){
    expect(find.textContaining('Huevos fixture'),findsNothing);
    await tester.tap(find.text('Ver recorrido'));await tester.pumpAndSettle();
    expect(find.text('Pedido: PED-FIXTURE'),findsOneWidget);
+   expect(find.text('Proveedor: Proveedor ABC fixture'),findsOneWidget);
+   expect(find.textContaining('Proveedor:'),findsOneWidget);
    expect(find.text('Bultos: 2'),findsOneWidget);
    expect(find.text('Observaciones: Avisar al llegar (fixture)'),findsOneWidget);
    expect(find.text('Huevos fixture · 2 · cartones'),findsOneWidget);
@@ -418,6 +425,7 @@ void main(){
    authorized=false;await tester.pumpWidget(screen());await tester.pumpAndSettle();
    expect(find.textContaining('Huevos fixture'),findsNothing);
    expect(find.text('Pedido: PED-FIXTURE'),findsNothing);
+   expect(find.textContaining('Proveedor:'),findsNothing);
    expect(tester.takeException(),isNull);
  });
  testWidgets('manual jornada shares only with explicit consent and unavailable public shift',(tester)async{
