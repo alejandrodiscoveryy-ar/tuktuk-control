@@ -1286,7 +1286,9 @@ class MarketplaceService {
       // The old schema may not have this read-only RPC yet. Never retry a
       // permission denial, expired session or backend error via another RPC.
       if(error.code!='PGRST202'||!error.message.contains('public.driver_get_tuktuk_company_itinerary_v4(')||
-        actor!=_client.auth.currentUser?.id) rethrow;
+        actor!=_client.auth.currentUser?.id) {
+        rethrow;
+      }
       x=await _client.rpc('driver_get_tuktuk_company_itinerary_v3',params:{'p_execution':id})
         .timeout(const Duration(seconds:12));
     }
