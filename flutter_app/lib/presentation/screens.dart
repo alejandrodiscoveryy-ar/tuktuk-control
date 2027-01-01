@@ -750,6 +750,7 @@ class _AppShellState extends State<AppShell> {
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (sheetContext) => SafeArea(
         child: AnimatedBuilder(
           animation: store,
