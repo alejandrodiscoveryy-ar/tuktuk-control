@@ -23,20 +23,28 @@ bool marketplaceNativeImageDimensionsAllowed(int width, int height) =>
 /// rather than allocating a potentially unbounded series of decoded frames.
 img.Image decodeMarketplaceNativeImage(Uint8List bytes) {
   requireMarketplaceNativeImageBytes(bytes);
-  final decoder = img.findDecoderForData(bytes);
-  final info = decoder?.startDecode(bytes);
-  if (decoder == null || info == null) {
+  try {
+    final decoder = img.findDecoderForData(bytes);
+    final info = decoder?.startDecode(bytes);
+    if (decoder == null || info == null) {
+      throw const FormatException('La imagen seleccionada no es válida.');
+    }
+    if (!marketplaceNativeImageDimensionsAllowed(info.width, info.height)) {
+      throw const FormatException('La fotografía es demasiado grande. Elige otra imagen.');
+    }
+    if (decoder.numFrames() != 1) {
+      throw const FormatException('Selecciona una fotografía fija.');
+    }
+    final image = decoder.decodeFrame(0);
+    if (image == null) {
+      throw const FormatException('La imagen seleccionada no es válida.');
+    }
+    return image;
+  } on FormatException {
+    rethrow;
+  } catch (_) {
+    // Some codec probes throw RangeError on a truncated header. Present a
+    // predictable validation error, without exposing source image bytes.
     throw const FormatException('La imagen seleccionada no es válida.');
   }
-  if (!marketplaceNativeImageDimensionsAllowed(info.width, info.height)) {
-    throw const FormatException('La fotografía es demasiado grande. Elige otra imagen.');
-  }
-  if (decoder.numFrames() != 1) {
-    throw const FormatException('Selecciona una fotografía fija.');
-  }
-  final image = decoder.decodeFrame(0);
-  if (image == null) {
-    throw const FormatException('La imagen seleccionada no es válida.');
-  }
-  return image;
 }
