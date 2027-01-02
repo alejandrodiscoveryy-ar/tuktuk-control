@@ -1,0 +1,30 @@
+name: Conductor - responsive startup visual
+on:
+  pull_request:
+    paths:
+      - 'flutter_app/web/index.html'
+      - 'flutter_app/web/startup-brand.png'
+      - 'flutter_app/test/web_startup_visual.test.mjs'
+      - '.github/workflows/conductor-web-startup-visual.yml'
+permissions:
+  contents: read
+jobs:
+  startup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --test flutter_app/test/web_startup_icon.test.cjs
+      - name: Test exact shell and local artwork (no Flutter or external services)
+        run: |
+          mkdir -p "$RUNNER_TEMP/startup-pw" "$RUNNER_TEMP/startup-screenshots"
+          npm install --prefix "$RUNNER_TEMP/startup-pw" --no-audit --no-fund --ignore-scripts playwright@1.51.1
+          "$RUNNER_TEMP/startup-pw/node_modules/.bin/playwright" install --with-deps chromium
+          python3 -m http.server 8939 --bind 127.0.0.1 --directory flutter_app/web & 
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8939/index.html >/dev/null && break; sleep 1; done
+          STARTUP_PLAYWRIGHT_PACKAGE="$RUNNER_TEMP/startup-pw/package.json" STARTUP_SCREENSHOTS="$RUNNER_TEMP/startup-screenshots" node flutter_app/test/web_startup_visual.test.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: conductor-startup-visual
+          path: ${{ runner.temp }}/startup-screenshots
