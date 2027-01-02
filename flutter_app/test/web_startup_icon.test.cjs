@@ -7,7 +7,7 @@ const test = require('node:test');
 const html = readFileSync(join(__dirname, '../web/index.html'), 'utf8');
 const script = html.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
 const key = 'tuktuk-conductor:startup-icon:v1:/tuktuk/app/';
-const original = 'icons/Icon-192.png';
+const original = 'startup-brand.png';
 const png = 'data:image/png;base64,iVBORw0KGgo=';
 const a = 'https://example.com/icon-a.png';
 const b = 'https://example.com/icon-b.png';

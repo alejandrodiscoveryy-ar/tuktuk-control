@@ -57,7 +57,7 @@ void main() {
     expect(html, contains('html, body { margin: 0;'));
     expect(html, contains('background: #080D14'));
     expect(html, contains('id="tuktuk-web-startup"'));
-    expect(html, contains('icons/Icon-192.png'));
+    expect(html, contains('startup-brand.png'));
     expect(html, contains('window.tuktukFinishStartup'));
     expect(html, contains("splash.classList.add('is-ready')"));
     expect(bridge, contains('@JS('));

@@ -173,8 +173,8 @@ jobs:
             const built = fs.readFileSync(process.argv[3] + '/' + relative);
             if (relative === 'index.html') {
               // Flutter replaces its base href and other build placeholders.
-              const iconHash = expected['flutter_app/web/icons/Icon-192.png'].slice(0, 16);
-              if (!built.toString('utf8').includes('src="icons/Icon-192.png?v=' + iconHash + '"')) {
+              const iconHash = expected['flutter_app/web/startup-brand.png'].slice(0, 16);
+              if (!built.toString('utf8').includes('src="startup-brand.png?v=' + iconHash + '"')) {
                 throw new Error('Build startup icon revision mismatch');
               }
               continue;
@@ -283,7 +283,7 @@ jobs:
 
               if [ "$REMOTE_HASH" = "$LOCAL_HASH" ]; then
                 branding_ok=true
-                for asset in index.html manifest.json version.json favicon.png icons/Icon-192.png icons/Icon-512.png icons/Icon-maskable-192.png icons/Icon-maskable-512.png icons/Icon-shortcut-192.png; do
+                for asset in index.html manifest.json version.json favicon.png startup-brand.png icons/Icon-192.png icons/Icon-512.png icons/Icon-maskable-192.png icons/Icon-maskable-512.png icons/Icon-shortcut-192.png; do
                   if ! curl -fsSL -H "Cache-Control: no-cache" "${PUBLIC_URL}${asset}?release=${cache_buster}" -o "$RUNNER_TEMP/branding-remote" ||
                     ! cmp -s "$STAGE/tuktuk/app/$asset" "$RUNNER_TEMP/branding-remote"; then
                     echo "BRANDING_VERIFY_PENDING=$asset"

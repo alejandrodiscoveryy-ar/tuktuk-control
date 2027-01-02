@@ -52,6 +52,17 @@ Future<void> main(List<String> arguments) async {
           target != _BrandingTarget.webMaskable) {
         await _addAndroidResources(root, identity, master, client, outputs);
       }
+      // Startup is an independent resource, never generated from the launcher.
+      if (identity.startupUrl != null) {
+        final startup = await _downloadStartupImage(identity.startupUrl!);
+        final png = renderTransparentWebIcon(startup, size: 192, contentScale: .9);
+        if (target == _BrandingTarget.web || target == _BrandingTarget.all) {
+          outputs[_file(root, 'web/startup-brand.png')] = png;
+        }
+        if (target == _BrandingTarget.android || target == _BrandingTarget.all) {
+          outputs[_file(root, 'android/app/src/main/res/drawable-nodpi/tuktuk_startup_brand.png')] = png;
+        }
+      }
     } finally {
       client.close(force: true);
     }
@@ -474,10 +485,15 @@ Future<_PublicProjectIdentity> _loadIdentity() async {
         final rows = jsonDecode(await utf8.decoder.bind(scopedResponse).join());
         if (rows is List) {
           for (final resource in rows) {
-            if (resource is! Map || resource['asset_key'] != 'exterior') continue;
+            if (resource is! Map) continue;
             final path = resource['object_path'];
-            if (path is String && RegExp('^$_projectId/favicon-[0-9a-fA-F-]{36}\\.png\$').hasMatch(path)) {
+            if (path is! String) continue;
+            if (resource['asset_key'] == 'exterior' &&
+                RegExp('^$_projectId/favicon-[0-9a-fA-F-]{36}\\.png\$').hasMatch(path)) {
               values['icon_url'] = baseUri.resolve('/storage/v1/object/public/project-branding/$path').toString();
+            } else if (resource['asset_key'] == 'startup' &&
+                RegExp('^$_projectId/logo-[0-9a-fA-F-]{36}\\.(png|webp)\$').hasMatch(path)) {
+              values['startup_url'] = baseUri.resolve('/storage/v1/object/public/project-branding/$path').toString();
             }
           }
         }
@@ -486,6 +502,27 @@ Future<_PublicProjectIdentity> _loadIdentity() async {
       // Older servers and offline builds keep the established identity.
     }
     return _PublicProjectIdentity.fromJson(values);
+  } finally {
+    client.close(force: true);
+  }
+}
+
+Future<image.Image> _downloadStartupImage(String url) async {
+  final uri = Uri.parse(url);
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+  try {
+    final request = await client.getUrl(uri).timeout(const Duration(seconds: 12));
+    final response = await request.close().timeout(const Duration(seconds: 12));
+    if (response.statusCode != HttpStatus.ok) throw HttpException('Startup resource unavailable', uri: uri);
+    final builder = BytesBuilder(copy: false);
+    await for (final chunk in response.timeout(const Duration(seconds: 20))) {
+      if (builder.length + chunk.length > 2 * 1024 * 1024) throw const FormatException('Startup image too large');
+      builder.add(chunk);
+    }
+    final decoded = image.decodeImage(builder.takeBytes());
+    if (decoded == null || decoded.width > 2048 || decoded.height > 2048 ||
+        decoded.width < 128 || decoded.height < 128) throw const FormatException('Invalid startup image');
+    return decoded;
   } finally {
     client.close(force: true);
   }
@@ -641,6 +678,7 @@ void _validateGeneratedPngs(Map<File, Uint8List> outputs) {
       _validateVisibleAlpha(entry.value, entry.key.path);
     }
     final normalizedPath = entry.key.path.replaceAll('\\', '/').toLowerCase();
+    if (normalizedPath.endsWith('/startup-brand.png')) continue;
     if (normalizedPath.contains('/web/')) {
       final maskable = normalizedPath.contains('maskable');
       final shortcut = normalizedPath.contains('shortcut');
@@ -700,6 +738,7 @@ int? _expectedPngSize(File file) {
   final path = file.path.replaceAll('\\', '/').toLowerCase();
   final name = file.uri.pathSegments.last.toLowerCase();
   if (name == 'favicon.png') return 32;
+  if (name == 'startup-brand.png' || name == 'tuktuk_startup_brand.png') return 192;
   if (name == 'icon-192.png' ||
       name == 'icon-shortcut-192.png' ||
       name == 'icon-maskable-192.png') {
@@ -771,6 +810,7 @@ bool _existingResourcesAreValid(Directory root, _BrandingTarget target) {
   if (target != _BrandingTarget.android) {
     files.addAll([
       _file(root, 'web/favicon.png'),
+      _file(root, 'web/startup-brand.png'),
       _file(root, 'web/icons/Icon-192.png'),
       _file(root, 'web/icons/Icon-512.png'),
       _file(root, 'web/icons/Icon-shortcut-192.png'),
@@ -793,6 +833,7 @@ bool _existingResourcesAreValid(Directory root, _BrandingTarget target) {
             'android/app/src/main/res/drawable-$density/ic_stat_tuktuk.png'),
       ]);
     }
+    files.add(_file(root, 'android/app/src/main/res/drawable-nodpi/tuktuk_startup_brand.png'));
     requiredFiles.addAll([
       _file(root, 'android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml'),
       _file(
@@ -879,6 +920,7 @@ class _PublicProjectIdentity {
     required this.primaryColor,
     required this.secondaryColor,
     required this.updatedAt,
+    this.startupUrl,
   });
 
   factory _PublicProjectIdentity.fromJson(Map<String, dynamic> values) {
@@ -909,6 +951,7 @@ class _PublicProjectIdentity {
       primaryColor: primaryColor!,
       secondaryColor: secondaryColor!,
       updatedAt: updatedAt == null || updatedAt.isEmpty ? null : updatedAt,
+      startupUrl: values['startup_url']?.toString(),
     );
   }
 
@@ -920,4 +963,5 @@ class _PublicProjectIdentity {
   final String primaryColor;
   final String secondaryColor;
   final String? updatedAt;
+  final String? startupUrl;
 }

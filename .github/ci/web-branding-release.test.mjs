@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 
 const script = fileURLToPath(new URL('./web-branding-release.mjs', import.meta.url));
 const assets = ['favicon.png', 'icons/Icon-192.png', 'icons/Icon-512.png',
-  'icons/Icon-maskable-192.png', 'icons/Icon-maskable-512.png', 'icons/Icon-shortcut-192.png'];
+  'icons/Icon-maskable-192.png', 'icons/Icon-maskable-512.png', 'icons/Icon-shortcut-192.png', 'startup-brand.png'];
 
 function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), 'tuktuk-branding-'));
@@ -34,7 +34,7 @@ function fixture(t) {
     icons: assets.slice(1, 5).map(src => ({ src, type: 'image/png' }))
   };
   write('manifest.json', JSON.stringify(manifest));
-  write('index.html', '<base href="$FLUTTER_BASE_HREF"><img src="icons/Icon-192.png" alt="">');
+  write('index.html', '<base href="$FLUTTER_BASE_HREF"><img src="startup-brand.png" alt="">');
   write('other.js', 'approved');
   git('add', '.');
   git('commit', '-m', 'approved');
@@ -52,7 +52,9 @@ test('release versions generated assets and rejects later mutation', t => {
   const manifest = JSON.parse(f.read('manifest.json'));
   const digest = createHash('sha256').update('updated icon').digest('hex').slice(0, 16);
   assert.equal(manifest.icons[0].src, 'icons/Icon-192.png?v=' + digest);
-  assert.ok(f.read('index.html').includes('src="icons/Icon-192.png?v=' + digest + '"'));
+  const launchDigest = createHash('sha256').update('original startup-brand.png').digest('hex').slice(0, 16);
+  assert.ok(f.read('index.html').includes('src="startup-brand.png?v=' + launchDigest + '"'));
+  assert.notEqual(launchDigest,digest);
   assert.equal(f.run('verify').status, 0);
   f.write('icons/Icon-192.png', 'modified after validation');
   assert.notEqual(f.run('verify').status, 0);
