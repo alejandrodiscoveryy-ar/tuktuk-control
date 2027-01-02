@@ -135,7 +135,7 @@ test('new bundled icon revision does not show the previous cached startup logo',
 });
 
 test('horizontal configured art has a responsive contained layout and no duplicate brand text', () => {
-  assert.match(html, /width: min\(78vw, 340px\); max-height: min\(34vh, 176px\); height: auto; object-fit: contain/);
+  assert.match(html, /width: auto; height: auto; max-width: min\(78vw, 340px\); max-height: min\(42vh, 280px\); object-fit: contain/);
   assert.match(html, /<img src="startup-brand\.png" width="396" height="162" alt="TukTuk Conductor">/);
   assert.doesNotMatch(html, /<strong>TukTuk Conductor<\/strong>/);
   assert.match(html, /Preparando tu jornada/);
