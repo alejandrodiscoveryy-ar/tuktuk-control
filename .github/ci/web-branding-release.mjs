@@ -11,6 +11,7 @@ const assets = [
   'icons/Icon-maskable-192.png',
   'icons/Icon-maskable-512.png',
   'icons/Icon-shortcut-192.png',
+  'startup-brand.png',
 ];
 const allowed = new Set([...assets, 'manifest.json', 'index.html'].map(path => join(web, path)));
 const manifestPath = join(web, 'manifest.json');
@@ -59,13 +60,13 @@ if (mode === 'prepare') {
   if (read(indexPath).toString('utf8') !== approvedIndex) {
     throw new Error('Unexpected changes to startup HTML before branding preparation');
   }
-  const startupMarker = '<img src="icons/Icon-192.png"';
+  const startupMarker = '<img src="startup-brand.png"';
   if (approvedIndex.split(startupMarker).length !== 2) {
     throw new Error('Expected exactly one approved startup icon');
   }
-  const startupRevision = hash(read(join(web, 'icons/Icon-192.png'))).slice(0, 16);
+  const startupRevision = hash(read(join(web, 'startup-brand.png'))).slice(0, 16);
   const generatedIndex = approvedIndex.replace(startupMarker,
-    '<img src="icons/Icon-192.png?v=' + startupRevision + '"');
+    '<img src="startup-brand.png?v=' + startupRevision + '"');
   writeFileSync(indexPath, generatedIndex);
   for (const icon of manifest.icons) {
     const path = icon.src.split('?')[0];
@@ -74,7 +75,7 @@ if (mode === 'prepare') {
   }
   writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
   writeFileSync(statePath, JSON.stringify(snapshot()));
-  console.log('BRANDING_ASSETS_VERIFIED=8');
+  console.log('BRANDING_ASSETS_VERIFIED=9');
 } else {
   const expected = JSON.parse(read(statePath));
   if (JSON.stringify(snapshot()) !== JSON.stringify(expected)) {

@@ -57,7 +57,7 @@ void main() {
     expect(html, contains('html, body { margin: 0;'));
     expect(html, contains('background: #080D14'));
     expect(html, contains('id="tuktuk-web-startup"'));
-    expect(html, contains('icons/Icon-192.png'));
+    expect(html, contains('startup-brand.png'));
     expect(html, contains('window.tuktukFinishStartup'));
     expect(html, contains("splash.classList.add('is-ready')"));
     expect(bridge, contains('@JS('));
@@ -79,7 +79,7 @@ void main() {
     expect(html, contains('if (completed) return;'));
     expect(html, contains('showIcon(fallbackIcon)'));
     expect(html, contains('<script src="flutter_bootstrap.js" async>'));
-    expect(bridge, contains('_tuktukApplyStartupIcon((iconUrl ?? \'\').toJS)'));
+    expect(bridge, contains('_tuktukApplyStartupIcon((startupUrl ?? \'\').toJS)'));
     expect(store, contains('_applyProjectIdentityToPlatform(clearMissingIcon: true)'));
     expect(store, contains('clearMissingIcon: clearMissingIcon'));
     // The shell does not make an additional public identity RPC.

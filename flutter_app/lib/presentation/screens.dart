@@ -263,7 +263,7 @@ class AppLogoMark extends StatelessWidget {
         child: Padding(
           padding: EdgeInsets.all(size * .06),
           child: _ProjectIdentityImage(
-            remoteUrl: identity.iconUrl,
+            remoteUrl: identity.mascotImageUrl,
             fallbackAsset: 'assets/branding/tuktuk_logo_transparent.png',
             semanticLabel: identity.name,
           ),
@@ -286,7 +286,7 @@ class AppLogoMark extends StatelessWidget {
       child: Padding(
         padding: EdgeInsets.all(size * .08),
         child: _ProjectIdentityImage(
-          remoteUrl: identity.iconUrl,
+          remoteUrl: identity.mascotImageUrl,
           fallbackAsset: 'assets/branding/tuktuk_logo.png',
           semanticLabel: identity.name,
         ),
@@ -302,7 +302,7 @@ class _OnboardingProjectIdentity extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final remoteLogo = identity.logoUrl;
+    final remoteLogo = identity.completeLogoUrl;
     return LayoutBuilder(
       builder: (context, constraints) {
         final isDesktop = MediaQuery.sizeOf(context).width >= 700;

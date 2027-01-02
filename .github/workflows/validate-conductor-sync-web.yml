@@ -144,7 +144,7 @@ jobs:
             const relative = path.replace(/^flutter_app\/web\//, '');
             const built = fs.readFileSync('flutter_app/build/web/' + relative);
             if (relative === 'index.html') {
-              if (!built.toString('utf8').includes('src="icons/Icon-192.png?v=' + expected['flutter_app/web/icons/Icon-192.png'].slice(0, 16) + '"')) {
+              if (!built.toString('utf8').includes('src="startup-brand.png?v=' + expected['flutter_app/web/startup-brand.png'].slice(0, 16) + '"')) {
                 throw new Error('Compiled startup icon version mismatch');
               }
             } else if (crypto.createHash('sha256').update(built).digest('hex') !== hash) {

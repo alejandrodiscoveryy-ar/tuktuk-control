@@ -346,7 +346,7 @@ void main() {
     expect(source, contains('widget.store.refreshProjectIdentity()'));
     expect(source, contains('widget.store.projectIdentity'));
     expect(source, contains('loadMarketplacePromoBrandLogo(identity)'));
-    expect(source, contains('identity.iconUrl'));
+    expect(source, contains('identity.exteriorIconUrl'));
     expect(source, isNot(contains('identity.logoUrl')));
     expect(source, contains('_promoFitImage(canvas, logo, logoArea)'));
     expect(source, contains('const _marketplacePromoArtworkVersion = 20;'));

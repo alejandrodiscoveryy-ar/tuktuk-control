@@ -101,4 +101,29 @@ void main() {
       isNull,
     );
   });
+  test('exterior, arranque y mascota no reemplazan otros recursos', () {
+    final legacy = ProjectIdentity.fromRpc({
+      'project_id': projectId, 'name': 'TukTuk Control',
+      'logo_url': 'https://cdn.example.com/legacy-logo.png',
+      'icon_url': 'https://cdn.example.com/legacy-icon.png',
+    })!;
+    final scoped = legacy.withBrandOverrides(
+      exterior: 'https://cdn.example.com/flecha.png',
+      mascot: 'https://cdn.example.com/mascota.png',
+    );
+    expect(scoped.exteriorIconUrl, 'https://cdn.example.com/flecha.png');
+    expect(scoped.mascotImageUrl, 'https://cdn.example.com/mascota.png');
+    expect(scoped.startupImageUrl, legacy.iconUrl);
+    expect(scoped.completeLogoUrl, legacy.logoUrl);
+    expect(scoped.iconUrl, legacy.iconUrl);
+    final restored = ProjectIdentity.fromCache({
+      'name': scoped.name, 'iconUrl': scoped.iconUrl,
+      'exteriorOverride': scoped.toCacheMap()['projectIdentity:exteriorOverride'],
+      'mascotOverride': scoped.toCacheMap()['projectIdentity:mascotOverride'],
+    })!;
+    expect(restored.exteriorIconUrl, scoped.exteriorIconUrl);
+    expect(restored.mascotImageUrl, scoped.mascotImageUrl);
+    expect(restored.startupImageUrl, legacy.iconUrl);
+  });
+
 }

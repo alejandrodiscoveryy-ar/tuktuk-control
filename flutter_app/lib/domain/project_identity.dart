@@ -9,6 +9,10 @@ class ProjectIdentity {
     this.logoUrl,
     this.iconUrl,
     this.updatedAt,
+    this.exteriorOverride,
+    this.logoOverride,
+    this.startupOverride,
+    this.mascotOverride,
   });
 
   static const fallback = ProjectIdentity(
@@ -25,6 +29,26 @@ class ProjectIdentity {
   final String primaryColorHex;
   final String secondaryColorHex;
   final DateTime? updatedAt;
+  final String? exteriorOverride;
+  final String? logoOverride;
+  final String? startupOverride;
+  final String? mascotOverride;
+
+  // Keep legacy iconUrl unchanged for old payloads and independent fallbacks.
+  String? get exteriorIconUrl => exteriorOverride ?? iconUrl;
+  String? get startupImageUrl => startupOverride ?? iconUrl;
+  String? get mascotImageUrl => mascotOverride ?? iconUrl;
+  String? get completeLogoUrl => logoOverride ?? logoUrl;
+
+  ProjectIdentity withBrandOverrides({
+    String? exterior, String? logo, String? startup, String? mascot,
+  }) => ProjectIdentity(
+    projectId: projectId, name: name, primaryColorHex: primaryColorHex,
+    secondaryColorHex: secondaryColorHex, logoUrl: logoUrl, iconUrl: iconUrl,
+    updatedAt: updatedAt, exteriorOverride: _validHttpsUrl(exterior),
+    logoOverride: _validHttpsUrl(logo), startupOverride: _validHttpsUrl(startup),
+    mascotOverride: _validHttpsUrl(mascot),
+  );
 
   static ProjectIdentity? fromRpc(Object? response) {
     Object? row = response;
@@ -72,6 +96,10 @@ class ProjectIdentity {
         fallback.secondaryColorHex,
       ),
       updatedAt: updatedAt?.toUtc(),
+      exteriorOverride: _validHttpsUrl(values['exteriorOverride']),
+      logoOverride: _validHttpsUrl(values['logoOverride']),
+      startupOverride: _validHttpsUrl(values['startupOverride']),
+      mascotOverride: _validHttpsUrl(values['mascotOverride']),
     );
   }
 
@@ -82,6 +110,10 @@ class ProjectIdentity {
         'projectIdentity:primaryColor': primaryColorHex,
         'projectIdentity:secondaryColor': secondaryColorHex,
         'projectIdentity:updatedAt': updatedAt?.toIso8601String(),
+        'projectIdentity:exteriorOverride': exteriorOverride,
+        'projectIdentity:logoOverride': logoOverride,
+        'projectIdentity:startupOverride': startupOverride,
+        'projectIdentity:mascotOverride': mascotOverride,
       };
 
   static String? _validHttpsUrl(Object? value) {

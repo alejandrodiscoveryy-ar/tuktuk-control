@@ -603,6 +603,10 @@ class RecordStore extends ChangeNotifier {
       'primaryColor': _meta.get('projectIdentity:primaryColor'),
       'secondaryColor': _meta.get('projectIdentity:secondaryColor'),
       'updatedAt': _meta.get('projectIdentity:updatedAt'),
+      'exteriorOverride': _meta.get('projectIdentity:exteriorOverride'),
+      'logoOverride': _meta.get('projectIdentity:logoOverride'),
+      'startupOverride': _meta.get('projectIdentity:startupOverride'),
+      'mascotOverride': _meta.get('projectIdentity:mascotOverride'),
     });
     projectIdentity = cached ?? ProjectIdentity.fallback;
     _applyProjectIdentityToPlatform();
@@ -631,22 +635,62 @@ class RecordStore extends ChangeNotifier {
         'get_public_project_identity',
         params: {'target_project_id': _projectId},
       );
-      final refreshed = ProjectIdentity.fromRpc(response);
-      if (refreshed == null || refreshed.projectId != _projectId) return;
+      final legacy = ProjectIdentity.fromRpc(response);
+      if (legacy == null || legacy.projectId != _projectId) return;
+      final previous = projectIdentity;
+      final refreshed = legacy.withBrandOverrides(
+        exterior: previous.exteriorOverride, logo: previous.logoOverride,
+        startup: previous.startupOverride, mascot: previous.mascotOverride,
+      );
       await _meta.putAll(refreshed.toCacheMap());
       projectIdentity = refreshed;
       _lastIdentityRead = _syncClock.elapsed;
       _applyProjectIdentityToPlatform(clearMissingIcon: true);
       notifyListeners();
+      unawaited(_refreshScopedProjectBrand(refreshed));
     } catch (_) {
       // La identidad cacheada/local permanece activa sin conexión.
     }
   }
 
+  Future<void> _refreshScopedProjectBrand(ProjectIdentity legacySnapshot) async {
+      try {
+        final rows = await _supabase.rpc('get_public_app_brand_assets_v1',
+          params: {'target_project_id': _projectId, 'target_app_key': 'conductor'},
+        ).timeout(const Duration(seconds: 4));
+        if (rows is List) {
+          final urls = <String, String>{};
+          for (final row in rows) {
+            if (row is! Map) continue;
+            final key = row['asset_key'];
+            final path = row['object_path'];
+            if (key is! String || path is! String) continue;
+            final pattern = key == 'exterior'
+              ? RegExp('^$_projectId/favicon-[0-9a-fA-F-]{36}\\.png\$')
+              : RegExp('^$_projectId/logo-[0-9a-fA-F-]{36}\\.(png|webp)\$');
+            if (!['exterior', 'logo', 'startup', 'mascot'].contains(key) || !pattern.hasMatch(path)) continue;
+            urls[key] = _supabase.storage.from('project-branding').getPublicUrl(path);
+          }
+          if (!identical(projectIdentity, legacySnapshot)) return;
+          final scoped = legacySnapshot.withBrandOverrides(exterior: urls['exterior'],
+            logo: urls['logo'], startup: urls['startup'], mascot: urls['mascot']);
+          await _meta.putAll(scoped.toCacheMap());
+          if (!identical(projectIdentity, legacySnapshot)) return;
+          projectIdentity = scoped;
+          _applyProjectIdentityToPlatform(clearMissingIcon: true);
+          notifyListeners();
+        }
+      } catch (_) {
+        // The optional catalog is backward compatible; retain the last known
+        // independent overrides rather than substituting another surface.
+      }
+  }
+
   void _applyProjectIdentityToPlatform({bool clearMissingIcon = false}) {
     applyProjectIdentityToPlatform(
       name: projectIdentity.name == 'TukTuk Control' ? 'TukTuk Conductor' : projectIdentity.name,
-      iconUrl: projectIdentity.iconUrl,
+      iconUrl: projectIdentity.exteriorIconUrl,
+      startupUrl: projectIdentity.startupImageUrl,
       clearMissingIcon: clearMissingIcon,
     );
   }
