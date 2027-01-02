@@ -635,13 +635,25 @@ class RecordStore extends ChangeNotifier {
         'get_public_project_identity',
         params: {'target_project_id': _projectId},
       );
-      var refreshed = ProjectIdentity.fromRpc(response);
-      if (refreshed == null || refreshed.projectId != _projectId) return;
+      final legacy = ProjectIdentity.fromRpc(response);
+      if (legacy == null || legacy.projectId != _projectId) return;
       final previous = projectIdentity;
-      refreshed = refreshed.withBrandOverrides(
+      final refreshed = legacy.withBrandOverrides(
         exterior: previous.exteriorOverride, logo: previous.logoOverride,
         startup: previous.startupOverride, mascot: previous.mascotOverride,
       );
+      await _meta.putAll(refreshed.toCacheMap());
+      projectIdentity = refreshed;
+      _lastIdentityRead = _syncClock.elapsed;
+      _applyProjectIdentityToPlatform(clearMissingIcon: true);
+      notifyListeners();
+      unawaited(_refreshScopedProjectBrand(refreshed));
+    } catch (_) {
+      // La identidad cacheada/local permanece activa sin conexión.
+    }
+  }
+
+  Future<void> _refreshScopedProjectBrand(ProjectIdentity legacySnapshot) async {
       try {
         final rows = await _supabase.rpc('get_public_app_brand_assets_v1',
           params: {'target_project_id': _projectId, 'target_app_key': 'conductor'},
@@ -659,21 +671,19 @@ class RecordStore extends ChangeNotifier {
             if (!['exterior', 'logo', 'startup', 'mascot'].contains(key) || !pattern.hasMatch(path)) continue;
             urls[key] = _supabase.storage.from('project-branding').getPublicUrl(path);
           }
-          refreshed = refreshed.withBrandOverrides(exterior: urls['exterior'],
+          if (!identical(projectIdentity, legacySnapshot)) return;
+          final scoped = legacySnapshot.withBrandOverrides(exterior: urls['exterior'],
             logo: urls['logo'], startup: urls['startup'], mascot: urls['mascot']);
+          await _meta.putAll(scoped.toCacheMap());
+          if (!identical(projectIdentity, legacySnapshot)) return;
+          projectIdentity = scoped;
+          _applyProjectIdentityToPlatform(clearMissingIcon: true);
+          notifyListeners();
         }
       } catch (_) {
         // The optional catalog is backward compatible; retain the last known
         // independent overrides rather than substituting another surface.
       }
-      await _meta.putAll(refreshed.toCacheMap());
-      projectIdentity = refreshed;
-      _lastIdentityRead = _syncClock.elapsed;
-      _applyProjectIdentityToPlatform(clearMissingIcon: true);
-      notifyListeners();
-    } catch (_) {
-      // La identidad cacheada/local permanece activa sin conexión.
-    }
   }
 
   void _applyProjectIdentityToPlatform({bool clearMissingIcon = false}) {
