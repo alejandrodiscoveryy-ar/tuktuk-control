@@ -513,15 +513,21 @@ Future<image.Image> _downloadStartupImage(String url) async {
   try {
     final request = await client.getUrl(uri).timeout(const Duration(seconds: 12));
     final response = await request.close().timeout(const Duration(seconds: 12));
-    if (response.statusCode != HttpStatus.ok) throw HttpException('Startup resource unavailable', uri: uri);
+    if (response.statusCode != HttpStatus.ok) {
+      throw HttpException('Startup resource unavailable', uri: uri);
+    }
     final builder = BytesBuilder(copy: false);
     await for (final chunk in response.timeout(const Duration(seconds: 20))) {
-      if (builder.length + chunk.length > 2 * 1024 * 1024) throw const FormatException('Startup image too large');
+      if (builder.length + chunk.length > 2 * 1024 * 1024) {
+        throw const FormatException('Startup image too large');
+      }
       builder.add(chunk);
     }
     final decoded = image.decodeImage(builder.takeBytes());
     if (decoded == null || decoded.width > 2048 || decoded.height > 2048 ||
-        decoded.width < 128 || decoded.height < 128) throw const FormatException('Invalid startup image');
+        decoded.width < 128 || decoded.height < 128) {
+      throw const FormatException('Invalid startup image');
+    }
     return decoded;
   } finally {
     client.close(force: true);
