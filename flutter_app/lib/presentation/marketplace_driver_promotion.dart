@@ -84,7 +84,7 @@ Future<ui.Image> _promoDecode(Uint8List bytes) async {
 /// TukTuk Control wordmark belongs to the management application, not this
 /// customer-facing Agency TukTuk promotion.
 Future<Uint8List?> loadMarketplacePromoBrandLogo(ProjectIdentity identity, {http.Client? client}) async {
-  final uri = Uri.tryParse(identity.iconUrl ?? '');
+  final uri = Uri.tryParse(identity.exteriorIconUrl ?? '');
   if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) return null;
   try {
     final bytes = await downloadMarketplacePromoPortrait(uri, client: client);
@@ -564,7 +564,7 @@ String marketplacePromoCacheFingerprint({
 }) => sha256.convert(utf8.encode(jsonEncode([
   _marketplacePromoArtworkVersion, actor, code, alias, name, modality, photoAuthorized, identityVerified, vehicleCategory,
   photoUrl == null ? null : '${photoUrl.scheme}://${photoUrl.host}${photoUrl.path}',
-  profileUpdatedAt?.toString(), photoAssetId, identity.projectId, identity.iconUrl,
+  profileUpdatedAt?.toString(), photoAssetId, identity.projectId, identity.exteriorIconUrl,
   identity.primaryColorHex, identity.secondaryColorHex,
   identity.updatedAt?.toIso8601String(),
 ]))).toString();
@@ -1466,7 +1466,7 @@ class _MarketplaceDriverPromotionScreenState extends State<MarketplaceDriverProm
       if (!mounted || !_sameUser || revision != _revision) return;
       // If the configured official icon failed to load, do not persist a
       // degraded rendering; a later visit can retry the correct identity.
-      if (logo != null || identity.iconUrl == null) {
+      if (logo != null || identity.exteriorIconUrl == null) {
         await _cache.save(actor, fingerprint, square, story);
         if (!_sameUser) {
           await _cache.clear(actor);

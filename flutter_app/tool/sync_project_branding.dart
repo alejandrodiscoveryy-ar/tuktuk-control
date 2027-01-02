@@ -458,7 +458,34 @@ Future<_PublicProjectIdentity> _loadIdentity() async {
     if (row is! Map) {
       throw const FormatException('El RPC no devolvió una identidad válida.');
     }
-    return _PublicProjectIdentity.fromJson(Map<String, dynamic>.from(row));
+    final values = Map<String, dynamic>.from(row);
+    // Only the exterior master is allowed to change launcher and PWA resources.
+    // An unavailable catalog is compatible with the existing legacy build.
+    final scopedUri = baseUri.resolve('/rest/v1/rpc/get_public_app_brand_assets_v1');
+    try {
+      final scoped = await client.postUrl(scopedUri).timeout(const Duration(seconds: 5));
+      scoped.headers
+        ..set(HttpHeaders.contentTypeHeader, 'application/json')
+        ..set('apikey', publishableKey)
+        ..set(HttpHeaders.authorizationHeader, 'Bearer $publishableKey');
+      scoped.write(jsonEncode({'target_project_id': _projectId, 'target_app_key': 'conductor'}));
+      final scopedResponse = await scoped.close().timeout(const Duration(seconds: 5));
+      if (scopedResponse.statusCode == 200) {
+        final rows = jsonDecode(await utf8.decoder.bind(scopedResponse).join());
+        if (rows is List) {
+          for (final resource in rows) {
+            if (resource is! Map || resource['asset_key'] != 'exterior') continue;
+            final path = resource['object_path'];
+            if (path is String && RegExp('^$_projectId/favicon-[0-9a-fA-F-]{36}\\.png\$').hasMatch(path)) {
+              values['icon_url'] = baseUri.resolve('/storage/v1/object/public/project-branding/$path').toString();
+            }
+          }
+        }
+      }
+    } catch (_) {
+      // Older servers and offline builds keep the established identity.
+    }
+    return _PublicProjectIdentity.fromJson(values);
   } finally {
     client.close(force: true);
   }
