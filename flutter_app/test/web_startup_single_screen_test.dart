@@ -70,7 +70,7 @@ void main() {
     final bridge = File('lib/services/project_identity_runtime_web.dart')
         .readAsStringSync();
     final store = File('lib/data/record_store.dart').readAsStringSync();
-    expect(html, contains('tuktuk-conductor:startup-icon:v1:'));
+    expect(html, contains('tuktuk-conductor:startup-icon:v2:'));
     expect(html, contains('localStorage.getItem(cacheKey)'));
     expect(html, contains('localStorage.setItem(cacheKey, JSON.stringify(cached))'));
     expect(html, contains('localStorage.removeItem(cacheKey)'));
@@ -81,7 +81,15 @@ void main() {
     expect(html, contains('<script src="flutter_bootstrap.js" async>'));
     expect(bridge, contains('_tuktukApplyStartupIcon((startupUrl ?? \'\').toJS)'));
     expect(store, contains('_applyProjectIdentityToPlatform(clearMissingIcon: true)'));
-    expect(store, contains('clearMissingIcon: clearMissingIcon'));
+    expect(store, contains('clearMissingIcon: applyStartup && clearMissingIcon'));
+    expect(store, contains('startupUrl: applyStartup ? projectIdentity.startupOverride : null'));
+    expect(store, contains('_applyProjectIdentityToPlatform(clearMissingIcon: true, applyStartup: true)'));
+    expect(html, contains('object-fit: contain'));
+    expect(html, isNot(contains('<strong>TukTuk Conductor</strong>')));
+    final sync = File('tool/sync_project_branding.dart').readAsStringSync();
+    expect(sync, contains("web/startup-brand.png')] = Uint8List.fromList(image.encodePng(startup))"));
+    expect(sync, contains('renderTransparentWebIcon(startup, size: 192, contentScale: .9)'));
+    expect(sync, contains('_validateWebStartupPng'));
     // The shell does not make an additional public identity RPC.
     expect(html, isNot(contains('get_public_project_identity')));
   });

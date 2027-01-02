@@ -6,7 +6,7 @@ const test = require('node:test');
 
 const html = readFileSync(join(__dirname, '../web/index.html'), 'utf8');
 const script = html.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
-const key = 'tuktuk-conductor:startup-icon:v1:/tuktuk/app/';
+const key = 'tuktuk-conductor:startup-icon:v2:/tuktuk/app/';
 const original = 'startup-brand.png';
 const png = 'data:image/png;base64,iVBORw0KGgo=';
 const a = 'https://example.com/icon-a.png';
@@ -132,4 +132,13 @@ test('new bundled icon revision does not show the previous cached startup logo',
   const app = boot(storage, newIcon);
   assert.equal(app.logo.src, newIcon);
   assert.equal(app.images.length, 0);
+});
+
+test('horizontal configured art has a responsive contained layout and no duplicate brand text', () => {
+  assert.match(html, /width: min\(78vw, 340px\); max-height: min\(34vh, 176px\); height: auto; object-fit: contain/);
+  assert.match(html, /<img src="startup-brand\.png" width="396" height="162" alt="TukTuk Conductor">/);
+  assert.doesNotMatch(html, /<strong>TukTuk Conductor<\/strong>/);
+  assert.match(html, /Preparando tu jornada/);
+  const storage=new Map([['tuktuk-conductor:startup-icon:v1:/tuktuk/app/',JSON.stringify({url:a,snapshot:png})]]);
+  assert.equal(boot(storage).logo.src,original);
 });

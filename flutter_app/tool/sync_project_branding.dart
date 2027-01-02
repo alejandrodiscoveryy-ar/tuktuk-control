@@ -55,11 +55,13 @@ Future<void> main(List<String> arguments) async {
       // Startup is an independent resource, never generated from the launcher.
       if (identity.startupUrl != null) {
         final startup = await _downloadStartupImage(identity.startupUrl!);
-        final png = renderTransparentWebIcon(startup, size: 192, contentScale: .9);
         if (target == _BrandingTarget.web || target == _BrandingTarget.all) {
-          outputs[_file(root, 'web/startup-brand.png')] = png;
+          // Web splash preserves the configured artwork's aspect ratio and alpha.
+          // A horizontal complete mark must never be squeezed into a square icon.
+          outputs[_file(root, 'web/startup-brand.png')] = Uint8List.fromList(image.encodePng(startup));
         }
         if (target == _BrandingTarget.android || target == _BrandingTarget.all) {
+          final png = renderTransparentWebIcon(startup, size: 192, contentScale: .9);
           outputs[_file(root, 'android/app/src/main/res/drawable-nodpi/tuktuk_startup_brand.png')] = png;
         }
       }
@@ -673,6 +675,10 @@ void _validateGeneratedPngs(Map<File, Uint8List> outputs) {
     if (!entry.key.path.toLowerCase().endsWith('.png')) continue;
     final expected = _expectedPngSize(entry.key);
     final decoded = image.decodePng(entry.value);
+    if (_isWebStartup(entry.key)) {
+      _validateWebStartupPng(entry.value, entry.key.path);
+      continue;
+    }
     if (expected == null ||
         decoded == null ||
         decoded.width != expected ||
@@ -684,7 +690,6 @@ void _validateGeneratedPngs(Map<File, Uint8List> outputs) {
       _validateVisibleAlpha(entry.value, entry.key.path);
     }
     final normalizedPath = entry.key.path.replaceAll('\\', '/').toLowerCase();
-    if (normalizedPath.endsWith('/startup-brand.png')) continue;
     if (normalizedPath.contains('/web/')) {
       final maskable = normalizedPath.contains('maskable');
       final shortcut = normalizedPath.contains('shortcut');
@@ -744,7 +749,7 @@ int? _expectedPngSize(File file) {
   final path = file.path.replaceAll('\\', '/').toLowerCase();
   final name = file.uri.pathSegments.last.toLowerCase();
   if (name == 'favicon.png') return 32;
-  if (name == 'startup-brand.png' || name == 'tuktuk_startup_brand.png') return 192;
+  if (name == 'tuktuk_startup_brand.png') return 192;
   if (name == 'icon-192.png' ||
       name == 'icon-shortcut-192.png' ||
       name == 'icon-maskable-192.png') {
@@ -790,6 +795,18 @@ int? _expectedPngSize(File file) {
   }
   if (name == 'ic_stat_tuktuk.png') return notification[density];
   return null;
+}
+
+bool _isWebStartup(File file) =>
+    file.path.replaceAll('\\', '/').toLowerCase().endsWith('/web/startup-brand.png');
+
+void _validateWebStartupPng(Uint8List bytes, String label) {
+  final decoded = image.decodePng(bytes);
+  if (decoded == null || decoded.width < 128 || decoded.height < 128 ||
+      decoded.width > 2048 || decoded.height > 2048 || bytes.length > 2 * 1024 * 1024) {
+    throw StateError('Dimensiones inválidas para $label.');
+  }
+  _validateVisibleAlpha(bytes, label);
 }
 
 void _validateVisibleAlpha(Uint8List bytes, String label) {
@@ -859,6 +876,10 @@ bool _existingResourcesAreValid(Directory root, _BrandingTarget target) {
     if (requiredFiles.any((file) => !file.existsSync())) return false;
     for (final file in files) {
       if (!file.existsSync()) return false;
+      if (_isWebStartup(file)) {
+        _validateWebStartupPng(file.readAsBytesSync(), file.path);
+        continue;
+      }
       final decoded = image.decodePng(file.readAsBytesSync());
       final expected = _expectedPngSize(file);
       if (decoded == null ||

@@ -677,7 +677,7 @@ class RecordStore extends ChangeNotifier {
           await _meta.putAll(scoped.toCacheMap());
           if (!identical(projectIdentity, legacySnapshot)) return;
           projectIdentity = scoped;
-          _applyProjectIdentityToPlatform(clearMissingIcon: true);
+          _applyProjectIdentityToPlatform(clearMissingIcon: true, applyStartup: true);
           notifyListeners();
         }
       } catch (_) {
@@ -686,12 +686,14 @@ class RecordStore extends ChangeNotifier {
       }
   }
 
-  void _applyProjectIdentityToPlatform({bool clearMissingIcon = false}) {
+  void _applyProjectIdentityToPlatform({bool clearMissingIcon = false, bool applyStartup = false}) {
     applyProjectIdentityToPlatform(
       name: projectIdentity.name == 'TukTuk Control' ? 'TukTuk Conductor' : projectIdentity.name,
       iconUrl: projectIdentity.exteriorIconUrl,
-      startupUrl: projectIdentity.startupImageUrl,
-      clearMissingIcon: clearMissingIcon,
+      // HTML already has its own versioned cache. Only an authoritative
+      // scoped refresh may replace it; legacy/cached overrides can be stale.
+      startupUrl: applyStartup ? projectIdentity.startupOverride : null,
+      clearMissingIcon: applyStartup && clearMissingIcon,
     );
   }
 

@@ -30,8 +30,7 @@
       padding: 24px; box-sizing: border-box; text-align: center;
     }
     #tuktuk-web-startup.is-ready { opacity: 0; pointer-events: none; }
-    #tuktuk-web-startup img { width: min(42vw, 176px); height: auto; }
-    #tuktuk-web-startup strong { font-size: 20px; letter-spacing: -.35px; }
+    #tuktuk-web-startup img { width: min(78vw, 340px); max-height: min(34vh, 176px); height: auto; object-fit: contain; }
     #tuktuk-web-startup [data-startup-note] {
       color: #A7B5C6; font-size: 13px; line-height: 1.45;
     }
@@ -50,8 +49,7 @@
 </head>
 <body>
   <div id="tuktuk-web-startup" role="status" aria-live="polite">
-    <img src="startup-brand.png" width="176" height="176" alt="">
-    <strong>TukTuk Conductor</strong>
+    <img src="startup-brand.png" width="396" height="162" alt="TukTuk Conductor">
     <span data-startup-note>Preparando tu jornada</span>
     <span class="tuktuk-web-spinner" aria-hidden="true"></span>
   </div>
@@ -62,7 +60,7 @@
       // Cache only the project's public image. Never store auth or user data.
       var logo = splash.querySelector('img');
       var fallbackIcon = logo.getAttribute('src');
-      var cacheKey = 'tuktuk-conductor:startup-icon:v1:' + location.pathname;
+      var cacheKey = 'tuktuk-conductor:startup-icon:v2:' + location.pathname;
       // A published icon revision must never reuse an older startup snapshot.
       var revision = fallbackIcon.split('?')[1];
       if (revision) cacheKey += ':' + revision;
